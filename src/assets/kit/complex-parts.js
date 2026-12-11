@@ -308,19 +308,19 @@ export function barrelVoussoirs(rng, { radius, length, thickness = 0.4, course =
       const xa = Math.max(-length / 2, x), xb = Math.min(length / 2, x + rng.range(block[0], block[1]));
       if (xb - xa > 0.08) {
         const g = PX / 2;
-        const ra = radius, rb = radius + thickness;
+        const ra = radius, rb = radius + 0.06; // seule la face de l'intrados est construite (2 triangles)
         const corners = [
           at(xa + g, a0, ra), at(xb - g, a0, ra), at(xb - g, a1, ra), at(xa + g, a1, ra),
           at(xa + g, a0, rb), at(xb - g, a0, rb), at(xb - g, a1, rb), at(xa + g, a1, rb),
         ];
         const tone = rng.range(-0.08, 0.08) + sootAmount * crown * crown;
-        parts.push(withTone(buildHexahedron(corners), tone));
+        parts.push(withTone(buildHexahedron(corners, { skip: [1, 2, 3, 4, 5] }), tone));
       }
       x = xb;
     }
   }
-  // Chape : un demi-cylindre plein, noyé dans l'épaisseur des pierres, qui bouche les joints.
-  const backing = arcBlock({ r0: radius + thickness * 0.35, r1: radius + thickness * 0.75, a0: arc[0], a1: arc[1], z0: -length / 2, z1: length / 2, segments: Math.max(8, rows) });
+  // Chape : un demi-cylindre plein, juste derrière les pierres, qui ferme les joints (vus d'en bas comme d'en haut).
+  const backing = arcBlock({ r0: radius + 0.02, r1: radius + thickness, a0: arc[0], a1: arc[1], z0: -length / 2, z1: length / 2, segments: Math.max(8, rows) });
   backing.rotateY(-Math.PI / 2);
   parts.push(withTone(backing, -0.45));
   return parts;
@@ -367,22 +367,22 @@ export function domeVoussoirs(rng, { radius, rise, thickness = 0.45, course = 0.
       const lo = e0 + gapE, hi = e1 - gapE;
       const corners = [
         at(b0, lo, 0), at(b1, lo, 0), at(b1, hi, 0), at(b0, hi, 0),
-        at(b0, lo, thickness), at(b1, lo, thickness), at(b1, hi, thickness), at(b0, hi, thickness),
+        at(b0, lo, 0.06), at(b1, lo, 0.06), at(b1, hi, 0.06), at(b0, hi, 0.06),
       ];
       const tone = rng.range(-0.08, 0.08) + sootAmount * height * height;
-      parts.push(withTone(buildHexahedron(corners), tone));
+      parts.push(withTone(buildHexahedron(corners, { skip: [1, 2, 3, 4, 5] }), tone)); // l'intrados seul
     }
   }
-  // Chape : une coque sans joints, noyée dans l'épaisseur des pierres, qui bouche les joints.
+  // Chape : une coque sans joints juste derrière les pierres (intrados et extrados seuls), qui ferme les joints.
   const bands = Math.max(4, Math.round(rows / 2));
   const slices = Math.max(full ? 12 : 6, Math.round((radius * (az1 - az0)) / 1.5));
   for (let k = 0; k < bands; k++) {
     const lo = (elTop * k) / bands, hi = (elTop * (k + 1)) / bands;
     for (let i = 0; i < slices; i++) {
       const b0 = az0 + ((az1 - az0) * i) / slices, b1 = az0 + ((az1 - az0) * (i + 1)) / slices;
-      const g0 = thickness * 0.3, g1 = thickness * 0.7;
+      const g0 = 0.02, g1 = thickness;
       const corners = [at(b0, lo, g0), at(b1, lo, g0), at(b1, hi, g0), at(b0, hi, g0), at(b0, lo, g1), at(b1, lo, g1), at(b1, hi, g1), at(b0, hi, g1)];
-      parts.push(withTone(buildHexahedron(corners), -0.45));
+      parts.push(withTone(buildHexahedron(corners, { skip: [2, 3, 4, 5] }), -0.45));
     }
   }
   rings.push([radius * Math.cos(elTop), rise * Math.sin(elTop)]);
@@ -455,6 +455,21 @@ export function arcBlock({ r0, r1, a0, a1, z0, z1, segments = Math.max(1, Math.c
     parts.push(g);
   }
   return mergeGeometries(parts);
+}
+
+/**
+ * Secteur d'anneau couché (dalle d'une rotonde, corniche d'une salle ronde) : couronne de rayon `r0` à `r1`, de
+ * l'azimut `b0` à `b1` (radians, 0 = +z, vers +x : le sens des mondes), de y = `y0` à `y1`, fait de `segments` pans
+ * plats. Indexé, fusionnable.
+ */
+export function sectorBlock({ r0, r1, b0, b1, y0, y1, segments = Math.max(1, Math.ceil((Math.abs(b1 - b0) * r1) / 1.4)) }) {
+  const span = b1 - b0;
+  const g = arcBlock({ r0, r1, a0: 0, a1: span, z0: -y1, z1: -y0, segments });
+  // arcBlock : arc dans le plan xy (angle depuis +x), épaisseur en z. Couché (z → −y), l'angle a part de +x vers +z,
+  // soit l'azimut π/2 − a, de π/2 − span à π/2 ; un quart de tour ramène le début en b0.
+  g.rotateX(Math.PI / 2);
+  g.rotateY(b0 - Math.PI / 2 + span);
+  return g;
 }
 
 /**

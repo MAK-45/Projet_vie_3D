@@ -47,6 +47,7 @@ const params = {
   model: choiceParam("Modèle", Object.fromEntries(Object.entries(MODELS).map(([k, v]) => [k, v.label])), "Travée de la Grande Galerie, ou module de couloir de liaison (plus étroit, plus bas, sans bandeau)."),
   part: choiceParam("Partie", PARTS, "La travée en coupe (mur du fond et demi-voûte, pour voir l'intérieur), la travée entière, un mur seul (origine au pied du mur, face vers +z) ou la voûte seule : les mondes posent murs et voûte à part pour la vue en coupe."),
   opening: choiceParam("Baie", OPENINGS, "Mur plein, ou percé au milieu d'une baie de 2 m où se pose une porte d'étude (galerie seulement ; dans la travée entière, sur le mur du fond)."),
+  rib: choiceParam("Nervure", { start: "Au bout −x du mur", end: "Au bout +x du mur" }, "Mur seul : de quel bout du mur monte la nervure (un mur posé en face d'un autre la prend à l'autre bout, pour retomber sous le même arc)."),
   grime: choiceParam("Salissure", GRIMES, "Propre, poussiéreuse (poussière claire au pied, écaillures) ou tachée (coulures noires sous les goulottes, suie)."),
   glyphs: choiceParam("Glyphes", GLYPHS, "Le bandeau de glyphes de la galerie : allumé, en veille ou éteint."),
   glow: glowParam("Couleur des glyphes (ambre partout ; rouge en alerte)."),
@@ -234,7 +235,7 @@ export function create(given = {}) {
   let ribX = -LENGTH / 2 + 0.2;
   const m = new THREE.Matrix4();
   if (p.part === "wall") {
-    ({ ribX } = buildWall(p.seed, door, m.identity()));
+    ({ ribX } = buildWall(p.seed, door, m.identity(), p.rib === "end" ? 1 : -1));
   } else if (p.part === "vault") {
     buildVault();
   } else if (p.part === "section") {

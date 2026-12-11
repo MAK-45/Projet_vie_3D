@@ -584,3 +584,23 @@ c'est ce fichier qui fait progresser les assets suivants.
   pattes d'un chemin mural se posent pan de mur par pan de mur, jamais dans un coin (elles sortaient du mur).
 - **Couleur à part dans une rampe, encore** : la gaine ambre des câbles en tête de la rampe des gaines (ton −3), le
   cuivre dans le bronze (+0,35) : 2 draw calls pour la goulotte, ses câbles de trois couleurs et ses colliers.
+
+### Le Complexe, lot 12 : galerie, fenêtre d'observation, sol de rotonde, voûtes
+
+- **Voûte appareillée sans exploser le budget** (`barrelVoussoirs`, `domeVoussoirs`, kit complex-parts) : chaque
+  claveau n'est que sa face d'intrados (`buildHexahedron` avec `skip` : 2 triangles), séparé d'un pixel de ses
+  voisins ; derrière, une coque continue sombre (−0,45) ferme le ciel et fait les joints. Ton par claveau, suie vers la
+  clé. Un claveau plein (6 faces) quadruplait la voûte (9 500 triangles).
+- **Montrer l'intérieur d'une voûte dans la planche** : un réglage `part`/`view` « coupe » par défaut (mur du fond et
+  demi-voûte, `arc` partiel) ; le monde pose les pièces une à une (mur, voûte), la voûte seulement en 3e personne.
+- **Mur symétrique sans échelle négative** (elle retourne les faces) : un réglage `rib` (début / fin) qui place la
+  nervure d'un côté ou de l'autre.
+- **Volets coulissants qui restent dans le module** : lames télescopiques (n par côté, calculé pour que la pile tienne
+  dans le jambage), pièces rigides qui glissent chacune de sa part de course.
+- **Verre et glyphes dans un seul matériau** : rampe à 4 teintes (`shade`), verre tramé (`dither`, `aCover` par pièce),
+  glyphes à la teinte claire : 1 draw call pour toutes les vitres et leur gravure.
+- **Secteur couché** (`sectorBlock`) pour les sols et corniches circulaires : anneau en secteurs décalés d'un rang à
+  l'autre, lit de bronze dessous qui se lit dans les joints d'un pixel ; dessus du sol à +0,25 (posé à −0,25 par le
+  monde), sinon le sol de la planche le cache.
+- **Coupole** : ellipsoïde surbaissé (`rise`), nervures le long des méridiens, clé de bronze ; corniche en secteurs
+  sous la naissance (l'asset descend de 0,3 m sous son origine : voulu).

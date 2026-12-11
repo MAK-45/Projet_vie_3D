@@ -15,7 +15,7 @@ import * as THREE from "three";
 import { buildBlock, buildLathe } from "../../kit/geometry.js";
 import { METALS, STONES } from "../../kit/palettes.js";
 import {
-  PX, arcBlock, glowMaterial, glyphStrip, mergeToned, metalMaterial, stoneMaterial, withTone,
+  PX, glowMaterial, glyphStrip, mergeToned, metalMaterial, sectorBlock, stoneMaterial, withTone,
 } from "../../kit/complex-parts.js";
 import { resolveParams } from "../../kit/params.js";
 import { createRng } from "../../kit/rng.js";
@@ -97,18 +97,14 @@ export function create(given = {}) {
   // Secteur de pierre de r0 à r1, d'azimut b0 à b1 (0 = +z, vers +x), dessus en y = 0.
   // arcBlock travaille dans le plan xy (angle 0 = +x, sens trigonométrique) : on le couche, puis on le tourne.
   const sector = (r0, r1, b0, b1, tone) => {
-    const span = b1 - b0;
-    const inner = span - (gap * 2) / r1;
-    const g = arcBlock({ r0: r0 + gap, r1: r1 - gap, a0: 0, a1: inner, z0: 0, z1: THICK - 0.02, segments: Math.max(1, Math.ceil((span * r1) / 1.4)) });
-    g.rotateX(Math.PI / 2); // plan xy → plan xz : le bloc pend sous y = 0
-    // Après la rotation, l'angle a va de +x vers +z : azimut b (de +z vers +x) = π/2 − a, donc de π/2 − inner à π/2.
-    g.rotateY(b0 + gap / r1 - Math.PI / 2 + inner);
+    const g = sectorBlock({ r0: r0 + gap, r1: r1 - gap, b0: b0 + gap / r1, b1: b1 - gap / r1, y0: -(THICK - 0.02), y1: 0 });
     stoneParts.push(withTone(g, tone));
   };
 
+
   // Lit de bronze sous tout le sol : il affleure dans les joints (un pixel plus bas que la pierre).
   const inner = p.model === "annular" ? 3 : 0;
-  const bed = buildLathe([[inner, -THICK], [R, -THICK], [R, -0.025], [inner, -0.025]], { segments: 48, facets: true });
+  const bed = buildLathe([[inner, -THICK], [R, -THICK], [R, -0.025], [inner, -0.025]], { segments: 40, facets: true });
   metalParts.push(withTone(bed, -0.15));
 
   const crack = (r0, r1, b0, b1) => {
