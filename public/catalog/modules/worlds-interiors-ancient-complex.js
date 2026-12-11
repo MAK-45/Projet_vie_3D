@@ -1,4 +1,4 @@
-// Projet Vie 3D — Le Complexe (worlds/interiors/ancient-complex), version 4
+// Projet Vie 3D — Le Complexe (worlds/interiors/ancient-complex), version 5
 // Module autonome : seule dépendance, three@0.186.0 (import "three" et, pour les assets importés, "three/addons/...").
 // Exports : meta, create(params) → THREE.Group, tick(secondes), setWind(force), dispose(objet).
 var __defProp = Object.defineProperty;
@@ -8,7 +8,7 @@ var __export = (target, all) => {
 };
 
 // src/worlds/ancient-complex.js
-import * as THREE54 from "three";
+import * as THREE59 from "three";
 
 // src/engine/toon-material.js
 import * as THREE from "three";
@@ -1263,6 +1263,37 @@ function buildGem({ length = 0.6, radius = 0.15, sides = 6, waist = 0.5, positio
   geometry.userData.facet = facet;
   return geometry;
 }
+function buildHexahedron(corners, { skip = [] } = {}) {
+  const c = corners.map((v) => v.isVector3 ? v : new THREE2.Vector3(...v));
+  const center = c.reduce((sum, v) => sum.add(v), new THREE2.Vector3()).multiplyScalar(1 / 8);
+  const faces = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  const positions = [];
+  const normals = [];
+  const index = [];
+  const a = new THREE2.Vector3(), b = new THREE2.Vector3(), normal = new THREE2.Vector3(), mid = new THREE2.Vector3();
+  faces.forEach((face, f) => {
+    if (skip.includes(f)) return;
+    let q = face.map((i) => c[i]);
+    a.subVectors(q[2], q[0]);
+    b.subVectors(q[3], q[1]);
+    normal.crossVectors(a, b).normalize();
+    mid.set(0, 0, 0);
+    for (const v of q) mid.add(v);
+    mid.multiplyScalar(0.25).sub(center);
+    if (normal.dot(mid) < 0) {
+      q = q.slice().reverse();
+      normal.negate();
+    }
+    const first = positions.length / 3;
+    for (const v of q) positions.push(v.x, v.y, v.z), normals.push(normal.x, normal.y, normal.z);
+    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  });
+  const geometry = new THREE2.BufferGeometry();
+  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
 function buildPrism(outline, bottom, top) {
   const area = outline.reduce((sum, [x, z], i) => {
     const [x2, z2] = outline[(i + 1) % outline.length];
@@ -1583,6 +1614,100 @@ function buildMasonry(rng, o) {
   }
   return { parts, courses, bandFace: front - PX, coreFace: core };
 }
+function barrelVoussoirs(rng, { radius, length, thickness = 0.4, course = 0.5, block = [0.6, 1.2], soot: sootAmount = -0.26, arc = [0, Math.PI] }) {
+  const parts = [];
+  const span = arc[1] - arc[0];
+  const rows = Math.max(2, Math.round(span * radius / course));
+  const gapA = PX / 2 / radius;
+  const at = (x, a, r) => new THREE3.Vector3(x, Math.sin(a) * r, Math.cos(a) * r);
+  for (let k = 0; k < rows; k++) {
+    const a0 = arc[0] + span * k / rows + gapA, a1 = arc[0] + span * (k + 1) / rows - gapA;
+    const crown = Math.sin((a0 + a1) / 2);
+    let x = -length / 2 - (k % 2 ? rng.range(0.2, block[0]) : 0);
+    while (x < length / 2 - 1e-3) {
+      const xa = Math.max(-length / 2, x), xb = Math.min(length / 2, x + rng.range(block[0], block[1]));
+      if (xb - xa > 0.08) {
+        const g = PX / 2;
+        const ra = radius, rb = radius + 0.06;
+        const corners = [
+          at(xa + g, a0, ra),
+          at(xb - g, a0, ra),
+          at(xb - g, a1, ra),
+          at(xa + g, a1, ra),
+          at(xa + g, a0, rb),
+          at(xb - g, a0, rb),
+          at(xb - g, a1, rb),
+          at(xa + g, a1, rb)
+        ];
+        const tone = rng.range(-0.08, 0.08) + sootAmount * crown * crown;
+        parts.push(withTone(buildHexahedron(corners, { skip: [1, 2, 3, 4, 5] }), tone));
+      }
+      x = xb;
+    }
+  }
+  const backing = arcBlock({ r0: radius + 0.02, r1: radius + thickness, a0: arc[0], a1: arc[1], z0: -length / 2, z1: length / 2, segments: Math.max(8, rows) });
+  backing.rotateY(-Math.PI / 2);
+  parts.push(withTone(backing, -0.45));
+  return parts;
+}
+function domeVoussoirs(rng, { radius, rise, thickness = 0.45, course = 0.7, block = [0.8, 1.4], top = 0.93, arc = null, soot: sootAmount = -0.3 }) {
+  const parts = [];
+  const elTop = Math.asin(Math.min(0.999, top));
+  let meridian = 0;
+  for (let i = 0; i < 32; i++) {
+    const e0 = elTop * i / 32, e1 = elTop * (i + 1) / 32;
+    meridian += Math.hypot(radius * (Math.cos(e1) - Math.cos(e0)), rise * (Math.sin(e1) - Math.sin(e0)));
+  }
+  const rows = Math.max(3, Math.round(meridian / course));
+  const [az0, az1] = arc ?? [0, Math.PI * 2];
+  const full = !arc;
+  const at = (az, el, grow) => {
+    const r = (radius + grow) * Math.cos(el), y = (rise + grow) * Math.sin(el);
+    return new THREE3.Vector3(Math.sin(az) * r, y, Math.cos(az) * r);
+  };
+  const rings = [];
+  for (let k = 0; k < rows; k++) {
+    const e0 = elTop * k / rows, e1 = elTop * (k + 1) / rows;
+    rings.push([radius * Math.cos(e0), rise * Math.sin(e0)]);
+    const gapE = PX / 2 / Math.max(rise, 0.5);
+    const mid = (e0 + e1) / 2;
+    const circ = Math.max(0.5, radius * Math.cos(mid)) * (az1 - az0);
+    const count = Math.max(full ? 6 : 3, Math.round(circ / rng.range(block[0], block[1])));
+    const step = (az1 - az0) / count;
+    const shift = full ? (k % 2 ? 0.5 : 0) * step + rng.range(-0.15, 0.15) * step : 0;
+    const gapA = PX / 2 / Math.max(0.3, radius * Math.cos(mid));
+    const height = Math.sin(mid);
+    for (let i = 0; i < count; i++) {
+      const b0 = az0 + shift + step * i + gapA, b1 = az0 + shift + step * (i + 1) - gapA;
+      const lo = e0 + gapE, hi = e1 - gapE;
+      const corners = [
+        at(b0, lo, 0),
+        at(b1, lo, 0),
+        at(b1, hi, 0),
+        at(b0, hi, 0),
+        at(b0, lo, 0.06),
+        at(b1, lo, 0.06),
+        at(b1, hi, 0.06),
+        at(b0, hi, 0.06)
+      ];
+      const tone = rng.range(-0.08, 0.08) + sootAmount * height * height;
+      parts.push(withTone(buildHexahedron(corners, { skip: [1, 2, 3, 4, 5] }), tone));
+    }
+  }
+  const bands = Math.max(4, Math.round(rows / 2));
+  const slices = Math.max(full ? 12 : 6, Math.round(radius * (az1 - az0) / 1.5));
+  for (let k = 0; k < bands; k++) {
+    const lo = elTop * k / bands, hi = elTop * (k + 1) / bands;
+    for (let i = 0; i < slices; i++) {
+      const b0 = az0 + (az1 - az0) * i / slices, b1 = az0 + (az1 - az0) * (i + 1) / slices;
+      const g0 = 0.02, g1 = thickness;
+      const corners = [at(b0, lo, g0), at(b1, lo, g0), at(b1, hi, g0), at(b0, hi, g0), at(b0, lo, g1), at(b1, lo, g1), at(b1, hi, g1), at(b0, hi, g1)];
+      parts.push(withTone(buildHexahedron(corners, { skip: [2, 3, 4, 5] }), -0.45));
+    }
+  }
+  rings.push([radius * Math.cos(elTop), rise * Math.sin(elTop)]);
+  return { parts, rings };
+}
 function glowMixMaterial(colors, { id = 40 } = {}) {
   const ramp = colors.map(([name, level]) => {
     const r = (typeof name === "object" ? name : GLOWS[name] ?? GLOWS.amber).ramp;
@@ -1626,6 +1751,13 @@ function arcBlock({ r0, r1, a0, a1, z0, z1, segments = Math.max(1, Math.ceil(Mat
     parts.push(g);
   }
   return mergeGeometries(parts);
+}
+function sectorBlock({ r0, r1, b0, b1, y0, y1, segments = Math.max(1, Math.ceil(Math.abs(b1 - b0) * r1 / 1.4)) }) {
+  const span = b1 - b0;
+  const g = arcBlock({ r0, r1, a0: 0, a1: span, z0: -y1, z1: -y0, segments });
+  g.rotateX(Math.PI / 2);
+  g.rotateY(b0 - Math.PI / 2 + span);
+  return g;
 }
 function slantPlate(outline, back, front) {
   const g = buildPrism(outline.map(([x, y]) => [x, -y]), back, (x, z) => front(x, -z));
@@ -6232,9 +6364,9 @@ var InteriorKit = class {
    *   s'allument en vague (`enableReveal`) : le maillage du modèle qui porte ce nom
    * @returns {THREE.Group} le modèle (pour lire ses `userData`)
    */
-  model(key, asset, params47, { cut = null, castShadow = !(cut && cut.height < 0), reveal = null } = {}) {
+  model(key, asset, params51, { cut = null, castShadow = !(cut && cut.height < 0), reveal = null } = {}) {
     if (this.models.has(key)) return this.models.get(key).prototype;
-    const prototype = asset.create(params47);
+    const prototype = asset.create(params51);
     this.models.set(key, { prototype, matrices: [], cut, castShadow, reveal, meshes: [] });
     return prototype;
   }
@@ -13584,7 +13716,6 @@ function buildTestBlock(group, rng, p) {
 
 // src/worlds/ancient-complex-atelier.js
 var ATELIER = { name: "Atelier", x0: 15, x1: 27, z0: -12, z1: -2, h: 5.5 };
-var ATELIER_CORRIDOR = { minX: 19.8, maxX: 22.2, minZ: -13.35, maxZ: -11.4 };
 var HALF_PI2 = Math.PI / 2;
 var AMBER3 = GLOWS.amber.light;
 var WALL_CUT2 = { rule: "wall", height: -1 };
@@ -13594,7 +13725,6 @@ var WEST_H = 7;
 var BEAM_Y = 5;
 var BEAMS_Z = [-10.75, -8.25, -5.75, -3.25];
 var NORTH_BAY = 21;
-var CORRIDOR = { x0: 19.5, x1: 22.5, z1: -16.3, h: 4.5 };
 function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   const rng = createRng(seed * 4241 + 919);
   const r = ATELIER;
@@ -13632,14 +13762,12 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
       counts.slabs += 1;
     }
   }
-  for (const x of [20, 22]) for (const z of [-13, -15]) put(rng.next() < 0.5 ? "slab-worn" : "slab", x, z, rng.int(0, 3) * HALF_PI2, null, -0.2);
   const wall = (key, variant, h, glyphs = "dim", cut = WALL_CUT2) => {
     kit.model(key, glyph_wall_exports, { seed: seed * 13 + 901 + key.length, variant, height: h, width: 2, glyphs }, { cut, castShadow: true });
     return key;
   };
   wall("wall", "plain", r.h);
   wall("wall-west", "plain", WEST_H);
-  wall("corridor-wall", "plain", CORRIDOR.h, "off", VIEW_HIDE2);
   for (let c = r.x0 + 1; c < r.x1; c += 2) {
     if (c !== 20 && c !== 22) {
       put("wall", c, r.z0, 0);
@@ -13669,15 +13797,6 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   const bayOpen = bay.userData.door.opening.width;
   for (const s of [-1, 1]) colliders.add(NORTH_BAY + s * (2 + bayOpen / 2) / 2, r.z0, (2 - bayOpen / 2) / 2, 0.3);
   counts.doors += 1;
-  for (const z of [-13.3, -15.3]) {
-    put("corridor-wall", CORRIDOR.x0 - 0.3, z, HALF_PI2);
-    put("corridor-wall", CORRIDOR.x1 + 0.3, z, -HALF_PI2);
-    colliders.add(CORRIDOR.x0 - 0.3, z, 0.3, 1);
-    colliders.add(CORRIDOR.x1 + 0.3, z, 0.3, 1);
-  }
-  kit.model("barrier", bronze_railing_exports, { seed: seed + 921, kind: "barrier", segments: 1, span: 2.8 });
-  put("barrier", NORTH_BAY, -13.65, 0);
-  colliders.add(NORTH_BAY, -13.65, 1.6, 0.15);
   const beamLength = r.x1 - r.x0 - 0.6;
   const BEAM = { cut: VIEW_HIDE2, castShadow: true };
   kit.model("beam", riveted_beam_exports, { seed: seed + 931, model: "beam", length: beamLength, height: BEAM_Y, support: "corbels" }, BEAM);
@@ -13809,11 +13928,1227 @@ function mergeRuns(groups) {
   return first;
 }
 
+// src/worlds/ancient-complex-gallery.js
+import * as THREE58 from "three";
+
+// src/assets/buildings/structure/gallery-bay.js
+var gallery_bay_exports = {};
+__export(gallery_bay_exports, {
+  create: () => create45,
+  dispose: () => disposeObject,
+  meta: () => meta46,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE54 from "three";
+var DEPTH7 = 0.6;
+var LENGTH = 4;
+var BAND5 = { y0: 1, y1: 1.25 };
+var DOOR = 2;
+var MODELS16 = {
+  gallery: { label: "Galerie (4 \xD7 6 m, vo\xFBte en berceau)", width: 4, spring: 4, trays: [3.3, 3.7], band: true },
+  link: { label: "Couloir de liaison (3 \xD7 4,5 m, basalte nu)", width: 3, spring: 3, trays: [2.6], band: false }
+};
+var PARTS = { section: "Trav\xE9e en coupe (maquette)", bay: "Trav\xE9e enti\xE8re", wall: "Un mur", vault: "La vo\xFBte" };
+var OPENINGS3 = { none: "Mur plein", door: "Baie de porte au milieu" };
+var GRIMES = { clean: "Propre", dusty: "Poussi\xE9reuse", stained: "Tach\xE9e (coulures, suie)" };
+var GLYPHS4 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS5 = { lit: 2, dim: 1, off: 0 };
+var params46 = {
+  seed: seedParam("Change l'appareil des murs et de la vo\xFBte, les glyphes du bandeau, le trac\xE9 des c\xE2bles, la place des coulures et des \xE9caillures."),
+  model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS16).map(([k, v]) => [k, v.label])), "Trav\xE9e de la Grande Galerie, ou module de couloir de liaison (plus \xE9troit, plus bas, sans bandeau)."),
+  part: choiceParam("Partie", PARTS, "La trav\xE9e en coupe (mur du fond et demi-vo\xFBte, pour voir l'int\xE9rieur), la trav\xE9e enti\xE8re, un mur seul (origine au pied du mur, face vers +z) ou la vo\xFBte seule : les mondes posent murs et vo\xFBte \xE0 part pour la vue en coupe."),
+  opening: choiceParam("Baie", OPENINGS3, "Mur plein, ou perc\xE9 au milieu d'une baie de 2 m o\xF9 se pose une porte d'\xE9tude (galerie seulement ; dans la trav\xE9e enti\xE8re, sur le mur du fond)."),
+  rib: choiceParam("Nervure", { start: "Au bout \u2212x du mur", end: "Au bout +x du mur" }, "Mur seul : de quel bout du mur monte la nervure (un mur pos\xE9 en face d'un autre la prend \xE0 l'autre bout, pour retomber sous le m\xEAme arc)."),
+  grime: choiceParam("Salissure", GRIMES, "Propre, poussi\xE9reuse (poussi\xE8re claire au pied, \xE9caillures) ou tach\xE9e (coulures noires sous les goulottes, suie)."),
+  glyphs: choiceParam("Glyphes", GLYPHS4, "Le bandeau de glyphes de la galerie : allum\xE9, en veille ou \xE9teint."),
+  glow: glowParam("Couleur des glyphes (ambre partout ; rouge en alerte)."),
+  stone: stoneParam("Pierre des murs et de la vo\xFBte.", { only: ["blackBasalt", "smoked"] })
+};
+var meta46 = {
+  id: "buildings/structure/gallery-bay",
+  name: "Trav\xE9e de galerie",
+  nameEn: "Gallery bay",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Trav\xE9e de 4 m de la Grande Galerie du Complexe : murs de basalte appareill\xE9, bandeau de glyphes ambre \xE0 1,10 m, corniche, vo\xFBte en berceau, nervure de bronze rivet\xE9e qui monte les murs et traverse la vo\xFBte, deux chemins de c\xE2bles par mur. Mod\xE8le galerie (4 \xD7 6 m) ou couloir de liaison (3 \xD7 4,5 m, basalte nu) ; trav\xE9e enti\xE8re, mur seul ou vo\xFBte seule ; mur plein ou baie de porte ; propre, poussi\xE9reuse ou tach\xE9e. Fiches GAL-01, GAL-14.",
+  tags: [
+    "galerie",
+    "couloir",
+    "trav\xE9e",
+    "vo\xFBte en berceau",
+    "nervure",
+    "bronze",
+    "basalte",
+    "glyphes",
+    "bandeau",
+    "chemin de c\xE2bles",
+    "c\xE2bles",
+    "corniche",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "modulaire",
+    "grille de 4 m",
+    "lumineux",
+    "int\xE9rieur",
+    "gallery",
+    "corridor",
+    "bay",
+    "barrel vault",
+    "rib",
+    "glyphs",
+    "glyph band",
+    "cable tray",
+    "cables",
+    "cornice",
+    "ancient complex",
+    "modular",
+    "4 m grid",
+    "glowing",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-12-11",
+  units: "1 unit\xE9 = 1 m\xE8tre ; trav\xE9e (enti\xE8re ou en coupe) et vo\xFBte : origine au sol, au milieu de la trav\xE9e, la galerie file selon x (de \u22122 \xE0 +2), les murs de part et d'autre en z ; mur seul : origine au sol au milieu du mur (axe du mur), face vers +z, comme le module de mur",
+  footprint: { radius: 3.3, height: 6.1 },
+  animated: [],
+  params: params46,
+  variants: [
+    ...variantsOf("model", params46.model),
+    { id: "door", name: "Galerie, baie de porte", params: { opening: "door" } },
+    { id: "bay", name: "Trav\xE9e enti\xE8re (ferm\xE9e)", params: { part: "bay", grime: "dusty" } },
+    { id: "wall", name: "Mur seul", params: { part: "wall", opening: "door", grime: "stained" } },
+    { id: "vault", name: "Vo\xFBte seule", params: { part: "vault" } }
+  ]
+};
+function create45(given = {}) {
+  const p = resolveParams(meta46.params, given);
+  const spec = MODELS16[p.model];
+  const stone = STONES[p.stone];
+  const W4 = spec.width;
+  const R3 = W4 / 2;
+  const spring = spec.spring;
+  const door = p.opening === "door" && p.model === "gallery";
+  const stoneParts = [];
+  const glowParts = [];
+  const metalParts = [];
+  const buildWall = (seed, withDoor, matrix, ribSide = -1) => {
+    const rng = createRng(seed * 7919 + 17);
+    const masonryRng = createRng(seed * 104729 + 71);
+    const glyphRng = createRng(seed * 15485863 + 3);
+    const front2 = DEPTH7 / 2;
+    const holes = withDoor ? [{ x0: -DOOR / 2, x1: DOOR / 2, y0: 0, y1: spring }] : [];
+    const masonry = buildMasonry(masonryRng, {
+      width: LENGTH,
+      height: spring,
+      depth: DEPTH7,
+      holes,
+      band: spec.band ? BAND5 : null,
+      course: [0.42, 0.62]
+    });
+    const stones = [...masonry.parts];
+    const metal = [];
+    const glow = [];
+    const ribX2 = ribSide * (LENGTH / 2 - 0.2);
+    stones.push(withTone(buildBlock([LENGTH, 0.14, 0.12], [0, spring - 0.07, front2 + 0.06]), (x, y, z, nx, ny) => ny > 0.5 ? 0.16 : 0.04));
+    stones.push(withTone(buildBlock([LENGTH, PX, 0.06], [0, spring - 0.14 - PX / 2, front2 + 0.03]), -0.05));
+    if (spec.band) {
+      const spans = withDoor ? [[-LENGTH / 2, -DOOR / 2], [DOOR / 2, LENGTH / 2]] : [[-LENGTH / 2, LENGTH / 2]];
+      for (const [a, b] of spans) {
+        const strip = glyphStrip(glyphRng, { length: b - a - 0.16, rows: 2 });
+        strip.translate((a + b) / 2, 1.1 - PX, masonry.bandFace);
+        glow.push(strip);
+      }
+    }
+    metal.push(withTone(buildBlock([0.3, spring - 0.14, 0.07], [ribX2, (spring - 0.14) / 2, front2 + 0.035]), (x, y) => -0.12 * THREE54.MathUtils.smoothstep(y, 0, 0.6) + 0.02));
+    metal.push(withTone(buildBlock([0.36, 0.12, 0.11], [ribX2, 0.06, front2 + 0.055]), -0.1));
+    for (const dx of [-0.09, 0.09]) metal.push(withTone(rivetRow([ribX2 + dx, 0.4, front2 + 0.07], [ribX2 + dx, spring - 0.3, front2 + 0.07], { spacing: 0.4 }), 0.3));
+    spec.trays.forEach((y, t) => {
+      const depth = 0.24;
+      const z0 = front2 + 0.08;
+      metal.push(withTone(buildBlock([LENGTH, PX * 0.7, depth], [0, y, z0 + depth / 2]), 0.05));
+      metal.push(withTone(buildBlock([LENGTH, 0.1, PX * 0.7], [0, y + 0.05, z0 + depth]), 0.1));
+      metal.push(withTone(buildBlock([LENGTH, 0.05, PX * 0.7], [0, y + 0.025, z0]), -0.1));
+      for (const x of [-1.3, 0.1, 1.5]) {
+        metal.push(withTone(buildBlock([PX, 0.16, 0.08 + PX], [x, y - 0.06, front2 + 0.04]), -0.15));
+      }
+      const count = rng.int(2, 4);
+      for (let c = 0; c < count; c++) {
+        const cz = z0 + 0.04 + c * (depth - 0.08) / Math.max(1, count - 1);
+        const r = c === 0 ? PX * 0.9 : PX * 0.7;
+        const tone = rng.pick([-0.45, -0.45, 0.12, -0.2]);
+        const sag = rng.range(-0.01, 0.01);
+        metal.push(withTone(beam([-LENGTH / 2, y + PX + r / 2 + sag, cz], [LENGTH / 2, y + PX + r / 2, cz], r, r), tone));
+      }
+      const missing = rng.int(0, 2);
+      [-1.4, 0, 1.4].forEach((x, i) => {
+        if (i === missing && t === 0 && rng.chance(0.5)) return;
+        metal.push(withTone(buildBlock([PX * 1.2, 0.12, depth + PX], [x + rng.range(-0.1, 0.1), y + 0.07, z0 + depth / 2]), -0.55));
+      });
+    });
+    if (p.grime === "dusty") {
+      stones.push(withTone(buildBlock([LENGTH - (withDoor ? 0 : 0), 0.05, 0.08], [0, 0.025, front2 + 0.04]), 0.22));
+      for (let i = 0; i < 6; i++) {
+        const x = rng.range(-LENGTH / 2 + 0.3, LENGTH / 2 - 0.3);
+        if (withDoor && Math.abs(x) < DOOR / 2 + 0.1) continue;
+        stones.push(withTone(buildBlock([PX * rng.int(1, 3), PX * rng.int(1, 2), 0.01], [x, rng.range(0.4, spring - 0.4), front2 + 5e-3]), 0.3));
+      }
+    } else if (p.grime === "stained") {
+      const yTop = spec.trays[0] - 0.08;
+      for (let i = 0; i < 5; i++) {
+        const x = rng.range(-LENGTH / 2 + 0.4, LENGTH / 2 - 0.3);
+        if (withDoor && Math.abs(x) < DOOR / 2 + 0.05) continue;
+        const len = rng.range(0.5, 1.6);
+        stones.push(withTone(buildBlock([PX * rng.pick([1, 1, 2]), len, 0.01], [x, yTop - len / 2, front2 + 5e-3]), -0.4));
+      }
+      for (let i = 0; i < 2; i++) {
+        const x = rng.range(-LENGTH / 2 + 0.5, LENGTH / 2 - 0.5);
+        if (withDoor && Math.abs(x) < DOOR / 2 + 0.3) continue;
+        stones.push(withTone(buildBlock([rng.range(0.4, 0.9), rng.range(0.15, 0.35), 0.01], [x, 0.12, front2 + 5e-3]), -0.35));
+      }
+    }
+    for (const list of [stones, metal, glow]) for (const g of list) g.applyMatrix4(matrix);
+    stoneParts.push(...stones);
+    metalParts.push(...metal);
+    glowParts.push(...glow);
+    return { ribX: ribX2 };
+  };
+  const buildVault = (half = false) => {
+    const arc = half ? [Math.PI / 2, Math.PI] : [0, Math.PI];
+    const rng = createRng(p.seed * 3571 + 29);
+    const course = p.model === "gallery" ? 0.5 : 0.45;
+    for (const g of barrelVoussoirs(rng, { radius: R3, length: LENGTH, thickness: 0.35, course, block: [0.7, 1.4], arc })) {
+      g.translate(0, spring, 0);
+      stoneParts.push(g);
+    }
+    const ribX2 = -LENGTH / 2 + 0.2;
+    const arch = arcBlock({ r0: R3 - 0.07, r1: R3 + 0.02, a0: arc[0], a1: arc[1], z0: -0.15, z1: 0.15, segments: half ? 8 : 16 });
+    arch.rotateY(-Math.PI / 2);
+    arch.translate(ribX2, spring, 0);
+    metalParts.push(withTone(arch, (x, y) => -0.1 * THREE54.MathUtils.smoothstep(y, spring, spring + R3)));
+    const n = Math.round(Math.PI * R3 / 0.4);
+    for (let i = 1; i < n; i++) {
+      const a = Math.PI * i / n;
+      if (a < arc[0]) continue;
+      const c = Math.cos(a), s = Math.sin(a);
+      for (const dx of [-0.09, 0.09]) {
+        const r0 = R3 - 0.07 - PX * 0.6, r1 = R3 - 0.07 + 5e-3;
+        metalParts.push(withTone(beam([ribX2 + dx, spring + s * r0, c * r0], [ribX2 + dx, spring + s * r1, c * r1], PX, PX), 0.3));
+      }
+    }
+    metalParts.push(withTone(buildBlock([0.36, 0.12, 0.22], [ribX2, spring + R3 - 0.1, 0]), 0.12));
+  };
+  let ribX = -LENGTH / 2 + 0.2;
+  const m = new THREE54.Matrix4();
+  if (p.part === "wall") {
+    ({ ribX } = buildWall(p.seed, door, m.identity(), p.rib === "end" ? 1 : -1));
+  } else if (p.part === "vault") {
+    buildVault();
+  } else if (p.part === "section") {
+    buildWall(p.seed, door, new THREE54.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH7 / 2)));
+    buildVault(true);
+  } else {
+    buildWall(p.seed, door, new THREE54.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH7 / 2)));
+    const back = new THREE54.Matrix4().makeTranslation(0, 0, R3 + DEPTH7 / 2).multiply(new THREE54.Matrix4().makeRotationY(Math.PI));
+    buildWall(p.seed + 1, false, back, 1);
+    buildVault();
+  }
+  const group = new THREE54.Group();
+  group.name = meta46.name;
+  const stoneMesh = new THREE54.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: p.seed % 97, id: 20, grain: 0.06 }));
+  stoneMesh.name = "stone";
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+  group.add(stoneMesh);
+  if (glowParts.length) {
+    const glyphs = new THREE54.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS5[p.glyphs], id: 21 }));
+    glyphs.name = "glyphs";
+    group.add(glyphs);
+  }
+  if (metalParts.length) {
+    const metal = new THREE54.Mesh(mergeToned(metalParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+    metal.name = "bronze";
+    metal.castShadow = true;
+    metal.receiveShadow = true;
+    group.add(metal);
+  }
+  const front = DEPTH7 / 2;
+  group.userData.asset = { id: meta46.id, params: p };
+  group.userData.bay = {
+    length: LENGTH,
+    width: W4,
+    spring,
+    crown: spring + R3,
+    trays: spec.trays.slice(),
+    rib: ribX,
+    anchors: {
+      // Dans le repère d'un mur : l'applique de la travée (sous les goulottes), une plaque près de la baie.
+      lamp: new THREE54.Vector3(door ? 1.45 : 0.6, 2.6, front),
+      plaque: new THREE54.Vector3(door ? -1.45 : -0.6, 1.75, front)
+    }
+  };
+  return group;
+}
+
+// src/assets/buildings/structure/observation-window.js
+var observation_window_exports = {};
+__export(observation_window_exports, {
+  create: () => create46,
+  dispose: () => disposeObject,
+  meta: () => meta47,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE55 from "three";
+var DEPTH8 = 0.6;
+var BAND6 = { y0: 1, y1: 1.25 };
+var MODELS17 = {
+  standard: { label: "Fen\xEAtre d'observation (1,2 \xD7 0,8 m)", w: 1.2, h: 0.8, sill: 1.4, module: 2, panes: 1, band: true },
+  cabin: { label: "Fen\xEAtre de cabine (4,0 \xD7 1,5 m)", w: 4, h: 1.5, sill: 1, module: 5, panes: 3, band: false }
+};
+var SHUTTERS = { open: "Volets ouverts", half: "Volets mi-clos", closed: "Volets ferm\xE9s", cycle: "S'ouvrent et se ferment en boucle" };
+var CLOSED = { open: 0, half: 0.5, closed: 1, cycle: 0 };
+var BACKLIGHTS = { off: "Salle sombre derri\xE8re", amber: "Lueur ambre des consoles" };
+var GLYPHS5 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS6 = { lit: 2, dim: 1, off: 0 };
+var SLIDE = 1.2;
+var params47 = {
+  seed: seedParam("Change l'appareil du mur, les glyphes du bandeau, les tons du cadre, le reflet du verre, l'usure du laiton."),
+  model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS17).map(([k, v]) => [k, v.label])), "Fen\xEAtre d'observation de la galerie (1,2 \xD7 0,8 m) ou grande fen\xEAtre de la cabine de contr\xF4le (4,0 \xD7 1,5 m, trois vitres)."),
+  shutters: choiceParam("Volets", SHUTTERS, "Volets de laiton ouverts, mi-clos ou ferm\xE9s, ou qui coulissent en boucle (pour les regarder). Pilotable : group.userData.window."),
+  backlight: choiceParam("Derri\xE8re", BACKLIGHTS, "La salle derri\xE8re le verre : sombre, ou \xE9clair\xE9e par la lueur ambre de ses consoles."),
+  glyphs: choiceParam("Glyphes", GLYPHS5, "Le bandeau de glyphes du pan de mur (fen\xEAtre d'observation) : allum\xE9, en veille ou \xE9teint."),
+  height: numberParam("Hauteur du mur", 4, 3, 8, "Hauteur du pan de mur autour de la fen\xEAtre (4 m dans la galerie, 3 m pour la cabine).", { step: 0.5, unit: "m" }),
+  stone: stoneParam("Pierre du mur.", { only: ["blackBasalt", "smoked"] })
+};
+var meta47 = {
+  id: "buildings/structure/observation-window",
+  name: "Fen\xEAtre d'observation",
+  nameEn: "Observation window",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Fen\xEAtre int\xE9rieure du Complexe perc\xE9e dans son pan de mur : cadre de bronze rivet\xE9, appui de pierre fum\xE9e, verre \xE9pais en trame avec un reflet d'un pixel, deux volets de laiton qui coulissent sur leurs rails. Fen\xEAtre de galerie (1,2 \xD7 0,8 m) ou de cabine (4,0 \xD7 1,5 m, trois vitres) ; volets ouverts, mi-clos, ferm\xE9s ou pilot\xE9s ; salle sombre ou \xE9clair\xE9e derri\xE8re. Fiche GAL-03 (et la fen\xEAtre de E10-04).",
+  tags: [
+    "fen\xEAtre",
+    "fen\xEAtre d'observation",
+    "hublot",
+    "volets",
+    "volets coulissants",
+    "verre",
+    "bronze",
+    "laiton",
+    "glyphes",
+    "cabine de contr\xF4le",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "modulaire",
+    "anim\xE9",
+    "pilotable",
+    "int\xE9rieur",
+    "window",
+    "observation window",
+    "sliding shutters",
+    "glass",
+    "dithered glass",
+    "brass",
+    "control cabin",
+    "ancient complex",
+    "ancient-tech",
+    "modular",
+    "animated",
+    "scriptable",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-12-11",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du pan de mur ; le mur suit l'axe x (2 m, 5 m pour la cabine), face avant (cadre, volets) en +z ; la salle observ\xE9e est derri\xE8re, en \u2212z",
+  footprint: { radius: 2.6, height: 4 },
+  animated: ["shutters"],
+  params: params47,
+  variants: [
+    ...variantsOf("model", params47.model),
+    { id: "closed", name: "Volets ferm\xE9s", params: { shutters: "closed" } },
+    { id: "lit", name: "Salle \xE9clair\xE9e derri\xE8re", params: { backlight: "amber", shutters: "half" } }
+  ]
+};
+function create46(given = {}) {
+  const p = resolveParams(meta47.params, given);
+  const spec = MODELS17[p.model];
+  const stone = STONES[p.stone];
+  const rng = createRng(p.seed * 7919 + 17);
+  const masonryRng = createRng(p.seed * 104729 + 71);
+  const glyphRng = createRng(p.seed * 15485863 + 3);
+  const W4 = spec.module;
+  const H2 = Math.max(p.height, spec.sill + spec.h + 0.8);
+  const ow = spec.w, oh = spec.h, y0 = spec.sill, y1 = spec.sill + spec.h;
+  const front = DEPTH8 / 2;
+  const frame = 0.1;
+  const holes = [{ x0: -ow / 2 - frame, x1: ow / 2 + frame, y0: y0 - frame, y1: y1 + frame }];
+  const masonry = buildMasonry(masonryRng, { width: W4, height: H2, depth: DEPTH8, holes, band: spec.band ? BAND6 : null });
+  const stoneParts = masonry.parts;
+  stoneParts.push(withTone(buildBlock([ow + frame * 2 + 0.24, 0.12, DEPTH8 + 0.14], [0, y0 - frame - 0.06, 0.07]), (x, y, z, nx, ny) => ny > 0.5 ? 0.2 - 0.12 * Math.max(0, 1 - Math.abs(x) / (ow / 2)) : 0.04));
+  for (const s of [-1, 1]) stoneParts.push(withTone(buildBlock([0.02, oh + frame * 2, DEPTH8], [s * (ow / 2 + frame - 0.01), (y0 + y1) / 2, 0]), -0.3));
+  stoneParts.push(withTone(buildBlock([ow + frame * 2, 0.02, DEPTH8], [0, y1 + frame - 0.01, 0]), -0.35));
+  const fixed = [];
+  const fz = front + 0.03;
+  const bar = (w, h, x, y, z = fz, d = 0.08, tone = 0) => fixed.push(withTone(buildBlock([w, h, d], [x, y, z]), tone));
+  bar(ow + frame * 2, frame, 0, y1 + frame / 2);
+  bar(ow + frame * 2, frame, 0, y0 - frame / 2, fz, 0.08, -0.05);
+  for (const s of [-1, 1]) bar(frame, oh, s * (ow / 2 + frame / 2), (y0 + y1) / 2);
+  const paneW = ow / spec.panes;
+  for (let i = 1; i < spec.panes; i++) bar(PX * 1.5, oh, -ow / 2 + paneW * i, (y0 + y1) / 2, 0, 0.1, -0.05);
+  for (const y of [y1 + frame / 2, y0 - frame / 2]) {
+    fixed.push(withTone(rivetRow([-ow / 2 - frame / 2, y, fz + 0.045], [ow / 2 + frame / 2, y, fz + 0.045], { spacing: 0.3 }), 0.3));
+  }
+  const half = ow / 2 + frame;
+  const n = Math.max(2, Math.ceil(half / (W4 / 2 - half + frame * 0.8)));
+  const leafW = half / n;
+  const stackEnd = Math.min(W4 / 2 - 0.04, half + leafW * 0.9);
+  const rz = front + 0.12;
+  const railL = stackEnd * 2 + 0.04;
+  for (const [y, h] of [[y1 + frame + 0.05, 0.05], [y0 - frame - 0.16, 0.04]]) {
+    fixed.push(withTone(buildBlock([railL, h, 0.05 + n * 0.015], [0, y, rz + n * 75e-4]), 0.15));
+    for (const s of [-1, 1]) fixed.push(withTone(buildBlock([0.05, h + 0.06, 0.1], [s * (railL / 2 - 0.03), y, front + 0.05]), -0.1));
+  }
+  const leaves = [];
+  const shifts = [];
+  const ly = (y0 + y1) / 2, lh = oh + frame * 2 + 0.06;
+  for (const [side, s] of [[0, -1], [1, 1]]) {
+    for (let k = 0; k < n; k++) {
+      const cx = s * (k + 0.5) * leafW;
+      const z = rz + 0.03 + (n - 1 - k) * 0.015;
+      const tone = 0.22 + rng.range(-0.06, 0.06);
+      const parts = [
+        withTone(buildBlock([leafW - 0.01, lh, PX * 0.4], [cx, ly, z]), (x, y) => tone - 0.12 * THREE55.MathUtils.smoothstep(y, ly, ly + lh / 2)),
+        withTone(buildBlock([leafW - 0.05, PX, PX * 0.3], [cx, ly - lh / 4, z + PX * 0.35]), tone - 0.25)
+      ];
+      if (k === 0) parts.push(withTone(buildBlock([PX, 0.14, PX], [cx - s * (leafW / 2 - 0.06), ly, z + PX * 0.6]), tone + 0.15));
+      const id = side * n + k;
+      leaves.push(...parts.map((g) => [g, id]));
+      shifts[id] = s * (stackEnd - leafW / 2 - (k + 0.5) * leafW);
+    }
+  }
+  const { geometry: metalGeometry, partOf } = mergeParts([...fixed.map((g) => [g, 255]), ...leaves]);
+  const lit4 = p.backlight === "amber";
+  const glassRamp = lit4 ? GLOWS.amber.ramp : GLASSES.smoky.ramp;
+  const glyphColor = GLOWS.amber.ramp[LEVELS6[p.glyphs]];
+  const shadeRamp = [glassRamp[lit4 ? 1 : 0], glassRamp[lit4 ? 2 : 1], lit4 ? GLOWS.amber.ramp[3] : GLASSES.clear.ramp[3], glyphColor];
+  const glowParts = [];
+  const cover3 = (g, value) => {
+    g.setAttribute("aCover", new THREE55.BufferAttribute(new Float32Array(g.attributes.position.count).fill(value), 1));
+    return g;
+  };
+  for (let i = 0; i < spec.panes; i++) {
+    const cx = -ow / 2 + paneW * (i + 0.5);
+    const split = y0 + oh * rng.range(0.35, 0.55);
+    glowParts.push(cover3(withShade(buildBlock([paneW - 0.02, split - y0, 0.04], [cx, (y0 + split) / 2, 0.02]), 0, 4), lit4 ? 0.75 : 0.55));
+    glowParts.push(cover3(withShade(buildBlock([paneW - 0.02, y1 - split, 0.04], [cx, (split + y1) / 2, 0.02]), 1, 4), lit4 ? 0.8 : 0.45));
+    const rx = cx - paneW / 2 + 0.12 + rng.range(0, 0.1), ry = y1 - 0.12;
+    for (let k = 0; k < 3; k++) glowParts.push(cover3(withShade(buildBlock([PX, PX, 0.01], [rx + k * PX, ry - k * PX, 0.045]), 2, 4), 1));
+  }
+  if (spec.band) {
+    for (const s of [-1, 1]) {
+      const a = s < 0 ? -W4 / 2 : ow / 2 + frame, b = s < 0 ? -ow / 2 - frame : W4 / 2;
+      if (b - a < 0.25) continue;
+      const strip = glyphStrip(glyphRng, { length: b - a - 0.1, rows: 2 });
+      strip.translate((a + b) / 2, 1.1 - PX, masonry.bandFace);
+      glowParts.push(cover3(withShade(strip, 3, 4), 1));
+    }
+  }
+  const group = new THREE55.Group();
+  group.name = meta47.name;
+  const stoneMesh = new THREE55.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  stoneMesh.name = "wall";
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+  group.add(stoneMesh);
+  const metalMesh = new THREE55.Mesh(metalGeometry, metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+  metalMesh.name = "frame";
+  metalMesh.castShadow = true;
+  metalMesh.receiveShadow = true;
+  group.add(metalMesh);
+  const glass = new THREE55.Mesh(
+    mergeToned(glowParts),
+    createToonMaterial({ ramp: shadeRamp, steps: [0.25, 0.5, 0.75], unlit: true, shade: true, dither: true, emissive: lit4 ? 1e-3 : 0, glow: false, outline: false, id: 23 })
+  );
+  glass.name = "glass";
+  group.add(glass);
+  const rigid = createRigidParts(metalGeometry, partOf, n * 2);
+  const state = { closed: -1, target: CLOSED[p.shutters], from: 0, start: 0, moving: false };
+  const setShutters = (t) => {
+    t = THREE55.MathUtils.clamp(t, 0, 1);
+    if (t === state.closed) return;
+    state.closed = t;
+    shifts.forEach((shift, id) => rigid.matrices[id].makeTranslation(shift * (1 - t), 0, 0));
+    rigid.apply();
+  };
+  setShutters(state.target);
+  const control = {
+    setShutters(t) {
+      state.moving = false;
+      setShutters(t);
+    },
+    /** Fait coulisser les volets jusqu'à `t` (0 ouverts, 1 fermés) en un peu plus d'une seconde. */
+    slideTo(t) {
+      state.from = state.closed;
+      state.target = THREE55.MathUtils.clamp(t, 0, 1);
+      state.start = sharedUniforms.uTime.value;
+      state.moving = true;
+    },
+    get closed() {
+      return state.closed;
+    },
+    opening: { width: ow, height: oh, sill: y0 }
+  };
+  let last = -1;
+  const baseUpdate = group.updateMatrixWorld.bind(group);
+  group.updateMatrixWorld = (force) => {
+    const time = sharedUniforms.uTime.value;
+    if (time !== last) {
+      last = time;
+      animate(time);
+    }
+    baseUpdate(force);
+  };
+  const animate = (time) => {
+    if (p.shutters === "cycle") {
+      const t = time % 10;
+      setShutters(t < 4 ? 0 : t < 4 + SLIDE ? smooth((t - 4) / SLIDE) : t < 7 + SLIDE ? 1 : t < 7 + SLIDE * 2 ? 1 - smooth((t - 7 - SLIDE) / SLIDE) : 0);
+    } else if (state.moving) {
+      const k = Math.min(1, (time - state.start) / SLIDE);
+      setShutters(state.from + (state.target - state.from) * smooth(k));
+      if (k >= 1) state.moving = false;
+    }
+  };
+  group.userData.asset = { id: meta47.id, params: p };
+  group.userData.window = control;
+  return group;
+}
+var smooth = (t) => t * t * (3 - 2 * t);
+
+// src/assets/buildings/structure/rotunda-floor.js
+var rotunda_floor_exports = {};
+__export(rotunda_floor_exports, {
+  create: () => create47,
+  dispose: () => disposeObject,
+  meta: () => meta48,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE56 from "three";
+var THICK2 = 0.25;
+var MODELS18 = { rosette: "Rosace (Rotonde)", annular: "Anneaux de glyphes (Oracle)" };
+var WEARS2 = { new: "Neuve", worn: "Us\xE9e (passages vers les portes)" };
+var GLYPHS6 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS7 = { lit: 2, dim: 1, off: 0 };
+var params48 = {
+  seed: seedParam("Change le ton de chaque secteur, les fissures et \xE9caillures, les glyphes, les marques grav\xE9es de la rosace."),
+  model: choiceParam("Mod\xE8le", MODELS18, "Rosace de la Rotonde (couronnes de basalte, rosace de laiton \xE0 six fl\xE8ches) ou sol de l'Oracle (neuf anneaux de secteurs, glyphes radiaux, centre vide)."),
+  radius: numberParam("Rayon", 7, 4, 12, "Rayon du sol (7 m pour la Rotonde, 10,2 m pour l'Oracle).", { step: 0.1, unit: "m" }),
+  doors: { type: "int", default: 6, min: 0, max: 8, label: "Portes", description: "Rosace : nombre de fl\xE8ches grav\xE9es (et de passages us\xE9s), une par porte, r\xE9parties autour ; la premi\xE8re vers +z." },
+  wear: choiceParam("Usure", WEARS2, "Neuve, ou us\xE9e : les secteurs qui m\xE8nent aux portes plus clairs, \xE9caillures."),
+  glyphs: choiceParam("Glyphes", GLYPHS6, "Les glyphes du sol : allum\xE9s, en veille ou \xE9teints."),
+  glow: glowParam("Couleur des glyphes (ambre ; cyan pr\xE8s des artefacts)."),
+  stone: stoneParam("Pierre des secteurs.", { only: ["blackBasalt", "smoked"] })
+};
+var meta48 = {
+  id: "buildings/structure/rotunda-floor",
+  name: "Sol de rotonde",
+  nameEn: "Rotunda floor",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Sol rond du Complexe : couronnes de secteurs de basalte sur un lit de bronze qui affleure dans les joints. Rosace de la Rotonde (\xD8 14 m, rosace de laiton de \xD8 4 m grav\xE9e de six fl\xE8ches vers les portes, ligne de glyphes) ou sol de l'Oracle (neuf anneaux de secteurs de 15\xB0, glyphes radiaux ambre, centre vide) ; neuve ou us\xE9e. Fiches GAL-10, ORA-01.",
+  tags: [
+    "sol",
+    "dallage",
+    "rosace",
+    "rotonde",
+    "salle ronde",
+    "secteurs",
+    "anneaux",
+    "laiton",
+    "bronze",
+    "basalte",
+    "glyphes",
+    "fl\xE8ches",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "lumineux",
+    "int\xE9rieur",
+    "floor",
+    "paving",
+    "rosette",
+    "rotunda",
+    "round hall",
+    "sectors",
+    "rings",
+    "brass",
+    "glyphs",
+    "arrows",
+    "ancient complex",
+    "ancient-tech",
+    "glowing",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-12-11",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au centre, sous le sol : dessus en y = 0,25 (le monde le pose en y = \u22120,25, au niveau du dessus des dalles)",
+  footprint: { radius: 7, height: 0.35 },
+  animated: [],
+  params: params48,
+  variants: [
+    { id: "rosette", name: "Rosace (Rotonde)", params: { model: "rosette" } },
+    { id: "rosette-worn", name: "Rosace us\xE9e", params: { model: "rosette", wear: "worn" } },
+    { id: "annular", name: "Anneaux de l'Oracle", params: { model: "annular", radius: 10.2 } }
+  ]
+};
+function create47(given = {}) {
+  const p = resolveParams(meta48.params, given);
+  const stone = STONES[p.stone];
+  const rng = createRng(p.seed * 7919 + 17);
+  const glyphRng = createRng(p.seed * 15485863 + 3);
+  const R3 = p.radius;
+  const worn = p.wear === "worn";
+  const stoneParts = [];
+  const metalParts = [];
+  const glowParts = [];
+  const gap = PX / 2;
+  const doorCount = p.model === "rosette" ? p.doors : 0;
+  const doors = Array.from({ length: doorCount }, (_, i) => i / doorCount * Math.PI * 2);
+  const nearDoor = (az, width) => doors.some((d) => Math.abs(Math.atan2(Math.sin(az - d), Math.cos(az - d))) < width);
+  const sector = (r0, r1, b0, b1, tone) => {
+    const g = sectorBlock({ r0: r0 + gap, r1: r1 - gap, b0: b0 + gap / r1, b1: b1 - gap / r1, y0: -(THICK2 - 0.02), y1: 0 });
+    stoneParts.push(withTone(g, tone));
+  };
+  const inner = p.model === "annular" ? 3 : 0;
+  const bed = buildLathe([[inner, -THICK2], [R3, -THICK2], [R3, -0.025], [inner, -0.025]], { segments: 40, facets: true });
+  metalParts.push(withTone(bed, -0.15));
+  const crack = (r0, r1, b0, b1) => {
+    let r = rng.range(r0 + 0.2, r1 - 0.2), b = rng.range(b0 + 0.05, b1 - 0.05);
+    for (let k = 0; k < rng.int(2, 3); k++) {
+      const len = rng.range(0.25, 0.6);
+      const dir = rng.range(-1, 1);
+      const x = Math.sin(b) * r, z = Math.cos(b) * r;
+      stoneParts.push(withTone(buildBlock([PX * 0.8, 8e-3, len], [x, 4e-3, z], [0, b + dir, 0]), -0.4));
+      b += len / r * Math.sin(dir) * 0.8;
+      r += len * 0.6 * Math.cos(dir);
+      if (r > r1 - 0.1) break;
+    }
+  };
+  if (p.model === "rosette") {
+    const rose = 2;
+    const mid = (rose + R3) / 2 + 0.25;
+    const ringTone = (az, r0) => rng.range(-0.08, 0.08) + (worn && nearDoor(az, r0 < mid ? 0.32 : 0.16) ? 0.16 : 0);
+    const off = doorCount ? Math.PI / 24 : 0;
+    for (const [r0, r1, count, shift] of [[rose + 0.12, mid, 12, -Math.PI / 12], [mid, R3, 24, -off]]) {
+      for (let i = 0; i < count; i++) {
+        const b0 = shift + i / count * Math.PI * 2, b1 = shift + (i + 1) / count * Math.PI * 2;
+        const center = (b0 + b1) / 2;
+        sector(r0, r1, b0, b1, ringTone(center, r0));
+        if (rng.chance(worn ? 0.35 : 0.12)) crack(r0, r1, b0, b1);
+      }
+    }
+    const circ = 2 * Math.PI * (rose + 0.35);
+    const pieces = 12;
+    for (let i = 0; i < pieces; i++) {
+      const b = i / pieces * Math.PI * 2 + Math.PI / 12;
+      const strip = glyphStrip(glyphRng, { length: circ / pieces - 0.25, rows: 2 });
+      strip.rotateX(-Math.PI / 2);
+      strip.translate(0, 0, rose + 0.3);
+      strip.rotateY(b);
+      glowParts.push(strip);
+    }
+    const brass = 0.12;
+    metalParts.push(withTone(buildLathe([[0, -0.03], [rose, -0.03], [rose, 0.01], [rose - 0.15, 0.02], [0, 0.03]], { segments: 32, facets: true }), (x, y, z) => brass + 0.05 * (1 - Math.hypot(x, z) / rose)));
+    for (const [r, t] of [[rose - 0.25, -0.35], [rose * 0.55, -0.3], [0.32, -0.25]]) {
+      metalParts.push(withTone(buildLathe([[r - PX * 0.5, 0.025], [r + PX * 0.5, 0.025], [r + PX * 0.5, 0.034], [r - PX * 0.5, 0.034]], { segments: 32, facets: true }), t));
+    }
+    for (const d of doors) {
+      const s = Math.sin(d), c = Math.cos(d);
+      const at = (r, side = 0) => [s * r + c * side, c * r - s * side];
+      const line = (a, b, tone = -0.4) => {
+        const ax = a[0], az = a[1], bx = b[0], bz = b[1];
+        const len = Math.hypot(bx - ax, bz - az);
+        metalParts.push(withTone(buildBlock([PX * 0.9, 0.012, len], [(ax + bx) / 2, 0.03, (az + bz) / 2], [0, Math.atan2(bx - ax, bz - az), 0]), tone));
+      };
+      line(at(0.45), at(rose - 0.32));
+      line(at(rose - 0.32), at(rose - 0.62, 0.2));
+      line(at(rose - 0.32), at(rose - 0.62, -0.2));
+      line(at(0.55), at(0.42, 0.12), -0.3);
+      line(at(0.55), at(0.42, -0.12), -0.3);
+    }
+    for (let i = 0; i < Math.max(1, doorCount); i++) {
+      if (!rng.chance(0.5)) continue;
+      const b = (i + 0.5) / Math.max(1, doorCount) * Math.PI * 2;
+      const r = rng.range(0.8, 1.4);
+      metalParts.push(withTone(buildBlock([PX * 3, 0.01, PX], [Math.sin(b) * r, 0.03, Math.cos(b) * r], [0, b + Math.PI / 2, 0]), -0.35));
+    }
+    metalParts.push(withTone(buildLathe([[0, 0.02], [0.18, 0.02], [0.18, 0.05], [0.1, 0.07], [0, 0.07]], { segments: 12, facets: true }), 0.2));
+  } else {
+    const rings = 9;
+    const w = (R3 - inner) / rings;
+    for (let k = 0; k < rings; k++) {
+      const r0 = inner + k * w, r1 = r0 + w;
+      const shift = k % 2 ? Math.PI / 24 : 0;
+      for (let i = 0; i < 24; i++) {
+        const b0 = shift + i / 24 * Math.PI * 2, b1 = b0 + Math.PI / 12;
+        const tone = rng.range(-0.07, 0.07) + (worn ? -0.04 * (k / rings) : 0);
+        sector(r0, r1, b0, b1, tone);
+        if (rng.chance(worn ? 0.12 : 0.04)) crack(r0, r1, b0, b1);
+        if (k % 2 === 1 && (i + k) % 4 === 0) {
+          const strip = glyphStrip(glyphRng, { length: w - 0.24, rows: 2 });
+          strip.rotateX(-Math.PI / 2);
+          strip.rotateY(Math.PI / 2);
+          strip.translate(0, 0, (r0 + r1) / 2);
+          strip.rotateY((b0 + b1) / 2);
+          glowParts.push(strip);
+        }
+      }
+    }
+    metalParts.push(withTone(buildLathe([[inner - 0.12, -0.2], [inner + 0.02, -0.2], [inner + 0.02, 0.03], [inner - 0.12, 0.03]], { segments: 32, facets: true }), 0.1));
+  }
+  for (const list of [stoneParts, metalParts, glowParts]) for (const g of list) g.translate(0, THICK2, 0);
+  const group = new THREE56.Group();
+  group.name = meta48.name;
+  const stoneMesh = new THREE56.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  stoneMesh.name = "floor";
+  stoneMesh.receiveShadow = true;
+  group.add(stoneMesh);
+  const metal = new THREE56.Mesh(mergeToned(metalParts), metalMaterial(METALS.blackenedBrass, { id: 22, tone: true }));
+  metal.name = "brass";
+  metal.receiveShadow = true;
+  group.add(metal);
+  if (glowParts.length) {
+    const glyphs = new THREE56.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS7[p.glyphs], id: 21 }));
+    glyphs.name = "glyphs";
+    group.add(glyphs);
+  }
+  group.userData.asset = { id: meta48.id, params: p };
+  group.userData.floor = { radius: R3, inner, doors };
+  return group;
+}
+
+// src/assets/buildings/structure/vault-shell.js
+var vault_shell_exports = {};
+__export(vault_shell_exports, {
+  create: () => create48,
+  dispose: () => disposeObject,
+  meta: () => meta49,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE57 from "three";
+var SHAPES3 = { dome: "D\xF4me (coupole)", barrel: "Berceau (nef)" };
+var VIEWS = { section: "En coupe (moiti\xE9 du fond)", full: "Enti\xE8re" };
+var GLYPHS7 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS8 = { lit: 2, dim: 1, off: 0 };
+var params49 = {
+  seed: seedParam("Change l'appareil des voussoirs (longueur et ton des pierres, d\xE9calage des joints), les glyphes de la corniche, les nervures ab\xEEm\xE9es."),
+  shape: choiceParam("Forme", SHAPES3, "D\xF4me sur plan rond (C\u0153ur, Oracle, Orrery, Rotonde) ou vo\xFBte en berceau sur plan rectangulaire (salle de la Porte)."),
+  radius: numberParam("Rayon", 7, 3, 13, "Rayon du d\xF4me (au nu des murs), ou demi-port\xE9e du berceau.", { step: 0.5, unit: "m" }),
+  rise: numberParam("Fl\xE8che", 2.5, 1, 13, "D\xF4me : hauteur de la naissance au sommet (\xE9gale au rayon : plein cintre ; moins : surbaiss\xE9). Le berceau est toujours plein cintre.", { step: 0.5, unit: "m" }),
+  length: numberParam("Longueur", 26, 4, 30, "Berceau : longueur de la nef.", { step: 1, unit: "m" }),
+  ribs: { type: "int", default: 8, min: 0, max: 16, label: "Nervures", description: "Nombre de nervures de bronze (m\xE9ridiens du d\xF4me ; arcs doubleaux du berceau)." },
+  view: choiceParam("Vue", VIEWS, "En coupe : seulement la moiti\xE9 du fond, pour voir l'intrados de dehors ; enti\xE8re : pour un monde (masqu\xE9e en vue en coupe)."),
+  glyphs: choiceParam("Glyphes", GLYPHS7, "Les lignes de glyphes de la corniche : allum\xE9es, en veille ou \xE9teintes."),
+  glow: glowParam("Couleur des glyphes de la corniche."),
+  stone: stoneParam("Pierre de la vo\xFBte.", { only: ["blackBasalt", "smoked"] })
+};
+var meta49 = {
+  id: "buildings/structure/vault-shell",
+  name: "Coque de vo\xFBte",
+  nameEn: "Vault shell",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Vo\xFBte appareill\xE9e des grandes salles du Complexe, pos\xE9e \xE0 la naissance : intrados en voussoirs de basalte (suie vers le haut), nervures de bronze, corniche \xE0 lignes de glyphes, cl\xE9 de bronze au sommet. D\xF4me r\xE9glable (Rotonde surbaiss\xE9e, C\u0153ur, Oracle, Orrery) ou berceau (nef de la salle de la Porte) ; en coupe pour la regarder, enti\xE8re pour un monde ; points d'accroche des lustres. D\xF4mes de E7, E8, E9, berceau de E10.",
+  tags: [
+    "vo\xFBte",
+    "d\xF4me",
+    "coupole",
+    "berceau",
+    "nef",
+    "voussoirs",
+    "nervures",
+    "cl\xE9 de vo\xFBte",
+    "corniche",
+    "plafond",
+    "bronze",
+    "basalte",
+    "glyphes",
+    "salle ronde",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "int\xE9rieur",
+    "vault",
+    "dome",
+    "cupola",
+    "barrel vault",
+    "nave",
+    "ribs",
+    "keystone",
+    "cornice",
+    "ceiling",
+    "basalt",
+    "glyphs",
+    "round hall",
+    "ancient complex",
+    "ancient-tech",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-12-11",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au centre, \xE0 la naissance de la vo\xFBte (le monde la pose au sommet des murs) ; d\xF4me de r\xE9volution autour de y ; berceau d'axe x ; en coupe, c'est la moiti\xE9 du c\xF4t\xE9 \u2212z (et \u2212x pour le d\xF4me) qui reste",
+  footprint: { radius: 7.3, height: 2.7 },
+  animated: [],
+  params: params49,
+  variants: [
+    { id: "rotunda", name: "Coupole de la Rotonde (\xD8 14, surbaiss\xE9e)", params: { shape: "dome", radius: 7, rise: 2.5, ribs: 12 } },
+    { id: "heart", name: "D\xF4me du C\u0153ur (\xD8 14)", params: { shape: "dome", radius: 7, rise: 5, ribs: 12 } },
+    { id: "oracle", name: "D\xF4me de l'Oracle (\xD8 20)", params: { shape: "dome", radius: 10, rise: 6, ribs: 8 } },
+    { id: "orrery", name: "D\xF4me de l'Orrery (\xD8 16)", params: { shape: "dome", radius: 8, rise: 7, ribs: 8 } },
+    { id: "gate", name: "Berceau de la salle de la Porte (18 \xD7 26 m)", params: { shape: "barrel", radius: 9, length: 26, ribs: 6 } }
+  ]
+};
+function create48(given = {}) {
+  const p = resolveParams(meta49.params, given);
+  const stone = STONES[p.stone];
+  const rng = createRng(p.seed * 7919 + 17);
+  const glyphRng = createRng(p.seed * 15485863 + 3);
+  const R3 = p.radius;
+  const half = p.view === "section";
+  const stoneParts = [];
+  const metalParts = [];
+  const glowParts = [];
+  const hooks = [];
+  const course = THREE57.MathUtils.clamp(R3 * 0.11, 0.6, 1.1);
+  const block = [course * 1.2, course * 2.1];
+  const thickness = 0.5;
+  const cornice = { h: 0.32, out: 0.22 };
+  let crown;
+  if (p.shape === "dome") {
+    const rise = Math.min(p.rise, R3 * 1.2);
+    crown = rise;
+    const arc = half ? [Math.PI * 0.75, Math.PI * 1.75] : null;
+    const top = 0.98;
+    const shell = domeVoussoirs(rng, { radius: R3, rise, thickness, course, block, top, arc });
+    stoneParts.push(...shell.parts);
+    const [az0, az1] = arc ?? [0, Math.PI * 2];
+    const at = (az, el, grow = 0) => {
+      const r = (R3 + grow) * Math.cos(el), y = (rise + grow) * Math.sin(el);
+      return new THREE57.Vector3(Math.sin(az) * r, y, Math.cos(az) * r);
+    };
+    const elTop = Math.asin(top);
+    const ribCount = p.ribs;
+    for (let i = 0; i < ribCount; i++) {
+      const az = i / ribCount * Math.PI * 2 + Math.PI / ribCount;
+      if (half && !inArc(az, az0, az1)) continue;
+      const broken = rng.chance(0.12);
+      const steps = 8;
+      for (let k = 0; k < steps; k++) {
+        if (broken && k === 4) continue;
+        const e0 = elTop * k / steps, e1 = elTop * (k + 1) / steps;
+        const a = at(az, e0, -0.06), b = at(az, e1, -0.06);
+        const n = at(az, (e0 + e1) / 2, 0).normalize();
+        metalParts.push(withTone(beam(a, b, 0.24, 0.1, 0, n), -0.12 * Math.sin((e0 + e1) / 2)));
+      }
+    }
+    const keyR = R3 * Math.cos(elTop) + 0.25;
+    const keyY = rise * top;
+    if (!half) {
+      metalParts.push(withTone(buildLathe([[0, keyY - 0.12], [keyR, keyY - 0.12], [keyR, keyY + 0.15], [0, keyY + 0.3]], { segments: 16, facets: true }), -0.35));
+      metalParts.push(withTone(buildLathe([[0, keyY - 0.45], [0.18, keyY - 0.4], [0.24, keyY - 0.12], [0, keyY - 0.12]], { segments: 8, facets: true }), 0.15));
+    } else {
+      const g = sectorBlock({ r0: 0, r1: keyR, b0: az0, b1: az1, y0: keyY - 0.12, y1: keyY + 0.15, segments: 8 });
+      metalParts.push(withTone(g, -0.1));
+    }
+    hooks.push(new THREE57.Vector3(0, keyY - 0.45, 0));
+    for (let i = 0; i < 3; i++) {
+      const az = i / 3 * Math.PI * 2 + Math.PI / 6;
+      const r = R3 * 0.5;
+      hooks.push(new THREE57.Vector3(Math.sin(az) * r, rise * Math.sqrt(1 - 0.25) - 0.1, Math.cos(az) * r));
+    }
+    const pieces = Math.max(6, Math.round(R3 * (az1 - az0) / 1.4));
+    for (let i = 0; i < pieces; i++) {
+      const b0 = az0 + (az1 - az0) * i / pieces, b1 = az0 + (az1 - az0) * (i + 1) / pieces;
+      stoneParts.push(withTone(sectorBlock({ r0: R3 - cornice.out, r1: R3 + 0.1, b0: b0 + 2e-3, b1: b1 - 2e-3, y0: -cornice.h, y1: 0, segments: 1 }), (x, y, z, nx, ny) => ny < -0.5 ? -0.25 : rng.range(0.02, 0.1)));
+    }
+    const strips = Math.max(3, Math.round(R3 * (az1 - az0) / 3.2));
+    for (let i = 0; i < strips; i++) {
+      const b = az0 + (az1 - az0) * (i + 0.5) / strips;
+      const strip = glyphStrip(glyphRng, { length: 1.1, rows: 2 });
+      strip.translate(0, -cornice.h / 2 - PX, 0);
+      strip.rotateY(Math.PI);
+      strip.translate(0, 0, R3 - cornice.out - 5e-3);
+      strip.rotateY(b);
+      glowParts.push(strip);
+    }
+  } else {
+    const L2 = p.length;
+    crown = R3;
+    const arc = half ? [Math.PI / 2, Math.PI] : [0, Math.PI];
+    stoneParts.push(...barrelVoussoirs(rng, { radius: R3, length: L2, thickness, course, block, arc }));
+    for (let i = 0; i < p.ribs; i++) {
+      const x = -L2 / 2 + L2 * (i + 0.5) / p.ribs;
+      const g = arcBlock({ r0: R3 - 0.1, r1: R3 + 0.02, a0: arc[0], a1: arc[1], z0: -0.16, z1: 0.16, segments: half ? 10 : 20 });
+      g.rotateY(-Math.PI / 2);
+      g.translate(x, 0, 0);
+      metalParts.push(withTone(g, -0.1));
+      hooks.push(new THREE57.Vector3(x, R3 - 0.2, 0));
+    }
+    for (const side of half ? [-1] : [-1, 1]) {
+      stoneParts.push(withTone(buildBlock([L2, cornice.h, cornice.out + 0.1], [0, -cornice.h / 2, side * (R3 - cornice.out / 2 + 0.05)]), (x, y, z, nx, ny) => ny < -0.5 ? -0.25 : 0.06));
+      for (let x = -L2 / 2 + 1.6; x < L2 / 2 - 1; x += 3.2) {
+        const strip = glyphStrip(glyphRng, { length: 1.1, rows: 2 });
+        strip.translate(x, -cornice.h / 2 - PX, 0);
+        if (side > 0) strip.rotateY(Math.PI);
+        strip.translate(0, 0, side * (R3 - cornice.out - 5e-3));
+        glowParts.push(strip);
+      }
+    }
+  }
+  const group = new THREE57.Group();
+  group.name = meta49.name;
+  const stoneMesh = new THREE57.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  stoneMesh.name = "vault";
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+  group.add(stoneMesh);
+  if (metalParts.length) {
+    const metal = new THREE57.Mesh(mergeToned(metalParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+    metal.name = "ribs";
+    metal.castShadow = true;
+    group.add(metal);
+  }
+  if (glowParts.length) {
+    const glyphs = new THREE57.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS8[p.glyphs], id: 21 }));
+    glyphs.name = "glyphs";
+    group.add(glyphs);
+  }
+  group.userData.asset = { id: meta49.id, params: p };
+  group.userData.vault = { shape: p.shape, radius: R3, rise: p.shape === "dome" ? crown : R3, crown, hooks };
+  return group;
+}
+var inArc = (az, a0, a1) => {
+  const t = ((az - a0) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  return t <= a1 - a0;
+};
+
+// src/worlds/ancient-complex-gallery.js
+var CORRIDOR = { name: "Couloir de liaison", x0: 19.2, x1: 22.8, z0: -20, z1: -12, h: 4.2 };
+var GALLERY = { name: "Grande Galerie", x0: 18.7, x1: 23.3, z0: -68, z1: -20, h: 5.6 };
+var ROTUNDA = { name: "Rotonde", x: 21, z: -75, radius: 7, h: 9 };
+var HALF_PI3 = Math.PI / 2;
+var AMBER4 = GLOWS.amber.light;
+var WALL_CUT3 = { rule: "wall", height: -1 };
+var VIEW_HIDE3 = { rule: "view", height: -1 };
+var AXIS = 21;
+var BAYS = 12;
+var bayZ = (k) => GALLERY.z1 - 2 - 4 * k;
+var STUDY_DOORS = [
+  { bay: 2, side: "w", room: 1 },
+  { bay: 5, side: "w", room: 2 },
+  { bay: 8, side: "w", room: 3 },
+  { bay: 3, side: "e", room: 4 },
+  { bay: 8, side: "e", room: 5 }
+];
+var WINDOWS = [{ bay: 4, side: "e" }, { bay: 9, side: "e" }];
+var LAMP_AT = { door: 1.45, plain: 0.6 };
+var ROT_WALL = 7.3;
+var ROT_H = 7;
+var DOOR_R = ROT_WALL * Math.cos(Math.asin(2 / ROT_WALL));
+function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
+  const rng = createRng(seed * 6007 + 313);
+  const asleep = state === "asleep";
+  const glyphs = asleep ? "dim" : "lit";
+  const corridor = new InteriorKit();
+  const gallery = new InteriorKit();
+  const rotunda = new InteriorKit();
+  const corridorGroup = new THREE58.Group();
+  corridorGroup.name = "Couloir de liaison";
+  const galleryGroup = new THREE58.Group();
+  galleryGroup.name = "Galerie";
+  const rotundaGroup = new THREE58.Group();
+  rotundaGroup.name = "Rotonde";
+  const objects = [];
+  const turnY = new THREE58.Vector3(0, 1, 0);
+  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE58.Vector3(x, y, z));
+  const light = (position, color, radius, strength, dust = 4, on = true) => {
+    const source = { position, color, radius, strength, dust, on };
+    sources.push(source);
+    return source;
+  };
+  const box2 = (x, z, hx, hz) => colliders.add(x, z, hx, hz);
+  const SMALL = { castShadow: false };
+  const side = (s) => s === "w" ? { x: GALLERY.x0, rotY: HALF_PI3, rib: "start", sign: 1 } : { x: GALLERY.x1, rotY: -HALF_PI3, rib: "end", sign: -1 };
+  const onWall = (s, k, local) => {
+    const w = side(s);
+    return worldPoint(local, w.x, bayZ(k), w.rotY);
+  };
+  const SLAB = { castShadow: false };
+  for (const k of [corridor, gallery]) {
+    k.model("slab", glyph_floor_slab_exports, { variant: "intact", groove: "dark", seed: seed + 301 }, SLAB);
+    k.model("slab-worn", glyph_floor_slab_exports, { variant: "worn", groove: "dark", seed: seed + 302 }, SLAB);
+    k.model("slab-cracked", glyph_floor_slab_exports, { variant: "cracked", groove: "dark", seed: seed + 303 }, SLAB);
+  }
+  for (let z = CORRIDOR.z1 - 1; z > GALLERY.z0; z -= 2) {
+    for (const x of [AXIS - 1, AXIS + 1]) {
+      const roll = rng.next();
+      (z > CORRIDOR.z0 ? corridor : gallery).place(roll < 0.1 ? "slab-cracked" : roll < 0.45 ? "slab-worn" : "slab", x, z, rng.int(0, 3) * HALF_PI3, -0.2);
+      counts.slabs += 1;
+    }
+  }
+  rotunda.model("rosette", rotunda_floor_exports, { seed: seed + 311, model: "rosette", radius: ROTUNDA.radius, doors: 6, wear: "worn", glyphs }, SLAB);
+  rotunda.place("rosette", ROTUNDA.x, ROTUNDA.z, 0, -0.25);
+  const WALL4 = { cut: WALL_CUT3 };
+  corridor.model("link-w", gallery_bay_exports, { seed: seed + 321, model: "link", part: "wall", rib: "start", grime: "stained" }, WALL4);
+  corridor.model("link-e", gallery_bay_exports, { seed: seed + 322, model: "link", part: "wall", rib: "end", grime: "dusty" }, WALL4);
+  for (const z of [-14, -18]) {
+    corridor.place("link-w", CORRIDOR.x0, z, HALF_PI3);
+    corridor.place("link-e", CORRIDOR.x1, z, -HALF_PI3);
+    counts.walls += 2;
+  }
+  for (const s of ["w", "e"]) {
+    const w = side(s);
+    gallery.model(`wall-${s}-dusty`, gallery_bay_exports, { seed: seed + 331 + w.sign, part: "wall", rib: w.rib, grime: "dusty", glyphs }, WALL4);
+    gallery.model(`wall-${s}-stained`, gallery_bay_exports, { seed: seed + 341 + w.sign, part: "wall", rib: w.rib, grime: "stained", glyphs }, WALL4);
+    gallery.model(`wall-${s}-bay`, gallery_bay_exports, { seed: seed + 351 + w.sign, part: "wall", rib: w.rib, grime: "clean", opening: "door", glyphs }, WALL4);
+  }
+  const openings = new Set([...STUDY_DOORS, ...WINDOWS].map((d) => `${d.side}${d.bay}`));
+  for (let k = 0; k < BAYS; k++) {
+    for (const s of ["w", "e"]) {
+      const w = side(s);
+      const key = openings.has(`${s}${k}`) ? `wall-${s}-bay` : rng.chance(0.6) ? `wall-${s}-dusty` : `wall-${s}-stained`;
+      gallery.place(key, w.x, bayZ(k), w.rotY);
+      counts.walls += 1;
+    }
+  }
+  gallery.model("end", glyph_wall_exports, { seed: seed + 361, variant: "plain", height: 4, width: 1, glyphs }, WALL4);
+  for (const x of [GALLERY.x0 + 0.3, GALLERY.x1 - 0.3]) gallery.place("end", x, GALLERY.z1 - 0.02, Math.PI);
+  for (const d of STUDY_DOORS) {
+    const w = side(d.side);
+    const door = create3({ seed: seed * 17 + d.room * 31, model: "study", number: d.room, height: 4, state: "closed", glyphs });
+    door.position.set(w.x, 0, bayZ(d.bay));
+    door.rotation.y = w.rotY;
+    cutObject(door);
+    galleryGroup.add(door);
+    objects.push(door);
+    counts.doors += 1;
+    const plaqueKey = "plaque";
+    gallery.model(plaqueKey, glyph_plaque_exports, { seed: seed + 371, model: "direction", arrow: "none", height: 1.75 }, { cut: WALL_CUT3 });
+    const anchor = new THREE58.Vector3(-1.45, 0, 0.31);
+    const p = onWall(d.side, d.bay, anchor);
+    gallery.place(plaqueKey, p.x, p.z, w.rotY);
+  }
+  gallery.model("window", observation_window_exports, { seed: seed + 381, model: "standard", shutters: "closed", glyphs, height: 4 }, WALL4);
+  for (const win of WINDOWS) {
+    const w = side(win.side);
+    gallery.place("window", w.x, bayZ(win.bay), w.rotY);
+  }
+  const lampOn = gallery.model("lamp-on", filament_lamp_exports, { seed: seed + 391, mount: "wall", height: 2.6, state: "lit" }, { cut: WALL_CUT3 });
+  gallery.model("lamp-off", filament_lamp_exports, { seed: seed + 391, mount: "wall", height: 2.6, state: "off" }, { cut: WALL_CUT3 });
+  for (let k = 0; k < BAYS; k++) {
+    const s = k % 2 ? "e" : "w";
+    const w = side(s);
+    const p = onWall(s, k, new THREE58.Vector3(openings.has(`${s}${k}`) ? LAMP_AT.door : LAMP_AT.plain, 0, 0.3));
+    const lit4 = !asleep || k % 2 === 0;
+    gallery.place(lit4 ? "lamp-on" : "lamp-off", p.x, p.z, w.rotY);
+    const at = worldPoint(lampOn.userData.lightPoint ?? new THREE58.Vector3(0, 2.6, 0.2), p.x, p.z, w.rotY);
+    if (lit4) light(at.add(new THREE58.Vector3(0, -0.3, 0)), AMBER4, 3.6, 0.6, 3);
+    counts.lamps += 1;
+  }
+  const desk = create16({ seed: seed + 401, model: "guard", lights: 0 });
+  desk.position.set(GALLERY.x0 + 0.95, 0, -23.2);
+  desk.rotation.y = HALF_PI3;
+  galleryGroup.add(desk);
+  objects.push(desk);
+  box2(GALLERY.x0 + 0.95, -23.2, 0.3, 0.55);
+  gallery.model("bench", stone_bench_exports, { seed: seed + 411, model: "gallery" }, SMALL);
+  gallery.place("bench", GALLERY.x1 - 0.55, bayZ(6), -HALF_PI3);
+  box2(GALLERY.x1 - 0.55, bayZ(6), 0.25, 0.65);
+  gallery.place("bench", GALLERY.x0 + 0.55, bayZ(10), HALF_PI3);
+  box2(GALLERY.x0 + 0.55, bayZ(10), 0.25, 0.65);
+  gallery.model("cart", complex_cart_exports, { seed: seed + 421, model: "instruments", load: "half" }, SMALL);
+  gallery.place("cart", GALLERY.x1 - 0.85, -50.6, 0.08);
+  box2(GALLERY.x1 - 0.85, -50.6, 0.35, 0.65);
+  counts.furniture += 5;
+  rotunda.model("rot-wall", glyph_wall_exports, { seed: seed + 431, variant: "plain", height: ROT_H, width: 3.5, curve: ROT_WALL, glyphs }, WALL4);
+  const rotDoors = [];
+  for (let i = 0; i < 6; i++) {
+    const az = i / 6 * Math.PI * 2;
+    const gap = az + Math.PI / 6;
+    rotunda.place("rot-wall", ROTUNDA.x + Math.sin(gap) * ROT_WALL, ROTUNDA.z + Math.cos(gap) * ROT_WALL, gap + Math.PI);
+    counts.walls += 1;
+    const south = i === 0;
+    const door = create3({
+      seed: seed * 23 + i * 41,
+      model: south ? "double" : "link",
+      height: ROT_H,
+      state: south ? "open" : "closed",
+      glyphs
+    });
+    door.position.set(ROTUNDA.x + Math.sin(az) * DOOR_R, 0, ROTUNDA.z + Math.cos(az) * DOOR_R);
+    door.rotation.y = az + Math.PI;
+    cutObject(door);
+    rotundaGroup.add(door);
+    objects.push(door);
+    rotDoors.push(door);
+    counts.doors += 1;
+  }
+  rotunda.model("column", glyph_column_exports, { seed: seed + 441, shape: "fluted", height: ROT_H, diameter: 0.8, flutes: 12, glyphs }, { cut: VIEW_HIDE3, castShadow: true });
+  for (let i = 0; i < 12; i++) {
+    const az = (15 + 30 * i) * Math.PI / 180;
+    const x = ROTUNDA.x + Math.sin(az) * 5.7, z = ROTUNDA.z + Math.cos(az) * 5.7;
+    rotunda.place("column", x, z, az);
+    box2(x, z, 0.42, 0.42);
+  }
+  rotunda.model("bench", stone_bench_exports, { seed: seed + 451, model: "gallery" }, SMALL);
+  for (const deg of [32, -32]) {
+    const az = deg * Math.PI / 180;
+    const x = ROTUNDA.x + Math.sin(az) * 6.45, z = ROTUNDA.z + Math.cos(az) * 6.45;
+    rotunda.place("bench", x, z, az + Math.PI);
+    box2(x, z, 0.5, 0.5);
+  }
+  counts.furniture += 14;
+  const chandelier = rotunda.model("chandelier", filament_chandelier_exports, { seed: seed + 461, model: "rotunda", height: 4.2, chain: ROT_H - 4.2, state: asleep ? "dim" : "lit" }, { cut: VIEW_HIDE3 });
+  rotunda.place("chandelier", ROTUNDA.x, ROTUNDA.z, 0);
+  const lp = chandelier.userData.lightPoint ?? new THREE58.Vector3(0, 4.2, 0);
+  light(new THREE58.Vector3(ROTUNDA.x + lp.x, lp.y - 1.2, ROTUNDA.z + lp.z), AMBER4, asleep ? 4 : 7, asleep ? 0.45 : 0.75, 10);
+  counts.lamps += 1;
+  corridor.build();
+  corridorGroup.add(corridor.group);
+  gallery.build();
+  galleryGroup.add(gallery.group);
+  rotunda.build();
+  rotundaGroup.add(rotunda.group);
+  const ceiling = new InteriorKit();
+  ceiling.model("vault", gallery_bay_exports, { seed: seed + 471, part: "vault" }, { castShadow: false });
+  for (let k = 0; k < BAYS; k++) ceiling.place("vault", AXIS, bayZ(k), HALF_PI3);
+  ceiling.build();
+  ceiling.group.visible = false;
+  const corridorCeiling = new InteriorKit();
+  corridorCeiling.model("vault-link", gallery_bay_exports, { seed: seed + 472, model: "link", part: "vault" }, { castShadow: false });
+  for (const z of [-14, -18]) corridorCeiling.place("vault-link", AXIS, z, HALF_PI3);
+  corridorCeiling.build();
+  corridorCeiling.group.visible = false;
+  const rotundaCeiling = new InteriorKit();
+  rotundaCeiling.model("cupola", vault_shell_exports, { seed: seed + 481, shape: "dome", radius: ROT_WALL - 0.3, rise: 2.5, ribs: 12, view: "full", glyphs }, { castShadow: false });
+  rotundaCeiling.place("cupola", ROTUNDA.x, ROTUNDA.z, 0, ROT_H);
+  rotundaCeiling.build();
+  rotundaCeiling.group.visible = false;
+  const rects = [
+    { minX: CORRIDOR.x0 + 0.3, maxX: CORRIDOR.x1 - 0.3, minZ: CORRIDOR.z0 - 0.3, maxZ: CORRIDOR.z1 + 0.6 },
+    { minX: GALLERY.x0 + 0.3, maxX: GALLERY.x1 - 0.3, minZ: GALLERY.z0, maxZ: GALLERY.z1 },
+    { minX: AXIS - 1.4, maxX: AXIS + 1.4, minZ: ROTUNDA.z + DOOR_R - 0.8, maxZ: GALLERY.z0 + 0.2 }
+  ];
+  const disc = ROTUNDA.radius - 0.35;
+  const inRect = (x, z, b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
+  const walkable = (x, z) => rects.some((b) => inRect(x, z, b)) || Math.hypot(x - ROTUNDA.x, z - ROTUNDA.z) < disc;
+  const nearest = (x, z) => {
+    let best = null;
+    const consider = (px, pz) => {
+      const d2 = Math.hypot(px - x, pz - z);
+      if (!best || d2 < best[2]) best = [px, pz, d2];
+    };
+    for (const b of rects) consider(THREE58.MathUtils.clamp(x, b.minX + 0.05, b.maxX - 0.05), THREE58.MathUtils.clamp(z, b.minZ + 0.05, b.maxZ - 0.05));
+    const dx = x - ROTUNDA.x, dz = z - ROTUNDA.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const r = Math.min(d, disc - 0.05);
+    consider(ROTUNDA.x + dx / d * r, ROTUNDA.z + dz / d * r);
+    return best;
+  };
+  const where = (x, z) => ({
+    corridor: x > CORRIDOR.x0 && x < CORRIDOR.x1 && z > CORRIDOR.z0 && z < CORRIDOR.z1,
+    gallery: x > GALLERY.x0 && x < GALLERY.x1 && z > GALLERY.z0 && z <= GALLERY.z1,
+    rotunda: Math.hypot(x - ROTUNDA.x, z - ROTUNDA.z) < ROTUNDA.radius + 0.6
+  });
+  const ceilingAt = (x, z) => {
+    const w = where(x, z);
+    return w.rotunda ? ROTUNDA.h : w.gallery ? GALLERY.h : w.corridor ? CORRIDOR.h : null;
+  };
+  const tour = () => [
+    { x: AXIS, z: -10.6, pass: true },
+    { x: AXIS, z: -13.5, pass: true, gallery: true },
+    { x: AXIS, z: -22.5, pass: true },
+    { x: 20.4, z: bayZ(2) },
+    // devant la porte de la salle 1
+    { x: AXIS, z: -46, pass: true },
+    { x: 21.4, z: bayZ(8) },
+    // entre les portes des salles 3 et 5
+    { x: AXIS, z: -66, pass: true },
+    { x: AXIS, z: -70.5, pass: true },
+    { x: AXIS, z: ROTUNDA.z },
+    // sous le lustre
+    { x: 23.4, z: -77.6, pass: true },
+    { x: AXIS, z: ROTUNDA.z - 5.4 },
+    // devant la porte de la salle 10
+    { x: 18.6, z: -77.6, pass: true },
+    { x: AXIS, z: -70.5, pass: true },
+    { x: AXIS, z: -40, pass: true },
+    { x: AXIS, z: -14, pass: true },
+    { x: AXIS, z: -10.6, pass: true }
+  ];
+  return {
+    corridorGroup,
+    corridorCeiling: corridorCeiling.group,
+    galleryGroup,
+    rotundaGroup,
+    ceiling: ceiling.group,
+    rotundaCeiling: rotundaCeiling.group,
+    walkable,
+    nearest,
+    where,
+    ceilingAt,
+    tour,
+    update() {
+      corridor.update();
+      gallery.update();
+      rotunda.update();
+    },
+    stats: () => {
+      const parts = [corridor.stats(), gallery.stats(), rotunda.stats()];
+      const sum = (k) => parts.reduce((t, p) => t + p[k], 0);
+      return { meshes: sum("meshes"), triangles: sum("triangles"), models: sum("models") };
+    },
+    dispose() {
+      corridor.dispose();
+      corridorCeiling.dispose();
+      gallery.dispose();
+      rotunda.dispose();
+      ceiling.dispose();
+      rotundaCeiling.dispose();
+      for (const object of objects) {
+        object.traverse((child) => {
+          child.geometry?.dispose();
+          child.material?.userData?.depthMaterial?.dispose();
+          child.material?.dispose?.();
+        });
+      }
+      corridorGroup.clear();
+      galleryGroup.clear();
+      rotundaGroup.clear();
+    }
+  };
+}
+
 // src/worlds/ancient-complex.js
 var COMPLEX_ROOMS = {
   sas: { label: "Le Sas", meters: 10 },
   archives: { label: "Les Archives", meters: 18 },
-  atelier: { label: "L'Atelier", meters: 12 }
+  atelier: { label: "L'Atelier", meters: 12 },
+  gallery: { label: "La Grande Galerie", meters: 48 },
+  rotunda: { label: "La Rotonde", meters: 14 }
 };
 var SAS_STATES = {
   check: { label: "V\xE9rification" },
@@ -13826,12 +15161,12 @@ var ROOMS = {
   archives: ARCHIVES,
   atelier: ATELIER
 };
-var WALL_CUT3 = { rule: "wall", height: -1 };
+var WALL_CUT4 = { rule: "wall", height: -1 };
 var HIDE_ON_WALL = { rule: "wall", height: -1 };
 var CORNER_CUT3 = { rule: "corner", height: -1 };
-var VIEW_HIDE3 = { rule: "view", height: -1 };
-var AMBER4 = GLOWS.amber.light;
-var HALF_PI3 = Math.PI / 2;
+var VIEW_HIDE4 = { rule: "view", height: -1 };
+var AMBER5 = GLOWS.amber.light;
+var HALF_PI4 = Math.PI / 2;
 var STEP_UP = 0.4;
 var DESK = { x: -4.4, z: 3 };
 var OPERATOR = { x: -3.45, z: 3, radius: 1 };
@@ -13839,7 +15174,7 @@ var LEVER_STEP = 0.22;
 var WAVE_SPEED = 3.4;
 var WAVE_REACH = 13;
 function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama = false } = {}) {
-  seed = THREE54.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
+  seed = THREE59.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
   if (!(room in COMPLEX_ROOMS)) room = "sas";
   if (!(state in SAS_STATES)) state = "check";
   const rng = createRng(seed * 7919 + 501);
@@ -13849,17 +15184,17 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   const kit = new InteriorKit();
   const colliders = new BoxColliders();
   const walk = new WalkSurfaces({ stepUp: STEP_UP });
-  const group = new THREE54.Group();
+  const group = new THREE59.Group();
   group.name = "Le Complexe";
   const counts = { rooms: allRooms.length, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
   const sources = [];
   const objects = [];
-  const reveal = { value: new THREE54.Vector4(DESK.x, 1.1, DESK.z, state === "awake" ? WAVE_REACH : 0) };
+  const reveal = { value: new THREE59.Vector4(DESK.x, 1.1, DESK.z, state === "awake" ? WAVE_REACH : 0) };
   const GLYPH_OFF = GLOWS.amber.ramp[0];
   const GROOVE_OFF = STONES.blackBasalt.ink;
   const GROOVE_ON = "#7c3a16";
   const roomAt = (x, z) => allRooms.find((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
-  const bounds = { minX: -6, maxX: 28, minZ: -17, maxZ: 11 };
+  const bounds = { minX: -6, maxX: 28, minZ: -84, maxZ: 11 };
   const put = (key, x, z, rotY = 0, box2 = null, y = 0) => {
     const index = kit.place(key, x, z, rotY, y);
     if (box2) addBox(x, z, rotY, box2);
@@ -13874,8 +15209,8 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     const face = 0.3 + inset;
     if (side === "n") return [t, r.z0 + face, 0];
     if (side === "s") return [t, r.z1 - face, Math.PI];
-    if (side === "w") return [r.x0 + face, t, HALF_PI3];
-    return [r.x1 - face, t, -HALF_PI3];
+    if (side === "w") return [r.x0 + face, t, HALF_PI4];
+    return [r.x1 - face, t, -HALF_PI4];
   };
   const wallItem = (key, r, side, t, inset, box2 = null) => {
     const [x, z, turn] = onWall(r, side, t, inset);
@@ -13906,11 +15241,11 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
         let key;
         let turn;
         if (r.id === "sas") {
-          const toward = Math.abs(-x - z) >= Math.abs(-x + z) ? 0 : HALF_PI3;
+          const toward = Math.abs(-x - z) >= Math.abs(-x + z) ? 0 : HALF_PI4;
           turn = toward + flip;
           key = x === 0 ? "slab-worn" : trap[0] === x && trap[1] === z ? "slab-trapdoor" : crack[0] === x && crack[1] === z ? "slab-cracked" : "slab";
         } else {
-          turn = rng.int(0, 3) * HALF_PI3;
+          turn = rng.int(0, 3) * HALF_PI4;
           key = roll < 0.35 ? "slab-out-cracked" : "slab-out";
         }
         put(key, x, z, turn, null, -0.2);
@@ -13933,12 +15268,12 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     addEdge(r, "z", r.x0, r.z0, r.z1, 1);
     addEdge(r, "z", r.x1, r.z0, r.z1, -1);
   }
-  const wallTurn = (axis, inward) => axis === "x" ? inward > 0 ? 0 : Math.PI : inward > 0 ? HALF_PI3 : -HALF_PI3;
+  const wallTurn = (axis, inward) => axis === "x" ? inward > 0 ? 0 : Math.PI : inward > 0 ? HALF_PI4 : -HALF_PI4;
   const wallXZ = (axis, line, c) => axis === "x" ? [c, line] : [line, c];
   const cutObject = (object) => {
     object.traverse((child) => {
       if (!child.isMesh || !child.material.uniforms?.uRamp) return;
-      enableCutaway(child.material, WALL_CUT3.rule, WALL_CUT3.height);
+      enableCutaway(child.material, WALL_CUT4.rule, WALL_CUT4.height);
       child.customDepthMaterial = child.material.userData.depthMaterial;
     });
   };
@@ -13981,7 +15316,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   const wallModel = (h, variant, glyphs) => {
     const key = `wall-${h}-${variant}-${glyphs}`;
     kit.model(key, glyph_wall_exports, { seed: seed * 13 + h * 7 + variant.length, variant, height: h, width: 2, glyphs }, {
-      cut: WALL_CUT3,
+      cut: WALL_CUT4,
       castShadow: true,
       reveal: glyphs === "lit" ? { mesh: "glyphs", uniform: reveal, off: GLYPH_OFF } : null
     });
@@ -14034,16 +15369,16 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   };
   const deskObject = create16({ seed: seed + 27, model: "check" });
   deskObject.position.set(DESK.x, 0, DESK.z);
-  deskObject.rotation.y = HALF_PI3;
+  deskObject.rotation.y = HALF_PI4;
   group.add(deskObject);
   objects.push(deskObject);
-  addBox(DESK.x, DESK.z, HALF_PI3, [1, 0.55]);
+  addBox(DESK.x, DESK.z, HALF_PI4, [1, 0.55]);
   counts.furniture += 1;
   const desk = deskObject.userData.desk;
   const restLevers = desk.levers.slice();
   wallItem("plaque", sas, "w", 3, 0.01);
   wallItem("grate", sas, "w", nicheAt === 1 ? 5 : 1, 0);
-  put("cable", sas.x0 + 0.5, nicheAt === 1 ? 1.3 : 4.7, HALF_PI3);
+  put("cable", sas.x0 + 0.5, nicheAt === 1 ? 1.3 : 4.7, HALF_PI4);
   for (const t of [2, 4]) wallItem("locker", sas, "e", t, 0, [1.8, 0.4, 0.2]);
   for (const t of [2, 4]) wallItem("pipe", sas, "e", t, 0);
   wallItem("pipe", sas, "n", 3, 0);
@@ -14053,18 +15388,18 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   put("trunk-open", -3.8, 5.15, Math.PI - 0.12, [0.8, 0.5]);
   put("trunk-closed", 3.75, 5.2, Math.PI + 0.08, [0.95, 0.6]);
   counts.furniture += 2;
-  railing(-1.6, 4.15, HALF_PI3);
-  railing(1.6, 4.15, HALF_PI3);
+  railing(-1.6, 4.15, HALF_PI4);
+  railing(1.6, 4.15, HALF_PI4);
   put("hand-lamp", 1.85, 7, -0.6);
-  sources.push({ position: new THREE54.Vector3(1.85, 0.55, 7), color: AMBER4, radius: 2.6, strength: 0.75, dust: 6 });
+  sources.push({ position: new THREE59.Vector3(1.85, 0.55, 7), color: AMBER5, radius: 2.6, strength: 0.75, dust: 6 });
   counts.furniture += 1;
   const lampModels = {
-    hanging: { asset: filament_lamp_exports, params: { height: 3, chain: 1.5 }, cut: VIEW_HIDE3, radius: 4.4, drop: 0.8 },
+    hanging: { asset: filament_lamp_exports, params: { height: 3, chain: 1.5 }, cut: VIEW_HIDE4, radius: 4.4, drop: 0.8 },
     wall: { asset: filament_lamp_exports, params: { mount: "wall", height: 2.6 }, cut: HIDE_ON_WALL, radius: 3.6, drop: 0 }
   };
   const lamps = [];
   const hooks = /* @__PURE__ */ new Set();
-  const _v = new THREE54.Vector3();
+  const _v = new THREE59.Vector3();
   const lamp = (kind, x, z, turn, lit4) => {
     const spec = lampModels[kind];
     const onKey = `lamp-${kind}-on`;
@@ -14074,8 +15409,8 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     const on = kit.place(onKey, x, z, turn);
     const off = kit.place(offKey, x, z, turn);
     if (kind === "hanging") hooks.add(`${x},${z}`);
-    _v.copy(proto.userData.lightPoint ?? new THREE54.Vector3(0, 2.5, 0)).applyAxisAngle(new THREE54.Vector3(0, 1, 0), turn);
-    const source = { position: new THREE54.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z), color: AMBER4, radius: spec.radius, strength: 0.62, on: lit4 };
+    _v.copy(proto.userData.lightPoint ?? new THREE59.Vector3(0, 2.5, 0)).applyAxisAngle(new THREE59.Vector3(0, 1, 0), turn);
+    const source = { position: new THREE59.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z), color: AMBER5, radius: spec.radius, strength: 0.62, on: lit4 };
     sources.push(source);
     lamps.push({ onKey, offKey, on, off, source, rest: lit4, distance: source.position.distanceTo(_v.set(reveal.value.x, reveal.value.y, reveal.value.z)) });
     counts.lamps += 1;
@@ -14105,6 +15440,9 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   group.add(archives.eastObject);
   const atelier = buildAtelier({ seed, state, colliders, sources, counts, cutObject });
   group.add(atelier.group);
+  const gallery = buildGallery({ seed, state, colliders, sources, counts, cutObject });
+  counts.rooms += 3;
+  group.add(gallery.corridorGroup, gallery.galleryGroup, gallery.rotundaGroup, gallery.corridorCeiling, gallery.ceiling, gallery.rotundaCeiling);
   const makeCeiling = (list, hookSet, key) => {
     const ceilingKit = new InteriorKit();
     ceilingKit.model("vault", coffered_vault_exports, { seed: seed + 80 + key, display: "ceiling", hook: "none" }, { castShadow: false });
@@ -14125,7 +15463,10 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   const zones = {
     sas: { parts: [kit.group, deskObject, iris.object], ceiling: ceiling.group, visible: true },
     archives: { parts: [archives.group], ceiling: archivesCeiling.group, visible: true },
-    atelier: { parts: [atelier.group], ceiling: atelierCeiling.group, visible: true }
+    atelier: { parts: [atelier.group], ceiling: atelierCeiling.group, visible: true },
+    corridor: { parts: [gallery.corridorGroup], ceiling: gallery.corridorCeiling, visible: true },
+    gallery: { parts: [gallery.galleryGroup], ceiling: gallery.ceiling, visible: true },
+    rotunda: { parts: [gallery.rotundaGroup], ceiling: gallery.rotundaCeiling, visible: true }
   };
   let thirdPerson = false;
   const showZones = (on) => {
@@ -14136,15 +15477,15 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     }
     archives.eastObject.visible = on.archives || on.atelier;
   };
-  showZones({ sas: room === "sas", archives: room === "archives", atelier: room === "atelier" });
+  showZones({ sas: room === "sas", archives: room === "archives", atelier: room === "atelier", corridor: room === "gallery", gallery: room === "gallery" || room === "rotunda", rotunda: room === "rotunda" });
   let southShown = true;
   let westShown = true;
   let daylight = null;
   let halos = null;
   let dust = null;
   if (!diorama) {
-    daylight = createDaylight({ azimuth: THREE54.MathUtils.degToRad(160), elevation: THREE54.MathUtils.degToRad(62) });
-    daylight.setSun(THREE54.MathUtils.degToRad(160), THREE54.MathUtils.degToRad(62));
+    daylight = createDaylight({ azimuth: THREE59.MathUtils.degToRad(160), elevation: THREE59.MathUtils.degToRad(62) });
+    daylight.setSun(THREE59.MathUtils.degToRad(160), THREE59.MathUtils.degToRad(62));
     group.add(daylight.light, daylight.light.target);
     halos = createHaloPool(sources);
     dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
@@ -14168,7 +15509,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     sequence.start = time;
   };
   let time = 0;
-  const _focus = new THREE54.Vector3();
+  const _focus = new THREE59.Vector3();
   const inside = (p) => p.z < R3.sas.z1 - 1.4;
   const near = (p, x, z, d) => Math.hypot(p.x - x, p.z - z) < d;
   const updateSequence = (target, dt) => {
@@ -14221,7 +15562,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   const northPassage = { minX: -0.5, maxX: 0.5, minZ: -0.7, maxZ: 0.7 };
   const eastPassage = { minX: ARCHIVES.x1 - 0.7, maxX: ARCHIVES.x1 + 0.7, minZ: -7.5, maxZ: -6.5 };
   const inRect = (x, z, b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
-  const walkable = (x, z) => Boolean(roomAt(x, z)) || !iris.door.blocking && inRect(x, z, passage) || !north.door.blocking && inRect(x, z, northPassage) || !east.door.blocking && inRect(x, z, eastPassage) || inRect(x, z, ATELIER_CORRIDOR);
+  const walkable = (x, z) => Boolean(roomAt(x, z)) || !iris.door.blocking && inRect(x, z, passage) || !north.door.blocking && inRect(x, z, northPassage) || !east.door.blocking && inRect(x, z, eastPassage) || gallery.walkable(x, z);
   const route = [
     { x: 0.4, z: 8.7 },
     { x: 0, z: 7.6, pass: true },
@@ -14240,7 +15581,8 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     { x: 0, z: 4.8, pass: true },
     { x: 0, z: 7.4, pass: true, gate: () => !iris.door.blocking, wait: [0, 4.6] }
   ];
-  let routeIndex = startRoom === "archives" ? route.findIndex((step) => step.archives) : startRoom === "atelier" ? route.findIndex((step) => step.atelier) : 0;
+  const startStep = { archives: "archives", atelier: "atelier", gallery: "gallery", rotunda: "rotunda" }[startRoom];
+  let routeIndex = startStep ? Math.max(0, route.findIndex((step) => step[startStep])) : 0;
   function archivesTour() {
     const st = archives.stair;
     const at = archives.stairAt;
@@ -14310,6 +15652,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       { x: 25, z: -9.7, pass: true },
       { x: 23.6, z: -10.1 },
       // devant le tour
+      ...galleryTour(),
       { x: 25, z: -9.7, pass: true },
       { x: 25, z: -6.4, pass: true },
       { x: 24.6, z: -5 },
@@ -14325,7 +15668,27 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       { x: 3.6, z: -5, pass: true }
     ];
   }
-  const first = startRoom === "archives" ? new THREE54.Vector3(0, 0, -1.6) : startRoom === "atelier" ? new THREE54.Vector3(17.6, 0, -7) : new THREE54.Vector3(0, 0, 8.6);
+  function galleryTour() {
+    const steps = gallery.tour();
+    const rot = steps.findIndex((step) => step.z < GALLERY.z0 - 1);
+    steps[rot].rotunda = true;
+    return steps;
+  }
+  const SPAWNS = {
+    sas: new THREE59.Vector3(0, 0, 8.6),
+    archives: new THREE59.Vector3(0, 0, -1.6),
+    atelier: new THREE59.Vector3(17.6, 0, -7),
+    gallery: new THREE59.Vector3(21, 0, -21),
+    rotunda: new THREE59.Vector3(21, 0, -70.5)
+  };
+  const first = SPAWNS[startRoom];
+  const CENTERS = {
+    sas: new THREE59.Vector3(0, 0, 5),
+    archives: new THREE59.Vector3(6, 0, -6),
+    atelier: new THREE59.Vector3(21, 0, -7),
+    gallery: new THREE59.Vector3(21, 0, -26),
+    rotunda: new THREE59.Vector3(ROTUNDA.x, 0, ROTUNDA.z)
+  };
   return {
     group,
     seed,
@@ -14334,15 +15697,15 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     size: room,
     meters: COMPLEX_ROOMS[room].meters,
     bounds,
-    center: startRoom === "archives" ? new THREE54.Vector3(6, 0, -6) : startRoom === "atelier" ? new THREE54.Vector3(21, 0, -7) : new THREE54.Vector3(0, 0, 5),
+    center: CENTERS[startRoom],
     spawn: first,
     counts,
     rooms,
     interior: true,
-    /** Face au nord au départ (la Porte-Iris, les Archives) ; dans l'Atelier, face à l'est. */
-    spawnHeading: startRoom === "atelier" ? HALF_PI3 : Math.PI,
+    /** Face au nord au départ (la Porte-Iris, les Archives, la Galerie, la Rotonde) ; dans l'Atelier, face à l'est. */
+    spawnHeading: startRoom === "atelier" ? HALF_PI4 : Math.PI,
     /** On ne recule pas jusqu'à voir le vide autour des pièces, ni ne se couche au ras du sol. */
-    viewLimits: { minZoom: 0.8, minElevation: THREE54.MathUtils.degToRad(22) },
+    viewLimits: { minZoom: 0.8, minElevation: THREE59.MathUtils.degToRad(22) },
     /** Brume : un voile sombre tramé au fond de la pièce (isométrique : compté depuis le point regardé). */
     fog: { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
     /** État de la vérification (lecture, captures). */
@@ -14360,7 +15723,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     },
     /** Hauteur du plafond (la caméra à la 3e personne reste dessous). */
     ceilingAt(x, z) {
-      return roomAt(x, z)?.h ?? Math.min(R3.sas.h, R3.vestibule.h);
+      return roomAt(x, z)?.h ?? gallery.ceilingAt(x, z) ?? Math.min(R3.sas.h, R3.vestibule.h);
     },
     /** Vue à la 3e personne : le plafond se ferme au-dessus de la tête. */
     setThirdPerson(value) {
@@ -14381,11 +15744,13 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       if (walkable(position.x, position.z)) return;
       let best = null, bestDistance = Infinity;
       for (const r of allRooms) {
-        const x = THREE54.MathUtils.clamp(position.x, r.x0 + 0.35, r.x1 - 0.35);
-        const z = THREE54.MathUtils.clamp(position.z, r.z0 + 0.35, r.z1 - 0.35);
+        const x = THREE59.MathUtils.clamp(position.x, r.x0 + 0.35, r.x1 - 0.35);
+        const z = THREE59.MathUtils.clamp(position.z, r.z0 + 0.35, r.z1 - 0.35);
         const d = Math.hypot(x - position.x, z - position.z);
         if (d < bestDistance) [best, bestDistance] = [[x, z], d];
       }
+      const near2 = gallery.nearest(position.x, position.z);
+      if (near2[2] < bestDistance) best = near2;
       position.x = best[0];
       position.z = best[1];
     },
@@ -14406,16 +15771,24 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       updateDoors(target);
       archives.update(time);
       atelier.update(time);
+      gallery.update();
       kit.update();
-      const inAtelier = target.x > ARCHIVES.x1;
+      const g = gallery.where(target.x, target.z);
+      const inNorth = g.corridor || g.gallery || g.rotunda;
+      const inAtelier = target.x > ARCHIVES.x1 && !inNorth;
       const northSide = target.z < R3.sas.z0;
-      const inArchives = northSide && !inAtelier;
+      const inArchives = northSide && !inAtelier && !inNorth;
       const nearNorth = !north.door.blocking && Math.hypot(target.x - north.x, target.z - north.z) < 3;
       const nearEast = !east.door.blocking && Math.hypot(target.x - east.x, target.z - east.z) < 3;
       const on = {
         sas: !northSide && !inAtelier || nearNorth,
         archives: inArchives || nearNorth || nearEast,
-        atelier: inAtelier || nearEast
+        atelier: inAtelier || nearEast || g.corridor && target.z > -16,
+        // De la baie nord de l'Atelier, on voit le couloir ; la Galerie, du couloir et près de la porte sud de la
+        // Rotonde (toujours ouverte) ; la Rotonde, du bout de la Galerie.
+        corridor: g.corridor || g.gallery && target.z > -32 || inAtelier && target.z < -8.4 && Math.abs(target.x - ROTUNDA.x) < 3.5,
+        gallery: g.corridor || g.gallery || g.rotunda && target.z > ROTUNDA.z + 3.5,
+        rotunda: g.rotunda || g.gallery && target.z < -60
       };
       if (Object.keys(zones).some((id) => zones[id].visible !== on[id])) showZones(on);
       if (northSide !== southShown) archives.setSouthWall(southShown = northSide);
@@ -14432,8 +15805,9 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       if (shadows && daylight) daylight.update(target, Math.min(viewRadius + 6, 30));
     },
     stats() {
-      const a = kit.stats(), b = archives.stats(), c = atelier.stats();
-      return { meshes: a.meshes + b.meshes + c.meshes, triangles: a.triangles + b.triangles + c.triangles, models: a.models + b.models + c.models, fraction: 1 };
+      const parts = [kit.stats(), archives.stats(), atelier.stats(), gallery.stats()];
+      const sum = (k) => parts.reduce((t, p) => t + p[k], 0);
+      return { meshes: sum("meshes"), triangles: sum("triangles"), models: sum("models"), fraction: 1 };
     },
     dispose() {
       halos?.dispose();
@@ -14445,6 +15819,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       archivesCeiling.dispose();
       atelier.dispose();
       atelierCeiling.dispose();
+      gallery.dispose();
       for (const object of objects) {
         object.traverse((child) => {
           child.geometry?.dispose();
@@ -14458,18 +15833,18 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
 }
 
 // src/assets/worlds/interiors/ancient-complex.js
-var params46 = {
+var params50 = {
   seed: seedParam("Usure et variantes des dalles (trappe, fissure), place de la niche, leviers, lampe de veille, contenu de la malle."),
-  room: choiceParam("Pi\xE8ce", Object.fromEntries(Object.entries(COMPLEX_ROOMS).map(([id, r]) => [id, r.label])), "La pi\xE8ce montr\xE9e (et celle o\xF9 l'on commence la visite) : le Sas, les Archives ou l'Atelier ; la Galerie et les salles d'\xE9tude viendront."),
+  room: choiceParam("Pi\xE8ce", Object.fromEntries(Object.entries(COMPLEX_ROOMS).map(([id, r]) => [id, r.label])), "La pi\xE8ce montr\xE9e (et celle o\xF9 l'on commence la visite) : le Sas, les Archives, l'Atelier, la Grande Galerie ou la Rotonde ; les salles d'\xE9tude viendront."),
   state: choiceParam("\xC9tat du Sas", SAS_STATES, "V\xE9rification (on entre, l'Iris se scelle, le pupitre v\xE9rifie et la lueur gagne tout le Sas), \xE9veill\xE9 (tout allum\xE9) ou endormi (glyphes \xE9teints, une lampe sur deux).", "awake")
 };
-var meta46 = {
+var meta50 = {
   id: "worlds/interiors/ancient-complex",
   name: "Le Complexe",
   nameEn: "The Ancient Complex",
   category: "worlds",
   subcategory: "interiors",
-  description: "Le lieu ancien-technologique, vu en coupe, une pi\xE8ce \xE0 la fois. Le Sas de Scellement (10 \xD7 6 \xD7 5 m) et son vestibule : Porte-Iris qui s'ouvre \xE0 l'approche puis se scelle derri\xE8re soi, pupitre de v\xE9rification dont la lueur ambre gagne en vague glyphes, rainures et lampes jusqu'\xE0 la porte nord. Derri\xE8re elle, les Archives (18 \xD7 12 \xD7 7 m) : rayonnages monumentaux \xE0 tiroirs et rouages, mezzanine en caillebotis \xE0 3,4 m qu'on rejoint par un escalier \xE0 vis, meuble-catalogue central au pupitre tournant, colonnes cannel\xE9es, tables de lecture, \xE9chelles roulantes, vitrines, poussi\xE8re dans la lumi\xE8re des lampes. \xC0 l'est, l'Atelier de l'Artisan (12 \xD7 10 \xD7 5,5 m) : poutres rivet\xE9es, four \xE0 bobines \xE0 la lueur orange, portique roulant dont la caisse monte et descend, palan sur poutre-rail, tour \xE0 m\xE9taux, \xE9tablis, r\xE2telier, table \xE0 calques, f\xFBts et touret. Praticable par tous les personnages, \xE9tages compris.",
+  description: "Le lieu ancien-technologique, vu en coupe, une pi\xE8ce \xE0 la fois. Le Sas de Scellement (10 \xD7 6 \xD7 5 m) et son vestibule : Porte-Iris qui s'ouvre \xE0 l'approche puis se scelle derri\xE8re soi, pupitre de v\xE9rification dont la lueur ambre gagne en vague glyphes, rainures et lampes jusqu'\xE0 la porte nord. Derri\xE8re elle, les Archives (18 \xD7 12 \xD7 7 m) : rayonnages monumentaux \xE0 tiroirs et rouages, mezzanine en caillebotis \xE0 3,4 m qu'on rejoint par un escalier \xE0 vis, meuble-catalogue central au pupitre tournant, colonnes cannel\xE9es, tables de lecture, \xE9chelles roulantes, vitrines, poussi\xE8re dans la lumi\xE8re des lampes. \xC0 l'est, l'Atelier de l'Artisan (12 \xD7 10 \xD7 5,5 m) : poutres rivet\xE9es, four \xE0 bobines \xE0 la lueur orange, portique roulant dont la caisse monte et descend, palan sur poutre-rail, tour \xE0 m\xE9taux, \xE9tablis, r\xE2telier, table \xE0 calques, f\xFBts et touret. Praticable par tous les personnages, \xE9tages compris. Au nord de l'Atelier, un couloir m\xE8ne \xE0 la Grande Galerie (48 \xD7 4 \xD7 5,5 m, douze trav\xE9es vo\xFBt\xE9es, bandeau de glyphes, chemins de c\xE2bles, appliques, cinq portes d'\xE9tude ferm\xE9es, fen\xEAtres d'observation) puis \xE0 la Rotonde (\xD8 14 m, rosace de laiton, colonnes cannel\xE9es, grand lustre, coupole, cinq grandes portes de liaison grav\xE9es).",
   tags: [
     "monde",
     "carte",
@@ -14491,6 +15866,9 @@ var meta46 = {
     "atelier",
     "four",
     "portique",
+    "galerie",
+    "rotonde",
+    "coupole",
     "assemblage",
     "sc\xE9nario",
     "world",
@@ -14511,29 +15889,34 @@ var meta46 = {
     "workshop",
     "furnace",
     "gantry crane",
+    "gallery",
+    "rotunda",
+    "dome",
     "composition",
     "procedural"
   ],
   biomes: ["interior"],
-  version: 4,
+  version: 5,
   added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas de z = 0 \xE0 6, le vestibule de z = 6 \xE0 10, les Archives de z = \u221212 \xE0 0 (x de \u22123 \xE0 15), mezzanine \xE0 3,4 m ; l'Atelier de x = 15 \xE0 27 (z de \u221212 \xE0 \u22122)",
-  footprint: { radius: 29, height: 7.8 },
+  units: "1 unit\xE9 = 1 m\xE8tre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas de z = 0 \xE0 6, le vestibule de z = 6 \xE0 10, les Archives de z = \u221212 \xE0 0 (x de \u22123 \xE0 15), mezzanine \xE0 3,4 m ; l'Atelier de x = 15 \xE0 27 (z de \u221212 \xE0 \u22122) ; le couloir et la Galerie de z = \u221212 \xE0 \u221268 (x de 19 \xE0 23), la Rotonde centr\xE9e en (21, \u221275)",
+  footprint: { radius: 86, height: 9.5 },
   animated: ["door", "glow"],
   pedestal: false,
   composite: true,
   experience: "explorer",
-  params: params46,
+  params: params50,
   variants: [
     ...Object.entries(SAS_STATES).map(([id, s]) => ({ id, name: `Le Sas : ${s.label.toLowerCase()}`, params: { state: id } })),
     { id: "archives", name: "Les Archives", params: { room: "archives" } },
-    { id: "atelier", name: "L'Atelier", params: { room: "atelier" } }
+    { id: "atelier", name: "L'Atelier", params: { room: "atelier" } },
+    { id: "gallery", name: "La Grande Galerie", params: { room: "gallery" } },
+    { id: "rotunda", name: "La Rotonde", params: { room: "rotunda" } }
   ]
 };
-function create45(given = {}) {
-  const p = resolveParams(meta46.params, given);
+function create49(given = {}) {
+  const p = resolveParams(meta50.params, given);
   const world = createAncientComplex({ ...p, diorama: true });
-  world.group.userData.asset = { id: meta46.id, params: p, counts: world.counts };
+  world.group.userData.asset = { id: meta50.id, params: p, counts: world.counts };
   world.group.userData.world = world;
   return world.group;
 }
@@ -14541,9 +15924,9 @@ function dispose(group) {
   group.userData.world?.dispose();
 }
 export {
-  create45 as create,
+  create49 as create,
   dispose,
-  meta46 as meta,
+  meta50 as meta,
   setWind,
   tick
 };

@@ -18455,6 +18455,1013 @@
       }
     },
     {
+      "id": "buildings/structure/gallery-bay",
+      "name": "Travée de galerie",
+      "nameEn": "Gallery bay",
+      "category": "buildings",
+      "subcategory": "structure",
+      "description": "Travée de 4 m de la Grande Galerie du Complexe : murs de basalte appareillé, bandeau de glyphes ambre à 1,10 m, corniche, voûte en berceau, nervure de bronze rivetée qui monte les murs et traverse la voûte, deux chemins de câbles par mur. Modèle galerie (4 × 6 m) ou couloir de liaison (3 × 4,5 m, basalte nu) ; travée entière, mur seul ou voûte seule ; mur plein ou baie de porte ; propre, poussiéreuse ou tachée. Fiches GAL-01, GAL-14.",
+      "tags": [
+        "galerie",
+        "couloir",
+        "travée",
+        "voûte en berceau",
+        "nervure",
+        "bronze",
+        "basalte",
+        "glyphes",
+        "bandeau",
+        "chemin de câbles",
+        "câbles",
+        "corniche",
+        "le complexe",
+        "complexe",
+        "ancien-tech",
+        "modulaire",
+        "grille de 4 m",
+        "lumineux",
+        "intérieur",
+        "gallery",
+        "corridor",
+        "bay",
+        "barrel vault",
+        "rib",
+        "glyphs",
+        "glyph band",
+        "cable tray",
+        "cables",
+        "cornice",
+        "ancient complex",
+        "modular",
+        "4 m grid",
+        "glowing",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "version": 1,
+      "added": "2026-12-11",
+      "units": "1 unité = 1 mètre ; travée (entière ou en coupe) et voûte : origine au sol, au milieu de la travée, la galerie file selon x (de −2 à +2), les murs de part et d'autre en z ; mur seul : origine au sol au milieu du mur (axe du mur), face vers +z, comme le module de mur",
+      "footprint": {
+        "radius": 3.3,
+        "height": 6.1
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Change l'appareil des murs et de la voûte, les glyphes du bandeau, le tracé des câbles, la place des coulures et des écaillures."
+        },
+        "model": {
+          "type": "enum",
+          "default": "gallery",
+          "values": [
+            "gallery",
+            "link"
+          ],
+          "labels": {
+            "gallery": "Galerie (4 × 6 m, voûte en berceau)",
+            "link": "Couloir de liaison (3 × 4,5 m, basalte nu)"
+          },
+          "label": "Modèle",
+          "description": "Travée de la Grande Galerie, ou module de couloir de liaison (plus étroit, plus bas, sans bandeau)."
+        },
+        "part": {
+          "type": "enum",
+          "default": "section",
+          "values": [
+            "section",
+            "bay",
+            "wall",
+            "vault"
+          ],
+          "labels": {
+            "section": "Travée en coupe (maquette)",
+            "bay": "Travée entière",
+            "wall": "Un mur",
+            "vault": "La voûte"
+          },
+          "label": "Partie",
+          "description": "La travée en coupe (mur du fond et demi-voûte, pour voir l'intérieur), la travée entière, un mur seul (origine au pied du mur, face vers +z) ou la voûte seule : les mondes posent murs et voûte à part pour la vue en coupe."
+        },
+        "opening": {
+          "type": "enum",
+          "default": "none",
+          "values": [
+            "none",
+            "door"
+          ],
+          "labels": {
+            "none": "Mur plein",
+            "door": "Baie de porte au milieu"
+          },
+          "label": "Baie",
+          "description": "Mur plein, ou percé au milieu d'une baie de 2 m où se pose une porte d'étude (galerie seulement ; dans la travée entière, sur le mur du fond)."
+        },
+        "rib": {
+          "type": "enum",
+          "default": "start",
+          "values": [
+            "start",
+            "end"
+          ],
+          "labels": {
+            "start": "Au bout −x du mur",
+            "end": "Au bout +x du mur"
+          },
+          "label": "Nervure",
+          "description": "Mur seul : de quel bout du mur monte la nervure (un mur posé en face d'un autre la prend à l'autre bout, pour retomber sous le même arc)."
+        },
+        "grime": {
+          "type": "enum",
+          "default": "clean",
+          "values": [
+            "clean",
+            "dusty",
+            "stained"
+          ],
+          "labels": {
+            "clean": "Propre",
+            "dusty": "Poussiéreuse",
+            "stained": "Tachée (coulures, suie)"
+          },
+          "label": "Salissure",
+          "description": "Propre, poussiéreuse (poussière claire au pied, écaillures) ou tachée (coulures noires sous les goulottes, suie)."
+        },
+        "glyphs": {
+          "type": "enum",
+          "default": "lit",
+          "values": [
+            "lit",
+            "dim",
+            "off"
+          ],
+          "labels": {
+            "lit": "Allumés",
+            "dim": "En veille",
+            "off": "Éteints"
+          },
+          "label": "Glyphes",
+          "description": "Le bandeau de glyphes de la galerie : allumé, en veille ou éteint."
+        },
+        "glow": {
+          "type": "enum",
+          "default": "amber",
+          "values": [
+            "amber",
+            "cyan",
+            "alarm"
+          ],
+          "labels": {
+            "amber": "Ambre",
+            "cyan": "Cyan",
+            "alarm": "Rouge d'alerte"
+          },
+          "label": "Lueur",
+          "description": "Couleur des glyphes (ambre partout ; rouge en alerte)."
+        },
+        "stone": {
+          "type": "enum",
+          "default": "blackBasalt",
+          "values": [
+            "blackBasalt",
+            "smoked"
+          ],
+          "labels": {
+            "blackBasalt": "Basalte noir-bleu",
+            "smoked": "Pierre fumée"
+          },
+          "label": "Pierre",
+          "description": "Pierre des murs et de la voûte."
+        }
+      },
+      "variants": [
+        {
+          "id": "gallery",
+          "name": "Galerie (4 × 6 m, voûte en berceau)",
+          "params": {
+            "model": "gallery"
+          }
+        },
+        {
+          "id": "link",
+          "name": "Couloir de liaison (3 × 4,5 m, basalte nu)",
+          "params": {
+            "model": "link"
+          }
+        },
+        {
+          "id": "door",
+          "name": "Galerie, baie de porte",
+          "params": {
+            "opening": "door"
+          }
+        },
+        {
+          "id": "bay",
+          "name": "Travée entière (fermée)",
+          "params": {
+            "part": "bay",
+            "grime": "dusty"
+          }
+        },
+        {
+          "id": "wall",
+          "name": "Mur seul",
+          "params": {
+            "part": "wall",
+            "opening": "door",
+            "grime": "stained"
+          }
+        },
+        {
+          "id": "vault",
+          "name": "Voûte seule",
+          "params": {
+            "part": "vault"
+          }
+        }
+      ],
+      "slug": "buildings-structure-gallery-bay",
+      "path": "src/assets/buildings/structure/gallery-bay.js",
+      "module": "public/catalog/modules/buildings-structure-gallery-bay.js",
+      "dependencies": [
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/engine/toon-material.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1948,
+          "vertices": 3896,
+          "drawCalls": 3
+        },
+        "gallery": {
+          "triangles": 1948,
+          "vertices": 3896,
+          "drawCalls": 3
+        },
+        "link": {
+          "triangles": 1076,
+          "vertices": 2152,
+          "drawCalls": 2
+        },
+        "door": {
+          "triangles": 1612,
+          "vertices": 3224,
+          "drawCalls": 3
+        },
+        "bay": {
+          "triangles": 3924,
+          "vertices": 7848,
+          "drawCalls": 3
+        },
+        "wall": {
+          "triangles": 1188,
+          "vertices": 2376,
+          "drawCalls": 3
+        },
+        "vault": {
+          "triangles": 840,
+          "vertices": 1680,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 16216,
+        "standalone": 68907
+      }
+    },
+    {
+      "id": "buildings/structure/observation-window",
+      "name": "Fenêtre d'observation",
+      "nameEn": "Observation window",
+      "category": "buildings",
+      "subcategory": "structure",
+      "description": "Fenêtre intérieure du Complexe percée dans son pan de mur : cadre de bronze riveté, appui de pierre fumée, verre épais en trame avec un reflet d'un pixel, deux volets de laiton qui coulissent sur leurs rails. Fenêtre de galerie (1,2 × 0,8 m) ou de cabine (4,0 × 1,5 m, trois vitres) ; volets ouverts, mi-clos, fermés ou pilotés ; salle sombre ou éclairée derrière. Fiche GAL-03 (et la fenêtre de E10-04).",
+      "tags": [
+        "fenêtre",
+        "fenêtre d'observation",
+        "hublot",
+        "volets",
+        "volets coulissants",
+        "verre",
+        "bronze",
+        "laiton",
+        "glyphes",
+        "cabine de contrôle",
+        "le complexe",
+        "complexe",
+        "ancien-tech",
+        "modulaire",
+        "animé",
+        "pilotable",
+        "intérieur",
+        "window",
+        "observation window",
+        "sliding shutters",
+        "glass",
+        "dithered glass",
+        "brass",
+        "control cabin",
+        "ancient complex",
+        "ancient-tech",
+        "modular",
+        "animated",
+        "scriptable",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "version": 1,
+      "added": "2026-12-11",
+      "units": "1 unité = 1 mètre ; origine au sol, au milieu du pan de mur ; le mur suit l'axe x (2 m, 5 m pour la cabine), face avant (cadre, volets) en +z ; la salle observée est derrière, en −z",
+      "footprint": {
+        "radius": 2.6,
+        "height": 4
+      },
+      "animated": [
+        "shutters"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Change l'appareil du mur, les glyphes du bandeau, les tons du cadre, le reflet du verre, l'usure du laiton."
+        },
+        "model": {
+          "type": "enum",
+          "default": "standard",
+          "values": [
+            "standard",
+            "cabin"
+          ],
+          "labels": {
+            "standard": "Fenêtre d'observation (1,2 × 0,8 m)",
+            "cabin": "Fenêtre de cabine (4,0 × 1,5 m)"
+          },
+          "label": "Modèle",
+          "description": "Fenêtre d'observation de la galerie (1,2 × 0,8 m) ou grande fenêtre de la cabine de contrôle (4,0 × 1,5 m, trois vitres)."
+        },
+        "shutters": {
+          "type": "enum",
+          "default": "open",
+          "values": [
+            "open",
+            "half",
+            "closed",
+            "cycle"
+          ],
+          "labels": {
+            "open": "Volets ouverts",
+            "half": "Volets mi-clos",
+            "closed": "Volets fermés",
+            "cycle": "S'ouvrent et se ferment en boucle"
+          },
+          "label": "Volets",
+          "description": "Volets de laiton ouverts, mi-clos ou fermés, ou qui coulissent en boucle (pour les regarder). Pilotable : group.userData.window."
+        },
+        "backlight": {
+          "type": "enum",
+          "default": "off",
+          "values": [
+            "off",
+            "amber"
+          ],
+          "labels": {
+            "off": "Salle sombre derrière",
+            "amber": "Lueur ambre des consoles"
+          },
+          "label": "Derrière",
+          "description": "La salle derrière le verre : sombre, ou éclairée par la lueur ambre de ses consoles."
+        },
+        "glyphs": {
+          "type": "enum",
+          "default": "lit",
+          "values": [
+            "lit",
+            "dim",
+            "off"
+          ],
+          "labels": {
+            "lit": "Allumés",
+            "dim": "En veille",
+            "off": "Éteints"
+          },
+          "label": "Glyphes",
+          "description": "Le bandeau de glyphes du pan de mur (fenêtre d'observation) : allumé, en veille ou éteint."
+        },
+        "height": {
+          "type": "number",
+          "default": 4,
+          "min": 3,
+          "max": 8,
+          "step": 0.5,
+          "unit": "m",
+          "label": "Hauteur du mur",
+          "description": "Hauteur du pan de mur autour de la fenêtre (4 m dans la galerie, 3 m pour la cabine)."
+        },
+        "stone": {
+          "type": "enum",
+          "default": "blackBasalt",
+          "values": [
+            "blackBasalt",
+            "smoked"
+          ],
+          "labels": {
+            "blackBasalt": "Basalte noir-bleu",
+            "smoked": "Pierre fumée"
+          },
+          "label": "Pierre",
+          "description": "Pierre du mur."
+        }
+      },
+      "variants": [
+        {
+          "id": "standard",
+          "name": "Fenêtre d'observation (1,2 × 0,8 m)",
+          "params": {
+            "model": "standard"
+          }
+        },
+        {
+          "id": "cabin",
+          "name": "Fenêtre de cabine (4,0 × 1,5 m)",
+          "params": {
+            "model": "cabin"
+          }
+        },
+        {
+          "id": "closed",
+          "name": "Volets fermés",
+          "params": {
+            "shutters": "closed"
+          }
+        },
+        {
+          "id": "lit",
+          "name": "Salle éclairée derrière",
+          "params": {
+            "backlight": "amber",
+            "shutters": "half"
+          }
+        }
+      ],
+      "slug": "buildings-structure-observation-window",
+      "path": "src/assets/buildings/structure/observation-window.js",
+      "module": "public/catalog/modules/buildings-structure-observation-window.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 864,
+          "vertices": 1728,
+          "drawCalls": 3
+        },
+        "standard": {
+          "triangles": 864,
+          "vertices": 1728,
+          "drawCalls": 3
+        },
+        "cabin": {
+          "triangles": 1488,
+          "vertices": 2976,
+          "drawCalls": 3
+        },
+        "closed": {
+          "triangles": 864,
+          "vertices": 1728,
+          "drawCalls": 3
+        },
+        "lit": {
+          "triangles": 864,
+          "vertices": 1728,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 14680,
+        "standalone": 65151
+      }
+    },
+    {
+      "id": "buildings/structure/rotunda-floor",
+      "name": "Sol de rotonde",
+      "nameEn": "Rotunda floor",
+      "category": "buildings",
+      "subcategory": "structure",
+      "description": "Sol rond du Complexe : couronnes de secteurs de basalte sur un lit de bronze qui affleure dans les joints. Rosace de la Rotonde (Ø 14 m, rosace de laiton de Ø 4 m gravée de six flèches vers les portes, ligne de glyphes) ou sol de l'Oracle (neuf anneaux de secteurs de 15°, glyphes radiaux ambre, centre vide) ; neuve ou usée. Fiches GAL-10, ORA-01.",
+      "tags": [
+        "sol",
+        "dallage",
+        "rosace",
+        "rotonde",
+        "salle ronde",
+        "secteurs",
+        "anneaux",
+        "laiton",
+        "bronze",
+        "basalte",
+        "glyphes",
+        "flèches",
+        "le complexe",
+        "complexe",
+        "ancien-tech",
+        "lumineux",
+        "intérieur",
+        "floor",
+        "paving",
+        "rosette",
+        "rotunda",
+        "round hall",
+        "sectors",
+        "rings",
+        "brass",
+        "glyphs",
+        "arrows",
+        "ancient complex",
+        "ancient-tech",
+        "glowing",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "version": 1,
+      "added": "2026-12-11",
+      "units": "1 unité = 1 mètre ; origine au centre, sous le sol : dessus en y = 0,25 (le monde le pose en y = −0,25, au niveau du dessus des dalles)",
+      "footprint": {
+        "radius": 7,
+        "height": 0.35
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Change le ton de chaque secteur, les fissures et écaillures, les glyphes, les marques gravées de la rosace."
+        },
+        "model": {
+          "type": "enum",
+          "default": "rosette",
+          "values": [
+            "rosette",
+            "annular"
+          ],
+          "labels": {
+            "rosette": "Rosace (Rotonde)",
+            "annular": "Anneaux de glyphes (Oracle)"
+          },
+          "label": "Modèle",
+          "description": "Rosace de la Rotonde (couronnes de basalte, rosace de laiton à six flèches) ou sol de l'Oracle (neuf anneaux de secteurs, glyphes radiaux, centre vide)."
+        },
+        "radius": {
+          "type": "number",
+          "default": 7,
+          "min": 4,
+          "max": 12,
+          "step": 0.1,
+          "unit": "m",
+          "label": "Rayon",
+          "description": "Rayon du sol (7 m pour la Rotonde, 10,2 m pour l'Oracle)."
+        },
+        "doors": {
+          "type": "int",
+          "default": 6,
+          "min": 0,
+          "max": 8,
+          "label": "Portes",
+          "description": "Rosace : nombre de flèches gravées (et de passages usés), une par porte, réparties autour ; la première vers +z."
+        },
+        "wear": {
+          "type": "enum",
+          "default": "new",
+          "values": [
+            "new",
+            "worn"
+          ],
+          "labels": {
+            "new": "Neuve",
+            "worn": "Usée (passages vers les portes)"
+          },
+          "label": "Usure",
+          "description": "Neuve, ou usée : les secteurs qui mènent aux portes plus clairs, écaillures."
+        },
+        "glyphs": {
+          "type": "enum",
+          "default": "lit",
+          "values": [
+            "lit",
+            "dim",
+            "off"
+          ],
+          "labels": {
+            "lit": "Allumés",
+            "dim": "En veille",
+            "off": "Éteints"
+          },
+          "label": "Glyphes",
+          "description": "Les glyphes du sol : allumés, en veille ou éteints."
+        },
+        "glow": {
+          "type": "enum",
+          "default": "amber",
+          "values": [
+            "amber",
+            "cyan",
+            "alarm"
+          ],
+          "labels": {
+            "amber": "Ambre",
+            "cyan": "Cyan",
+            "alarm": "Rouge d'alerte"
+          },
+          "label": "Lueur",
+          "description": "Couleur des glyphes (ambre ; cyan près des artefacts)."
+        },
+        "stone": {
+          "type": "enum",
+          "default": "blackBasalt",
+          "values": [
+            "blackBasalt",
+            "smoked"
+          ],
+          "labels": {
+            "blackBasalt": "Basalte noir-bleu",
+            "smoked": "Pierre fumée"
+          },
+          "label": "Pierre",
+          "description": "Pierre des secteurs."
+        }
+      },
+      "variants": [
+        {
+          "id": "rosette",
+          "name": "Rosace (Rotonde)",
+          "params": {
+            "model": "rosette"
+          }
+        },
+        {
+          "id": "rosette-worn",
+          "name": "Rosace usée",
+          "params": {
+            "model": "rosette",
+            "wear": "worn"
+          }
+        },
+        {
+          "id": "annular",
+          "name": "Anneaux de l'Oracle",
+          "params": {
+            "model": "annular",
+            "radius": 10.2
+          }
+        }
+      ],
+      "slug": "buildings-structure-rotunda-floor",
+      "path": "src/assets/buildings/structure/rotunda-floor.js",
+      "module": "public/catalog/modules/buildings-structure-rotunda-floor.js",
+      "dependencies": [
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/engine/toon-material.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 4144,
+          "vertices": 8288,
+          "drawCalls": 3
+        },
+        "rosette": {
+          "triangles": 4144,
+          "vertices": 8288,
+          "drawCalls": 3
+        },
+        "rosette-worn": {
+          "triangles": 4540,
+          "vertices": 9080,
+          "drawCalls": 3
+        },
+        "annular": {
+          "triangles": 6480,
+          "vertices": 12960,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 12440,
+        "standalone": 61149
+      }
+    },
+    {
+      "id": "buildings/structure/vault-shell",
+      "name": "Coque de voûte",
+      "nameEn": "Vault shell",
+      "category": "buildings",
+      "subcategory": "structure",
+      "description": "Voûte appareillée des grandes salles du Complexe, posée à la naissance : intrados en voussoirs de basalte (suie vers le haut), nervures de bronze, corniche à lignes de glyphes, clé de bronze au sommet. Dôme réglable (Rotonde surbaissée, Cœur, Oracle, Orrery) ou berceau (nef de la salle de la Porte) ; en coupe pour la regarder, entière pour un monde ; points d'accroche des lustres. Dômes de E7, E8, E9, berceau de E10.",
+      "tags": [
+        "voûte",
+        "dôme",
+        "coupole",
+        "berceau",
+        "nef",
+        "voussoirs",
+        "nervures",
+        "clé de voûte",
+        "corniche",
+        "plafond",
+        "bronze",
+        "basalte",
+        "glyphes",
+        "salle ronde",
+        "le complexe",
+        "complexe",
+        "ancien-tech",
+        "intérieur",
+        "vault",
+        "dome",
+        "cupola",
+        "barrel vault",
+        "nave",
+        "ribs",
+        "keystone",
+        "cornice",
+        "ceiling",
+        "basalt",
+        "glyphs",
+        "round hall",
+        "ancient complex",
+        "ancient-tech",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "version": 1,
+      "added": "2026-12-11",
+      "units": "1 unité = 1 mètre ; origine au centre, à la naissance de la voûte (le monde la pose au sommet des murs) ; dôme de révolution autour de y ; berceau d'axe x ; en coupe, c'est la moitié du côté −z (et −x pour le dôme) qui reste",
+      "footprint": {
+        "radius": 7.3,
+        "height": 2.7
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Change l'appareil des voussoirs (longueur et ton des pierres, décalage des joints), les glyphes de la corniche, les nervures abîmées."
+        },
+        "shape": {
+          "type": "enum",
+          "default": "dome",
+          "values": [
+            "dome",
+            "barrel"
+          ],
+          "labels": {
+            "dome": "Dôme (coupole)",
+            "barrel": "Berceau (nef)"
+          },
+          "label": "Forme",
+          "description": "Dôme sur plan rond (Cœur, Oracle, Orrery, Rotonde) ou voûte en berceau sur plan rectangulaire (salle de la Porte)."
+        },
+        "radius": {
+          "type": "number",
+          "default": 7,
+          "min": 3,
+          "max": 13,
+          "step": 0.5,
+          "unit": "m",
+          "label": "Rayon",
+          "description": "Rayon du dôme (au nu des murs), ou demi-portée du berceau."
+        },
+        "rise": {
+          "type": "number",
+          "default": 2.5,
+          "min": 1,
+          "max": 13,
+          "step": 0.5,
+          "unit": "m",
+          "label": "Flèche",
+          "description": "Dôme : hauteur de la naissance au sommet (égale au rayon : plein cintre ; moins : surbaissé). Le berceau est toujours plein cintre."
+        },
+        "length": {
+          "type": "number",
+          "default": 26,
+          "min": 4,
+          "max": 30,
+          "step": 1,
+          "unit": "m",
+          "label": "Longueur",
+          "description": "Berceau : longueur de la nef."
+        },
+        "ribs": {
+          "type": "int",
+          "default": 8,
+          "min": 0,
+          "max": 16,
+          "label": "Nervures",
+          "description": "Nombre de nervures de bronze (méridiens du dôme ; arcs doubleaux du berceau)."
+        },
+        "view": {
+          "type": "enum",
+          "default": "section",
+          "values": [
+            "section",
+            "full"
+          ],
+          "labels": {
+            "section": "En coupe (moitié du fond)",
+            "full": "Entière"
+          },
+          "label": "Vue",
+          "description": "En coupe : seulement la moitié du fond, pour voir l'intrados de dehors ; entière : pour un monde (masquée en vue en coupe)."
+        },
+        "glyphs": {
+          "type": "enum",
+          "default": "lit",
+          "values": [
+            "lit",
+            "dim",
+            "off"
+          ],
+          "labels": {
+            "lit": "Allumés",
+            "dim": "En veille",
+            "off": "Éteints"
+          },
+          "label": "Glyphes",
+          "description": "Les lignes de glyphes de la corniche : allumées, en veille ou éteintes."
+        },
+        "glow": {
+          "type": "enum",
+          "default": "amber",
+          "values": [
+            "amber",
+            "cyan",
+            "alarm"
+          ],
+          "labels": {
+            "amber": "Ambre",
+            "cyan": "Cyan",
+            "alarm": "Rouge d'alerte"
+          },
+          "label": "Lueur",
+          "description": "Couleur des glyphes de la corniche."
+        },
+        "stone": {
+          "type": "enum",
+          "default": "blackBasalt",
+          "values": [
+            "blackBasalt",
+            "smoked"
+          ],
+          "labels": {
+            "blackBasalt": "Basalte noir-bleu",
+            "smoked": "Pierre fumée"
+          },
+          "label": "Pierre",
+          "description": "Pierre de la voûte."
+        }
+      },
+      "variants": [
+        {
+          "id": "rotunda",
+          "name": "Coupole de la Rotonde (Ø 14, surbaissée)",
+          "params": {
+            "shape": "dome",
+            "radius": 7,
+            "rise": 2.5,
+            "ribs": 12
+          }
+        },
+        {
+          "id": "heart",
+          "name": "Dôme du Cœur (Ø 14)",
+          "params": {
+            "shape": "dome",
+            "radius": 7,
+            "rise": 5,
+            "ribs": 12
+          }
+        },
+        {
+          "id": "oracle",
+          "name": "Dôme de l'Oracle (Ø 20)",
+          "params": {
+            "shape": "dome",
+            "radius": 10,
+            "rise": 6,
+            "ribs": 8
+          }
+        },
+        {
+          "id": "orrery",
+          "name": "Dôme de l'Orrery (Ø 16)",
+          "params": {
+            "shape": "dome",
+            "radius": 8,
+            "rise": 7,
+            "ribs": 8
+          }
+        },
+        {
+          "id": "gate",
+          "name": "Berceau de la salle de la Porte (18 × 26 m)",
+          "params": {
+            "shape": "barrel",
+            "radius": 9,
+            "length": 26,
+            "ribs": 6
+          }
+        }
+      ],
+      "slug": "buildings-structure-vault-shell",
+      "path": "src/assets/buildings/structure/vault-shell.js",
+      "module": "public/catalog/modules/buildings-structure-vault-shell.js",
+      "dependencies": [
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/engine/toon-material.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1926,
+          "vertices": 3852,
+          "drawCalls": 3
+        },
+        "rotunda": {
+          "triangles": 2214,
+          "vertices": 4428,
+          "drawCalls": 3
+        },
+        "heart": {
+          "triangles": 2384,
+          "vertices": 4768,
+          "drawCalls": 3
+        },
+        "oracle": {
+          "triangles": 2592,
+          "vertices": 5184,
+          "drawCalls": 3
+        },
+        "orrery": {
+          "triangles": 2354,
+          "vertices": 4708,
+          "drawCalls": 3
+        },
+        "gate": {
+          "triangles": 2308,
+          "vertices": 4616,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 12319,
+        "standalone": 67197
+      }
+    },
+    {
       "id": "worlds/islands/summer-meadow",
       "name": "Prairie d'été",
       "nameEn": "Summer meadow",
@@ -18669,7 +19676,7 @@
       "nameEn": "The Ancient Complex",
       "category": "worlds",
       "subcategory": "interiors",
-      "description": "Le lieu ancien-technologique, vu en coupe, une pièce à la fois. Le Sas de Scellement (10 × 6 × 5 m) et son vestibule : Porte-Iris qui s'ouvre à l'approche puis se scelle derrière soi, pupitre de vérification dont la lueur ambre gagne en vague glyphes, rainures et lampes jusqu'à la porte nord. Derrière elle, les Archives (18 × 12 × 7 m) : rayonnages monumentaux à tiroirs et rouages, mezzanine en caillebotis à 3,4 m qu'on rejoint par un escalier à vis, meuble-catalogue central au pupitre tournant, colonnes cannelées, tables de lecture, échelles roulantes, vitrines, poussière dans la lumière des lampes. À l'est, l'Atelier de l'Artisan (12 × 10 × 5,5 m) : poutres rivetées, four à bobines à la lueur orange, portique roulant dont la caisse monte et descend, palan sur poutre-rail, tour à métaux, établis, râtelier, table à calques, fûts et touret. Praticable par tous les personnages, étages compris.",
+      "description": "Le lieu ancien-technologique, vu en coupe, une pièce à la fois. Le Sas de Scellement (10 × 6 × 5 m) et son vestibule : Porte-Iris qui s'ouvre à l'approche puis se scelle derrière soi, pupitre de vérification dont la lueur ambre gagne en vague glyphes, rainures et lampes jusqu'à la porte nord. Derrière elle, les Archives (18 × 12 × 7 m) : rayonnages monumentaux à tiroirs et rouages, mezzanine en caillebotis à 3,4 m qu'on rejoint par un escalier à vis, meuble-catalogue central au pupitre tournant, colonnes cannelées, tables de lecture, échelles roulantes, vitrines, poussière dans la lumière des lampes. À l'est, l'Atelier de l'Artisan (12 × 10 × 5,5 m) : poutres rivetées, four à bobines à la lueur orange, portique roulant dont la caisse monte et descend, palan sur poutre-rail, tour à métaux, établis, râtelier, table à calques, fûts et touret. Praticable par tous les personnages, étages compris. Au nord de l'Atelier, un couloir mène à la Grande Galerie (48 × 4 × 5,5 m, douze travées voûtées, bandeau de glyphes, chemins de câbles, appliques, cinq portes d'étude fermées, fenêtres d'observation) puis à la Rotonde (Ø 14 m, rosace de laiton, colonnes cannelées, grand lustre, coupole, cinq grandes portes de liaison gravées).",
       "tags": [
         "monde",
         "carte",
@@ -18691,6 +19698,9 @@
         "atelier",
         "four",
         "portique",
+        "galerie",
+        "rotonde",
+        "coupole",
         "assemblage",
         "scénario",
         "world",
@@ -18711,18 +19721,21 @@
         "workshop",
         "furnace",
         "gantry crane",
+        "gallery",
+        "rotunda",
+        "dome",
         "composition",
         "procedural"
       ],
       "biomes": [
         "interior"
       ],
-      "version": 4,
+      "version": 5,
       "added": "2026-11-18",
-      "units": "1 unité = 1 mètre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas de z = 0 à 6, le vestibule de z = 6 à 10, les Archives de z = −12 à 0 (x de −3 à 15), mezzanine à 3,4 m ; l'Atelier de x = 15 à 27 (z de −12 à −2)",
+      "units": "1 unité = 1 mètre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas de z = 0 à 6, le vestibule de z = 6 à 10, les Archives de z = −12 à 0 (x de −3 à 15), mezzanine à 3,4 m ; l'Atelier de x = 15 à 27 (z de −12 à −2) ; le couloir et la Galerie de z = −12 à −68 (x de 19 à 23), la Rotonde centrée en (21, −75)",
       "footprint": {
-        "radius": 29,
-        "height": 7.8
+        "radius": 86,
+        "height": 9.5
       },
       "animated": [
         "door",
@@ -18746,15 +19759,19 @@
           "values": [
             "sas",
             "archives",
-            "atelier"
+            "atelier",
+            "gallery",
+            "rotunda"
           ],
           "labels": {
             "sas": "Le Sas",
             "archives": "Les Archives",
-            "atelier": "L'Atelier"
+            "atelier": "L'Atelier",
+            "gallery": "La Grande Galerie",
+            "rotunda": "La Rotonde"
           },
           "label": "Pièce",
-          "description": "La pièce montrée (et celle où l'on commence la visite) : le Sas, les Archives ou l'Atelier ; la Galerie et les salles d'étude viendront."
+          "description": "La pièce montrée (et celle où l'on commence la visite) : le Sas, les Archives, l'Atelier, la Grande Galerie ou la Rotonde ; les salles d'étude viendront."
         },
         "state": {
           "type": "enum",
@@ -18807,6 +19824,20 @@
           "name": "L'Atelier",
           "params": {
             "room": "atelier"
+          }
+        },
+        {
+          "id": "gallery",
+          "name": "La Grande Galerie",
+          "params": {
+            "room": "gallery"
+          }
+        },
+        {
+          "id": "rotunda",
+          "name": "La Rotonde",
+          "params": {
+            "room": "rotunda"
           }
         }
       ],
@@ -18871,43 +19902,58 @@
         "src/assets/props/machines/oil-drum.js",
         "src/assets/props/tools/anvil.js",
         "src/worlds/ancient-complex-atelier.js",
+        "src/assets/buildings/structure/gallery-bay.js",
+        "src/assets/buildings/structure/observation-window.js",
+        "src/assets/buildings/structure/rotunda-floor.js",
+        "src/assets/buildings/structure/vault-shell.js",
+        "src/worlds/ancient-complex-gallery.js",
         "src/worlds/ancient-complex.js"
       ],
       "stats": {
         "default": {
-          "triangles": 117170,
-          "vertices": 221220,
-          "drawCalls": 230
+          "triangles": 183028,
+          "vertices": 348219,
+          "drawCalls": 324
         },
         "check": {
-          "triangles": 117170,
-          "vertices": 221220,
-          "drawCalls": 230
+          "triangles": 183028,
+          "vertices": 348219,
+          "drawCalls": 324
         },
         "awake": {
-          "triangles": 117170,
-          "vertices": 221220,
-          "drawCalls": 230
+          "triangles": 183028,
+          "vertices": 348219,
+          "drawCalls": 324
         },
         "asleep": {
-          "triangles": 117170,
-          "vertices": 221220,
-          "drawCalls": 230
+          "triangles": 183708,
+          "vertices": 349542,
+          "drawCalls": 326
         },
         "archives": {
-          "triangles": 117170,
-          "vertices": 221220,
-          "drawCalls": 230
+          "triangles": 183028,
+          "vertices": 348219,
+          "drawCalls": 324
         },
         "atelier": {
-          "triangles": 117170,
-          "vertices": 221220,
-          "drawCalls": 230
+          "triangles": 183028,
+          "vertices": 348219,
+          "drawCalls": 324
+        },
+        "gallery": {
+          "triangles": 183028,
+          "vertices": 348219,
+          "drawCalls": 324
+        },
+        "rotunda": {
+          "triangles": 183028,
+          "vertices": 348219,
+          "drawCalls": 324
         }
       },
       "bytes": {
-        "source": 4675,
-        "standalone": 683240
+        "source": 5451,
+        "standalone": 749377
       }
     },
     {
