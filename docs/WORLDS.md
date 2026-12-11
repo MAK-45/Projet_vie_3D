@@ -296,9 +296,10 @@ colonnade (18 × 12 m), l'Atelier et sa tranchée sous caillebotis (12 × 10 m),
 Le vrai monde du Complexe (`docs/complexe/`), assemblé pièce par pièce au fil des lots. Lot 5 : le **Sas de
 Scellement** (10 × 6 × 5 m, fidèle à `docs/complexe/PIECES.md`) et le **vestibule** d'où l'on arrive (6 × 4 m,
 4 m sous plafond). Lot 8 : les **Archives** (18 × 12 × 7 m) au nord du Sas, avec leur mezzanine praticable. Lot 11 :
-l'**Atelier** (12 × 10 × 5,5 m) à l'est des Archives.
+l'**Atelier** (12 × 10 × 5,5 m) à l'est des Archives. Lot 12 : la circulation, le couloir, la **Grande Galerie**
+(48 m) et la **Rotonde** (Ø 14 m) au nord de l'Atelier.
 Générateur : `src/worlds/ancient-complex.js`, une pièce par fichier ensuite (`ancient-complex-archives.js`,
-`ancient-complex-atelier.js`) ; outils :
+`ancient-complex-atelier.js`, `ancient-complex-gallery.js`) ; outils :
 `src/worlds/kit/interior.js`, `src/fx/lamp-dust.js`. Le monde d'essai (`complex-test`) reste à part jusqu'au lot 12.
 
 | Réglage | Valeurs |
@@ -372,7 +373,7 @@ Générateur : `src/worlds/ancient-complex.js`, une pièce par fichier ensuite (
   Archives, par la porte de leur mur est (elle s'ouvre à l'approche). Quatre poutres rivetées à 5,0 m sur corbeaux
   (la plus au nord en poutre-rail : un palan y roule au-dessus du four, des lingots au crochet), le four à bobines au
   nord-ouest (sa lueur orange, l'enclume devant la bouche, un touret), au nord la grande baie (porte double ouverte)
-  sur l'amorce du couloir de la Galerie fermée par une barrière à bandes ambre, le tour à métaux et le trio de fûts.
+  sur le couloir de la Galerie (la barrière du lot 11 est partie au lot 12), le tour à métaux et le trio de fûts.
   Au centre le portique roulant dont la caisse monte, attend et redescend (boucle de 12 s) et l'établi central avec
   sa lampe d'atelier ; au mur est le râtelier, l'étagère à tirages, la table à calques ; au coin sud-est l'établi
   d'horloger et l'étagère à pièces ; au sud-ouest le chariot lourd. Chemins de câbles muraux à 2,6 m. Sol taché d'huile
@@ -382,3 +383,20 @@ Générateur : `src/worlds/ancient-complex.js`, une pièce par fichier ensuite (
   Mesures (capture logicielle, téléphone, éveillé, passe d'ombre comprise) : 91 à 97 draw calls et 91 000 à
   96 000 triangles en isométrique, 50 à 76 draw calls en 3e personne ; à la porte (les deux pièces) 159 draw calls,
   quelques secondes. Simulation de la balade : rayons 0,30 et 0,45 m, aucun blocage.
+- **La circulation** (lot 12, `ancient-complex-gallery.js`) : de la baie nord de l'Atelier, le **couloir de liaison**
+  (3 × 8 m, x de 19,5 à 22,5, z de −12 à −20, deux travées GAL-14), puis la **Grande Galerie** (x de 19 à 23, z de −20
+  à −68 : douze travées `gallery-bay` de 4 m, voûte en berceau à 4 m, bandeau de glyphes, nervure de bronze et deux
+  chemins de câbles par travée, une applique par travée en alternance), le poste de garde à l'entrée, deux bancs, un
+  chariot d'instruments ; les cinq portes d'étude fermées (salles 1, 2, 3 à l'ouest, 4 et 5 à l'est, au milieu des
+  travées 2, 5, 8 et 3, 8) avec leur plaque, deux fenêtres d'observation aux volets clos. Puis la **Rotonde** (centre
+  (21, −75), rayon 7 m, 7 m sous la coupole) : la rosace de laiton, six pans de mur cintrés, douze colonnes cannelées,
+  le grand lustre, la porte de la Galerie grande ouverte au sud et les cinq grandes portes de liaison gravées, fermées.
+  Voûtes et coupole (`vault-shell`) en 3e personne. Le couloir est un jeu à part : de la baie de l'Atelier on ne voit
+  que lui. La Galerie se montre du couloir et près de la porte sud de la Rotonde ; la Rotonde, du bout de la Galerie.
+  Endormi : glyphes en veille, une applique sur deux éteinte, lustre en veille. Réglage `room` = `gallery` (départ à
+  l'entrée sud) ou `rotunda` (départ à la porte sud), face au nord. Balade : depuis l'Atelier (après le tour), le
+  couloir, la Galerie (haltes aux portes 1 et 3/5), la Rotonde (sous le lustre, devant la porte nord), retour.
+  Mesures (capture logicielle, éveillé, passe d'ombre comprise) : Galerie 64 à 68 draw calls et 97 000 à 108 000
+  triangles ; Rotonde 36 à 42 draw calls et 77 000 à 86 000 triangles ; baie de l'Atelier (Atelier + couloir) 96 draw
+  calls ; au passage Galerie-Rotonde (les deux pièces) 79 à 84 draw calls et 153 000 à 156 000 triangles, quelques
+  mètres. Simulation de la balade : rayons 0,30 et 0,45 m, aucun blocage.

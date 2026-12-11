@@ -5,8 +5,7 @@
 // - Plafond : quatre poutres rivetées de bronze à 5,0 m sur corbeaux de pierre, au pas de 2,5 m ; celle du nord est une
 //   poutre-rail, un palan y roule au-dessus du four, des lingots de cuivre à son crochet.
 // - Nord-ouest : le four à bobines et sa lueur orange (la lumière de halo orange lui est réservée), l'enclume devant
-//   sa bouche, un touret de câble. Nord : la grande baie ouverte sur le couloir de la Galerie (fermé par une barrière
-//   à bandes ambre : la Galerie viendra au lot 12), le tour à métaux, le trio de fûts sur palette dans l'angle.
+//   sa bouche, un touret de câble. Nord : la grande baie ouverte sur le couloir de la Galerie (lot 12), le tour à métaux, le trio de fûts sur palette dans l'angle.
 // - Centre : le portique roulant et sa caisse qui monte et redescend, l'établi central et sa lampe d'atelier.
 // - Mur est : râtelier à outils, étagère à tirages, table à calques lumineuse. Coin sud-est : l'établi d'horloger et
 //   l'étagère à pièces. Sud-ouest : le chariot à pièces lourdes.
@@ -14,8 +13,8 @@
 //   four, du tour et du chariot.
 //
 // États : endormi (four en veille, tour et portique à l'arrêt, lampes éteintes) ; sinon tout tourne.
-// Praticable : meubles en boîtes, la caisse du portique bloque tant qu'elle est basse ; on entre dans le couloir
-// jusqu'à la barrière.
+// Praticable : meubles en boîtes, la caisse du portique bloque tant qu'elle est basse ; la baie nord mène au couloir de
+// la Galerie.
 //
 // 1 unité = 1 mètre ; repère du monde du Complexe (x vers l'est, z vers le sud) : la pièce va de x = 15 à 27 et de
 // z = −12 à −2 ; murs sur les x impairs et les z pairs, dalles au centre des cases de 2 m.
@@ -23,7 +22,6 @@
 import * as THREE from "three";
 import { disposeObject, enableCutaway } from "../engine/toon-material.js";
 import * as complexDoor from "../assets/buildings/structure/complex-door.js";
-import * as bronzeRailing from "../assets/buildings/structure/bronze-railing.js";
 import * as glyphColumn from "../assets/buildings/structure/glyph-column.js";
 import * as glyphFloorSlab from "../assets/buildings/structure/glyph-floor-slab.js";
 import * as glyphWall from "../assets/buildings/structure/glyph-wall.js";
@@ -50,8 +48,6 @@ import { InteriorKit } from "./kit/interior.js";
 
 /** La pièce : emprise aux axes des murs, hauteur sous plafond. */
 export const ATELIER = { name: "Atelier", x0: 15, x1: 27, z0: -12, z1: -2, h: 5.5 };
-/** Le couloir de la Galerie (fermé par une barrière au lot 11) : la partie praticable, jusqu'à la barrière. */
-export const ATELIER_CORRIDOR = { minX: 19.8, maxX: 22.2, minZ: -13.35, maxZ: -11.4 };
 
 const HALF_PI = Math.PI / 2;
 const AMBER = GLOWS.amber.light;
@@ -61,8 +57,7 @@ const VIEW_HIDE = { rule: "view", height: -1 };
 const WEST_H = 7; // le mur ouest est celui des Archives (7 m), doublé côté Atelier
 const BEAM_Y = 5.0;
 const BEAMS_Z = [-10.75, -8.25, -5.75, -3.25]; // la première est la poutre-rail du palan
-const NORTH_BAY = 21; // milieu de la grande baie nord
-const CORRIDOR = { x0: 19.5, x1: 22.5, z1: -16.3, h: 4.5 };
+const NORTH_BAY = 21; // milieu de la grande baie nord, où commence le couloir de la Galerie
 
 /**
  * Construit l'Atelier.
@@ -120,8 +115,6 @@ export function buildAtelier({ seed, state, colliders, sources, counts, cutObjec
       counts.slabs += 1;
     }
   }
-  // Le couloir : quatre dalles (3 m de large, sous les murs), usées.
-  for (const x of [20, 22]) for (const z of [-13, -15]) put(rng.next() < 0.5 ? "slab-worn" : "slab", x, z, rng.int(0, 3) * HALF_PI, null, -0.2);
 
   // --- Murs de 5,5 m, glyphes en veille. Le mur ouest double celui des Archives (7 m, 2 cm devant, côté Atelier) et ne
   // se montre que dans l'Atelier ; la porte des Archives (z = −7) est posée par les Archives. -------------------------
@@ -131,8 +124,6 @@ export function buildAtelier({ seed, state, colliders, sources, counts, cutObjec
   };
   wall("wall", "plain", r.h);
   wall("wall-west", "plain", WEST_H);
-  // Les murs du couloir regardent de côté : ils se cachent quand ils sont entre la caméra et le promeneur (vue du nord).
-  wall("corridor-wall", "plain", CORRIDOR.h, "off", VIEW_HIDE);
   for (let c = r.x0 + 1; c < r.x1; c += 2) {
     // Nord : la grande baie occupe les modules 20 et 22.
     if (c !== 20 && c !== 22) {
@@ -157,8 +148,8 @@ export function buildAtelier({ seed, state, colliders, sources, counts, cutObjec
     put("pillar", r.x1, z, 0, [0.9, 0.9]);
   }
 
-  // La grande baie nord : la porte double, ouverte pour de bon (ses battants rabattus contre le couloir), puis le
-  // couloir de 3 m, sombre, fermé par une barrière à bandes ambre.
+  // La grande baie nord : la porte double, ouverte pour de bon (ses battants rabattus contre le couloir) ; derrière,
+  // le couloir de liaison vers la Grande Galerie (posé par `ancient-complex-gallery.js`).
   const bay = complexDoor.create({ seed: seed * 31 + 41, model: "double", height: r.h, state: "open", glyphs: "dim" });
   bay.position.set(NORTH_BAY, 0, r.z0);
   group.add(bay);
@@ -167,15 +158,6 @@ export function buildAtelier({ seed, state, colliders, sources, counts, cutObjec
   const bayOpen = bay.userData.door.opening.width;
   for (const s of [-1, 1]) colliders.add(NORTH_BAY + s * (2 + bayOpen / 2) / 2, r.z0, (2 - bayOpen / 2) / 2, 0.3);
   counts.doors += 1;
-  for (const z of [-13.3, -15.3]) {
-    put("corridor-wall", CORRIDOR.x0 - 0.3, z, HALF_PI);
-    put("corridor-wall", CORRIDOR.x1 + 0.3, z, -HALF_PI);
-    colliders.add(CORRIDOR.x0 - 0.3, z, 0.3, 1);
-    colliders.add(CORRIDOR.x1 + 0.3, z, 0.3, 1);
-  }
-  kit.model("barrier", bronzeRailing, { seed: seed + 921, kind: "barrier", segments: 1, span: 2.8 });
-  put("barrier", NORTH_BAY, -13.65, 0);
-  colliders.add(NORTH_BAY, -13.65, 1.6, 0.15);
 
   // --- Plafond : quatre poutres rivetées à 5,0 m sur corbeaux, la première en poutre-rail. Une poutre entre la caméra
   // et le promeneur se cache, comme un mur (et le palan avec la sienne). ---------------------------------------------
