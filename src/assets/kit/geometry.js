@@ -1006,6 +1006,46 @@ export function buildGem({ length = 0.6, radius = 0.15, sides = 6, waist = 0.5, 
 }
 
 /**
+ * Bloc à huit sommets quelconques (voussoir d'une voûte, pierre d'un dôme) : `corners` dans l'ordre
+ * [bas-avant-gauche, bas-avant-droit, bas-arrière-droit, bas-arrière-gauche, puis les quatre du haut dans le même
+ * ordre] — « bas » et « haut » ne sont que deux faces opposées. Chaque face (deux triangles) a sa normale plate, tournée
+ * vers l'extérieur quel que soit le sens donné. `skip` : numéros des faces à ne pas construire (0 bas, 1 haut, 2 avant,
+ * 3 droite, 4 arrière, 5 gauche), par exemple l'extrados d'une voûte qu'on ne voit jamais. Attributs : position,
+ * normal ; indexé.
+ */
+export function buildHexahedron(corners, { skip = [] } = {}) {
+  const c = corners.map((v) => (v.isVector3 ? v : new THREE.Vector3(...v)));
+  const center = c.reduce((sum, v) => sum.add(v), new THREE.Vector3()).multiplyScalar(1 / 8);
+  const faces = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  const positions = [];
+  const normals = [];
+  const index = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), normal = new THREE.Vector3(), mid = new THREE.Vector3();
+  faces.forEach((face, f) => {
+    if (skip.includes(f)) return;
+    let q = face.map((i) => c[i]);
+    a.subVectors(q[2], q[0]);
+    b.subVectors(q[3], q[1]);
+    normal.crossVectors(a, b).normalize();
+    mid.set(0, 0, 0);
+    for (const v of q) mid.add(v);
+    mid.multiplyScalar(0.25).sub(center);
+    if (normal.dot(mid) < 0) {
+      q = q.slice().reverse();
+      normal.negate();
+    }
+    const first = positions.length / 3;
+    for (const v of q) positions.push(v.x, v.y, v.z), normals.push(normal.x, normal.y, normal.z);
+    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/**
  * Prisme vertical à dessus libre (socle taillé, pupitre en pente, dalle biseautée) : contour convexe `outline`
  * [[x, z], ...] dans le plan du sol (dans un sens ou dans l'autre), du bas
  * `bottom` jusqu'à la hauteur `top(x, z)` en chaque sommet (un plan incliné donne un dessus plat en pente).

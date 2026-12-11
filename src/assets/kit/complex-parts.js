@@ -13,7 +13,7 @@
 
 import * as THREE from "three";
 import { createToonMaterial } from "../../engine/toon-material.js";
-import { buildBlock, buildLathe, buildPrism, buildTube, mergeGeometries } from "./geometry.js";
+import { buildBlock, buildHexahedron, buildLathe, buildPrism, buildTube, mergeGeometries } from "./geometry.js";
 import { GLOWS } from "./palettes.js";
 
 /** Un pixel d'art au zoom 1, en mètres. */
@@ -283,6 +283,110 @@ export function buildMasonry(rng, o) {
     }
   }
   return { parts, courses, bandFace: front - PX, coreFace: core };
+}
+
+/**
+ * Voûte en berceau appareillée (galeries, nef de la salle de la Porte) : un demi-cylindre d'axe x, de x = −length/2 à
+ * +length/2, naissance en y = 0, intrados de rayon `radius`, épaisseur `thickness`. Rangs de voussoirs d'environ
+ * `course` m (mesurés sur l'arc), coupés en pierres de `block` m à joints décalés d'un rang à l'autre, séparées d'un
+ * pixel, sur une chape continue plus sombre qui ferme les joints (vus d'en bas comme d'en haut). Chaque pierre a son
+ * ton ; la suie fonce le haut (vu d'en bas, le faîte est plus noir). Rend des géométries tonées, à fusionner avec
+ * `mergeToned`. `arc` [a0, a1] (radians, 0 = côté +z, π = côté −z) : une part du demi-cercle seulement (demi-voûte
+ * d'une maquette en coupe).
+ */
+export function barrelVoussoirs(rng, { radius, length, thickness = 0.4, course = 0.5, block = [0.6, 1.2], soot: sootAmount = -0.26, arc = [0, Math.PI] }) {
+  const parts = [];
+  const span = arc[1] - arc[0];
+  const rows = Math.max(2, Math.round((span * radius) / course));
+  const gapA = PX / 2 / radius;
+  const at = (x, a, r) => new THREE.Vector3(x, Math.sin(a) * r, Math.cos(a) * r);
+  for (let k = 0; k < rows; k++) {
+    const a0 = arc[0] + (span * k) / rows + gapA, a1 = arc[0] + (span * (k + 1)) / rows - gapA;
+    const crown = Math.sin((a0 + a1) / 2); // 0 aux naissances, 1 au faîte
+    let x = -length / 2 - (k % 2 ? rng.range(0.2, block[0]) : 0);
+    while (x < length / 2 - 1e-3) {
+      const xa = Math.max(-length / 2, x), xb = Math.min(length / 2, x + rng.range(block[0], block[1]));
+      if (xb - xa > 0.08) {
+        const g = PX / 2;
+        const ra = radius, rb = radius + thickness;
+        const corners = [
+          at(xa + g, a0, ra), at(xb - g, a0, ra), at(xb - g, a1, ra), at(xa + g, a1, ra),
+          at(xa + g, a0, rb), at(xb - g, a0, rb), at(xb - g, a1, rb), at(xa + g, a1, rb),
+        ];
+        const tone = rng.range(-0.08, 0.08) + sootAmount * crown * crown;
+        parts.push(withTone(buildHexahedron(corners), tone));
+      }
+      x = xb;
+    }
+  }
+  // Chape : un demi-cylindre plein, noyé dans l'épaisseur des pierres, qui bouche les joints.
+  const backing = arcBlock({ r0: radius + thickness * 0.35, r1: radius + thickness * 0.75, a0: arc[0], a1: arc[1], z0: -length / 2, z1: length / 2, segments: Math.max(8, rows) });
+  backing.rotateY(-Math.PI / 2);
+  parts.push(withTone(backing, -0.45));
+  return parts;
+}
+
+/**
+ * Coupole appareillée (dômes des grandes salles, coupole de la Rotonde) : demi-ellipsoïde de révolution, naissance en
+ * y = 0, rayon horizontal `radius`, flèche `rise` (égale au rayon : plein cintre ; moins : surbaissée). Rangs de
+ * voussoirs d'environ `course` m sur le méridien, pierres d'environ `block` m sur le cercle, joints décalés ; le rang
+ * du haut s'arrête à `top` (0..1 de la flèche) pour laisser la place à une clé. Tons par pierre, suie vers le haut ;
+ * une chape plus sombre, noyée dans l'épaisseur, ferme les joints. `arc` [a0, a1] (radians, 0 = +z, sens de +x) : une part du tour seulement (demi-dôme pour le voir
+ * en coupe). Rend { parts, rings } : géométries tonées et, pour chaque joint de rang, [rayon, hauteur] de l'intrados.
+ */
+export function domeVoussoirs(rng, { radius, rise, thickness = 0.45, course = 0.7, block = [0.8, 1.4], top = 0.93, arc = null, soot: sootAmount = -0.3 }) {
+  const parts = [];
+  const elTop = Math.asin(Math.min(0.999, top));
+  // Longueur du méridien jusqu'à elTop (somme de petits pas) : nombre de rangs.
+  let meridian = 0;
+  for (let i = 0; i < 32; i++) {
+    const e0 = (elTop * i) / 32, e1 = (elTop * (i + 1)) / 32;
+    meridian += Math.hypot(radius * (Math.cos(e1) - Math.cos(e0)), rise * (Math.sin(e1) - Math.sin(e0)));
+  }
+  const rows = Math.max(3, Math.round(meridian / course));
+  const [az0, az1] = arc ?? [0, Math.PI * 2];
+  const full = !arc;
+  const at = (az, el, grow) => {
+    const r = (radius + grow) * Math.cos(el), y = (rise + grow) * Math.sin(el);
+    return new THREE.Vector3(Math.sin(az) * r, y, Math.cos(az) * r);
+  };
+  const rings = [];
+  for (let k = 0; k < rows; k++) {
+    const e0 = (elTop * k) / rows, e1 = (elTop * (k + 1)) / rows;
+    rings.push([radius * Math.cos(e0), rise * Math.sin(e0)]);
+    const gapE = PX / 2 / Math.max(rise, 0.5);
+    const mid = (e0 + e1) / 2;
+    const circ = Math.max(0.5, radius * Math.cos(mid)) * (az1 - az0);
+    const count = Math.max(full ? 6 : 3, Math.round(circ / rng.range(block[0], block[1])));
+    const step = (az1 - az0) / count;
+    const shift = full ? (k % 2 ? 0.5 : 0) * step + rng.range(-0.15, 0.15) * step : 0;
+    const gapA = PX / 2 / Math.max(0.3, radius * Math.cos(mid));
+    const height = Math.sin(mid);
+    for (let i = 0; i < count; i++) {
+      const b0 = az0 + shift + step * i + gapA, b1 = az0 + shift + step * (i + 1) - gapA;
+      const lo = e0 + gapE, hi = e1 - gapE;
+      const corners = [
+        at(b0, lo, 0), at(b1, lo, 0), at(b1, hi, 0), at(b0, hi, 0),
+        at(b0, lo, thickness), at(b1, lo, thickness), at(b1, hi, thickness), at(b0, hi, thickness),
+      ];
+      const tone = rng.range(-0.08, 0.08) + sootAmount * height * height;
+      parts.push(withTone(buildHexahedron(corners), tone));
+    }
+  }
+  // Chape : une coque sans joints, noyée dans l'épaisseur des pierres, qui bouche les joints.
+  const bands = Math.max(4, Math.round(rows / 2));
+  const slices = Math.max(full ? 12 : 6, Math.round((radius * (az1 - az0)) / 1.5));
+  for (let k = 0; k < bands; k++) {
+    const lo = (elTop * k) / bands, hi = (elTop * (k + 1)) / bands;
+    for (let i = 0; i < slices; i++) {
+      const b0 = az0 + ((az1 - az0) * i) / slices, b1 = az0 + ((az1 - az0) * (i + 1)) / slices;
+      const g0 = thickness * 0.3, g1 = thickness * 0.7;
+      const corners = [at(b0, lo, g0), at(b1, lo, g0), at(b1, hi, g0), at(b0, hi, g0), at(b0, lo, g1), at(b1, lo, g1), at(b1, hi, g1), at(b0, hi, g1)];
+      parts.push(withTone(buildHexahedron(corners), -0.45));
+    }
+  }
+  rings.push([radius * Math.cos(elTop), rise * Math.sin(elTop)]);
+  return { parts, rings };
 }
 
 /**

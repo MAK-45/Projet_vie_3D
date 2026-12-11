@@ -98,6 +98,9 @@ import * as cardCatalogue from "./furniture/tables/card-catalogue.js";
 import * as rivetedBeam from "./buildings/structure/riveted-beam.js";
 import * as hoistGantry from "./props/machines/hoist-gantry.js";
 import * as cableTray from "./props/machines/cable-tray.js";
+import * as galleryBay from "./buildings/structure/gallery-bay.js";
+import * as observationWindow from "./buildings/structure/observation-window.js";
+import * as rotundaFloor from "./buildings/structure/rotunda-floor.js";
 import * as complexTest from "./worlds/interiors/complex-test.js";
 import * as ancientComplex from "./worlds/interiors/ancient-complex.js";
 
@@ -117,6 +120,7 @@ export const assets = [birch, oak, linden, boulder, buriedRock, snowPatch, mossP
   workbench, metalLathe, coilFurnace, anvil, toolRack,
   artisanTools, partsShelf, cableReel, oilDrum, lightTable,
   rivetedBeam, hoistGantry, cableTray,
+  galleryBay, observationWindow, rotundaFloor,
   summerMeadow, ancientComplex, complexTest,
 ];
 
