@@ -19462,6 +19462,776 @@
       }
     },
     {
+      "id": "props/machines/sensor-tripod",
+      "name": "Trépied de capteur",
+      "nameEn": "Sensor tripod",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Pieds de laiton, sonde à lentille cyan, pavillon à bobine ou caméra à soufflet. ETU-01 à 03, E4-05, E7.",
+      "tags": [
+        "trépied",
+        "sonde",
+        "cornet",
+        "microphone",
+        "caméra",
+        "capteur",
+        "tripod",
+        "sensor",
+        "horn",
+        "camera",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au sol au centre, face vers +z",
+      "footprint": {
+        "radius": 0.8,
+        "height": 2.4
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Disposition des pieds et mou du câble."
+        },
+        "model": {
+          "type": "enum",
+          "default": "probe",
+          "values": [
+            "probe",
+            "horn",
+            "mic",
+            "camera",
+            "stand"
+          ],
+          "labels": {
+            "probe": "Sonde",
+            "horn": "Cornet",
+            "mic": "Microphone",
+            "camera": "Caméra",
+            "stand": "Pied seul"
+          },
+          "label": "Tête",
+          "description": "Instrument à fixer sur la rotule."
+        },
+        "height": {
+          "type": "number",
+          "default": 1.4,
+          "min": 1.2,
+          "max": 1.8,
+          "step": 0.1,
+          "unit": "m",
+          "label": "Hauteur",
+          "description": "Hauteur de la rotule, sauf pied court du cornet."
+        },
+        "pitch": {
+          "type": "number",
+          "default": 10,
+          "min": -35,
+          "max": 45,
+          "step": 5,
+          "unit": "°",
+          "label": "Inclinaison",
+          "description": "Angle au-dessus de l’horizontale."
+        }
+      },
+      "variants": [
+        {
+          "id": "probe",
+          "name": "Sonde",
+          "params": {
+            "model": "probe"
+          }
+        },
+        {
+          "id": "horn",
+          "name": "Cornet",
+          "params": {
+            "model": "horn"
+          }
+        },
+        {
+          "id": "mic",
+          "name": "Microphone",
+          "params": {
+            "model": "mic"
+          }
+        },
+        {
+          "id": "camera",
+          "name": "Caméra",
+          "params": {
+            "model": "camera"
+          }
+        },
+        {
+          "id": "stand",
+          "name": "Pied seul",
+          "params": {
+            "model": "stand"
+          }
+        }
+      ],
+      "slug": "props-machines-sensor-tripod",
+      "path": "src/assets/props/machines/sensor-tripod.js",
+      "module": "public/catalog/modules/props-machines-sensor-tripod.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 608,
+          "vertices": 1122,
+          "drawCalls": 3
+        },
+        "probe": {
+          "triangles": 608,
+          "vertices": 1122,
+          "drawCalls": 3
+        },
+        "horn": {
+          "triangles": 744,
+          "vertices": 1383,
+          "drawCalls": 3
+        },
+        "mic": {
+          "triangles": 744,
+          "vertices": 1383,
+          "drawCalls": 3
+        },
+        "camera": {
+          "triangles": 508,
+          "vertices": 911,
+          "drawCalls": 3
+        },
+        "stand": {
+          "triangles": 192,
+          "vertices": 384,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 3977,
+        "standalone": 57318
+      }
+    },
+    {
+      "id": "props/machines/probe-gantry",
+      "name": "Potence à sonde",
+      "nameEn": "Probe gantry",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Chariot à galets, balancier lesté et sonde cyan de portée 1,5 m. Rail au sol ou à 3 m. ETU-08.",
+      "tags": [
+        "potence",
+        "rail",
+        "chariot",
+        "contrepoids",
+        "sonde",
+        "gantry",
+        "probe",
+        "carriage",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au sol au centre, face vers +z",
+      "footprint": {
+        "radius": 2.2,
+        "height": 3
+      },
+      "animated": [
+        "carriage"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Nombre de plaques de lest et position des attaches."
+        },
+        "model": {
+          "type": "enum",
+          "default": "floor",
+          "values": [
+            "floor",
+            "ceiling"
+          ],
+          "labels": {
+            "floor": "Au sol",
+            "ceiling": "Au plafond"
+          },
+          "label": "Rail",
+          "description": "Rail horizontal de trois mètres."
+        },
+        "position": {
+          "type": "number",
+          "default": 0.5,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "label": "Chariot",
+          "description": "De la butée gauche à la butée droite."
+        },
+        "motion": {
+          "type": "enum",
+          "default": "sweep",
+          "values": [
+            "sweep",
+            "fixed"
+          ],
+          "labels": {
+            "sweep": "Balayage",
+            "fixed": "Fixe"
+          },
+          "label": "Déplacement",
+          "description": "Le réglage du chariot donne la position initiale."
+        }
+      },
+      "variants": [
+        {
+          "id": "floor",
+          "name": "Au sol",
+          "params": {
+            "model": "floor"
+          }
+        },
+        {
+          "id": "ceiling",
+          "name": "Au plafond",
+          "params": {
+            "model": "ceiling"
+          }
+        }
+      ],
+      "slug": "props-machines-probe-gantry",
+      "path": "src/assets/props/machines/probe-gantry.js",
+      "module": "public/catalog/modules/props-machines-probe-gantry.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 776,
+          "vertices": 1458,
+          "drawCalls": 3
+        },
+        "floor": {
+          "triangles": 776,
+          "vertices": 1458,
+          "drawCalls": 3
+        },
+        "ceiling": {
+          "triangles": 776,
+          "vertices": 1458,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 3555,
+        "standalone": 56310
+      }
+    },
+    {
+      "id": "props/machines/isolation-cage",
+      "name": "Cage d’isolation",
+      "nameEn": "Isolation cage",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Treillis ajouré à plaque de terre ou enceinte à barreaux et double verrou pour l’Automate. ETU-09, E5-01.",
+      "tags": [
+        "cage",
+        "treillis",
+        "confinement",
+        "barreaux",
+        "automate",
+        "copper mesh",
+        "isolation",
+        "cage door",
+        "bars",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au sol au centre, face vers +z",
+      "footprint": {
+        "radius": 3,
+        "height": 3.5
+      },
+      "animated": [
+        "door"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Côté des passe-câbles et taille des renforts."
+        },
+        "model": {
+          "type": "enum",
+          "default": "mesh",
+          "values": [
+            "mesh",
+            "bars"
+          ],
+          "labels": {
+            "mesh": "Treillis de cuivre",
+            "bars": "Confinement"
+          },
+          "label": "Enceinte",
+          "description": "Cage de 2 m ou enceinte de 4 m pour l’Automate."
+        },
+        "door": {
+          "type": "enum",
+          "default": "closed",
+          "values": [
+            "closed",
+            "open",
+            "cycle"
+          ],
+          "labels": {
+            "closed": "Fermée",
+            "open": "Ouverte",
+            "cycle": "En boucle"
+          },
+          "label": "Porte",
+          "description": "Ouverture vers l’extérieur."
+        }
+      },
+      "variants": [
+        {
+          "id": "mesh",
+          "name": "Treillis de cuivre",
+          "params": {
+            "model": "mesh"
+          }
+        },
+        {
+          "id": "bars",
+          "name": "Confinement",
+          "params": {
+            "model": "bars"
+          }
+        }
+      ],
+      "slug": "props-machines-isolation-cage",
+      "path": "src/assets/props/machines/isolation-cage.js",
+      "module": "public/catalog/modules/props-machines-isolation-cage.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 2160,
+          "vertices": 4320,
+          "drawCalls": 3
+        },
+        "mesh": {
+          "triangles": 2160,
+          "vertices": 4320,
+          "drawCalls": 3
+        },
+        "bars": {
+          "triangles": 2448,
+          "vertices": 4896,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 4870,
+        "standalone": 50608
+      }
+    },
+    {
+      "id": "props/machines/arc-projector",
+      "name": "Projecteur à arc",
+      "nameEn": "Arc projector",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Objectif de laiton orientable et cône ambre tramé. Inspection, projection, Prisme, Arbre et Porte. ETU-11, E2-02, E3-07, E6-08, E10-06.",
+      "tags": [
+        "projecteur",
+        "lampe",
+        "arc",
+        "lanterne",
+        "soufflet",
+        "perche",
+        "faisceau",
+        "projector",
+        "spotlight",
+        "beam",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au sol au centre, face vers +z",
+      "footprint": {
+        "radius": 3.3,
+        "height": 4.2
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Pieds, câble et évents du carter."
+        },
+        "model": {
+          "type": "enum",
+          "default": "inspection",
+          "values": [
+            "inspection",
+            "lantern",
+            "arc",
+            "pole",
+            "mast"
+          ],
+          "labels": {
+            "inspection": "Inspection",
+            "lantern": "Lanterne à soufflet",
+            "arc": "Lampe à arc",
+            "pole": "Perche à volets",
+            "mast": "Mât lesté"
+          },
+          "label": "Montage",
+          "description": "Trépied, perche de 3,5 m ou mât de 3 m."
+        },
+        "pitch": {
+          "type": "number",
+          "default": -10,
+          "min": -60,
+          "max": 60,
+          "step": 5,
+          "unit": "°",
+          "label": "Inclinaison",
+          "description": "Angle du faisceau au-dessus de l’horizontale."
+        },
+        "beam": {
+          "type": "enum",
+          "default": "on",
+          "values": [
+            "on",
+            "lens",
+            "off"
+          ],
+          "labels": {
+            "on": "Faisceau",
+            "lens": "Objectif seul",
+            "off": "Éteint"
+          },
+          "label": "Éclairage",
+          "description": "Cône ambre tramé, lentille ou lampe éteinte."
+        }
+      },
+      "variants": [
+        {
+          "id": "inspection",
+          "name": "Inspection",
+          "params": {
+            "model": "inspection"
+          }
+        },
+        {
+          "id": "lantern",
+          "name": "Lanterne à soufflet",
+          "params": {
+            "model": "lantern"
+          }
+        },
+        {
+          "id": "arc",
+          "name": "Lampe à arc",
+          "params": {
+            "model": "arc"
+          }
+        },
+        {
+          "id": "pole",
+          "name": "Perche à volets",
+          "params": {
+            "model": "pole"
+          }
+        },
+        {
+          "id": "mast",
+          "name": "Mât lesté",
+          "params": {
+            "model": "mast"
+          }
+        }
+      ],
+      "slug": "props-machines-arc-projector",
+      "path": "src/assets/props/machines/arc-projector.js",
+      "module": "public/catalog/modules/props-machines-arc-projector.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 940,
+          "vertices": 1532,
+          "drawCalls": 3
+        },
+        "inspection": {
+          "triangles": 940,
+          "vertices": 1532,
+          "drawCalls": 3
+        },
+        "lantern": {
+          "triangles": 784,
+          "vertices": 1220,
+          "drawCalls": 3
+        },
+        "arc": {
+          "triangles": 988,
+          "vertices": 1628,
+          "drawCalls": 3
+        },
+        "pole": {
+          "triangles": 976,
+          "vertices": 1274,
+          "drawCalls": 3
+        },
+        "mast": {
+          "triangles": 868,
+          "vertices": 1388,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 6021,
+        "standalone": 58222
+      }
+    },
+    {
+      "id": "props/machines/recording-console",
+      "name": "Console d’enregistrement",
+      "nameEn": "Recording console",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Pupitre de bronze à courbes de phosphore ambre, cadrans à aiguille et leviers. ETU-04, E5-07, E9-07, COE-04.",
+      "tags": [
+        "console",
+        "enregistrement",
+        "cadrans",
+        "leviers",
+        "télémétrie",
+        "observation",
+        "phosphore",
+        "recording",
+        "console desk",
+        "dial",
+        "telemetry",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au sol au centre, face vers +z",
+      "footprint": {
+        "radius": 1.8,
+        "height": 1.5
+      },
+      "animated": [
+        "signal"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Forme et phase des relevés, longueur du papier et positions des leviers."
+        },
+        "model": {
+          "type": "enum",
+          "default": "record",
+          "values": [
+            "record",
+            "telemetry",
+            "observation",
+            "control"
+          ],
+          "labels": {
+            "record": "Enregistrement",
+            "telemetry": "Télémétrie",
+            "observation": "Observation",
+            "control": "Contrôle du Cœur"
+          },
+          "label": "Pupitre",
+          "description": "Bande de papier, trois tambours, carnets ou pupitre en arc."
+        },
+        "state": {
+          "type": "enum",
+          "default": "running",
+          "values": [
+            "running",
+            "hold"
+          ],
+          "labels": {
+            "running": "En cours",
+            "hold": "En pause"
+          },
+          "label": "Mesure",
+          "description": "Figer ou faire défiler le signal."
+        }
+      },
+      "variants": [
+        {
+          "id": "record",
+          "name": "Enregistrement",
+          "params": {
+            "model": "record"
+          }
+        },
+        {
+          "id": "telemetry",
+          "name": "Télémétrie",
+          "params": {
+            "model": "telemetry"
+          }
+        },
+        {
+          "id": "observation",
+          "name": "Observation",
+          "params": {
+            "model": "observation"
+          }
+        },
+        {
+          "id": "control",
+          "name": "Contrôle du Cœur",
+          "params": {
+            "model": "control"
+          }
+        }
+      ],
+      "slug": "props-machines-recording-console",
+      "path": "src/assets/props/machines/recording-console.js",
+      "module": "public/catalog/modules/props-machines-recording-console.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1824,
+          "vertices": 3648,
+          "drawCalls": 3
+        },
+        "record": {
+          "triangles": 1824,
+          "vertices": 3648,
+          "drawCalls": 3
+        },
+        "telemetry": {
+          "triangles": 1944,
+          "vertices": 3888,
+          "drawCalls": 3
+        },
+        "observation": {
+          "triangles": 1896,
+          "vertices": 3708,
+          "drawCalls": 3
+        },
+        "control": {
+          "triangles": 4092,
+          "vertices": 8184,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 7901,
+        "standalone": 57892
+      }
+    },
+    {
       "id": "worlds/islands/summer-meadow",
       "name": "Prairie d'été",
       "nameEn": "Summer meadow",
