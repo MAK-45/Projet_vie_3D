@@ -4,7 +4,7 @@
 // - Le couloir de liaison (3 × 8 m, deux travées GAL-14) part de la grande baie nord de l'Atelier.
 // - La Grande Galerie : 48 m vers le nord en douze travées de 4 m (GAL-01), le bandeau de glyphes qui file d'un bout à
 //   l'autre, une nervure de bronze tous les 4 m, deux chemins de câbles par mur, une applique par travée (alternées).
-//   Les cinq portes d'étude, fermées (les salles viendront avec leurs lots) : à l'ouest les salles 1, 2, 3, à l'est les
+//   Les cinq portes d'étude (1 et 2 automatiques) : à l'ouest les salles 1, 2, 3, à l'est les
 //   salles 4 et 5, chacune avec sa plaque de direction ; deux fenêtres d'observation aux volets clos donnent sur les
 //   salles 4 et 5. Le poste de garde à l'entrée sud (aucun voyant : aucune salle ouverte), deux bancs, un chariot
 //   d'instruments.
@@ -152,7 +152,8 @@ export function buildGallery({ seed, state, colliders, sources, counts, cutObjec
   gallery.model("end", glyphWall, { seed: seed + 361, variant: "plain", height: 4, width: 1, glyphs }, WALL);
   for (const x of [GALLERY.x0 + 0.3, GALLERY.x1 - 0.3]) gallery.place("end", x, GALLERY.z1 - 0.02, Math.PI);
 
-  // Portes d'étude : fermées, voyant ambre, plaque de direction à côté.
+  // Portes d'étude : les trois dernières restent fermées, voyant ambre, plaque de direction à côté.
+  const gates = [];
   for (const d of STUDY_DOORS) {
     const w = side(d.side);
     const door = complexDoor.create({ seed: seed * 17 + d.room * 31, model: "study", number: d.room, height: 4, state: "closed", glyphs });
@@ -160,6 +161,11 @@ export function buildGallery({ seed, state, colliders, sources, counts, cutObjec
     door.rotation.y = w.rotY;
     cutObject(door);
     galleryGroup.add(door);
+    if (d.room <= 2) {
+      const gate = door.userData.door;
+      gates.push({ gate, door, z: bayZ(d.bay) });
+      colliders.add(w.x, bayZ(d.bay), .3, .7, () => gate.blocking);
+    }
     objects.push(door);
     counts.doors += 1;
     // Une seule plaque pour les cinq (le numéro se lit sur la porte) : un modèle de moins par salle.
@@ -283,6 +289,11 @@ export function buildGallery({ seed, state, colliders, sources, counts, cutObjec
     { minX: GALLERY.x0 + 0.3, maxX: GALLERY.x1 - 0.3, minZ: GALLERY.z0, maxZ: GALLERY.z1 },
     { minX: AXIS - 1.4, maxX: AXIS + 1.4, minZ: ROTUNDA.z + DOOR_R - 0.8, maxZ: GALLERY.z0 + 0.2 },
   ];
+  for (const [i, gate] of gates.entries()) {
+    const half = i === 0 ? 4 : 3;
+    rects.push({ minX: 10.4 + i, maxX: 18.4, minZ: gate.z - half, maxZ: gate.z + half },
+      { minX: 18.3, maxX: 19.1, minZ: gate.z - .7, maxZ: gate.z + .7 });
+  }
   const disc = ROTUNDA.radius - 0.35;
   const inRect = (x, z, b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
   const walkable = (x, z) => rects.some((b) => inRect(x, z, b)) || Math.hypot(x - ROTUNDA.x, z - ROTUNDA.z) < disc;
@@ -320,7 +331,10 @@ export function buildGallery({ seed, state, colliders, sources, counts, cutObjec
     { x: AXIS, z: -10.6, pass: true },
     { x: AXIS, z: -13.5, pass: true, gallery: true },
     { x: AXIS, z: -22.5, pass: true },
-    { x: 20.4, z: bayZ(2) }, // devant la porte de la salle 1
+    ...[2, 5].flatMap((bay, i) => [
+      { x: 20.4, z: bayZ(bay) }, { x: 17, z: bayZ(bay), [i ? "cassette" : "key"]: true },
+      { x: 20.4, z: bayZ(bay) },
+    ]),
     { x: AXIS, z: -46, pass: true },
     { x: 21.4, z: bayZ(8) }, // entre les portes des salles 3 et 5
     { x: AXIS, z: -66, pass: true },
@@ -342,12 +356,17 @@ export function buildGallery({ seed, state, colliders, sources, counts, cutObjec
     rotundaGroup,
     ceiling: ceiling.group,
     rotundaCeiling: rotundaCeiling.group,
+    gates,
     walkable,
     nearest,
     where,
     ceilingAt,
     tour,
-    update() {
+    update(target, dt) {
+      for (const { gate, z } of gates) {
+        const near = Math.abs(target.x - GALLERY.x0) < 2.45 && Math.abs(target.z - z) < 1.6;
+        if (gate.openness !== Number(near)) gate.setOpen(THREE.MathUtils.clamp(gate.openness + (near ? 1 : -1) * dt * 4, 0, 1));
+      }
       corridor.update();
       gallery.update();
       rotunda.update();

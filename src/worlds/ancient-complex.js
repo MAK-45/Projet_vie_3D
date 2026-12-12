@@ -1,3 +1,4 @@
+import { buildStudy } from "./ancient-complex-studies.js";
 // Le Complexe (docs/complexe/) : le monde intérieur assemblé pièce par pièce, au fil des lots. Lot 5 : le Sas de
 // Scellement, fidèle à la bible (docs/complexe/PIECES.md, pièce 1), et le vestibule d'où l'on arrive. Lot 8 : les
 // Archives au nord du Sas (pièce 2, construite par `ancient-complex-archives.js`), avec leur mezzanine praticable.
@@ -65,6 +66,8 @@ export const COMPLEX_ROOMS = {
   sas: { label: "Le Sas", meters: 10 },
   archives: { label: "Les Archives", meters: 18 },
   atelier: { label: "L'Atelier", meters: 12 },
+  key: { label: "Salle 1 · La Clef", meters: 8 },
+  cassette: { label: "Salle 2 · La Cassette", meters: 7 },
   gallery: { label: "La Grande Galerie", meters: 48 },
   rotunda: { label: "La Rotonde", meters: 14 },
 };
@@ -429,7 +432,10 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
 
   // --- La Grande Galerie et la Rotonde (pièce 4), au nord de l'Atelier. ----------------------------------------------
   const gallery = buildGallery({ seed, state, colliders, sources, counts, cutObject });
-  counts.rooms += 3;
+  const studies = ["key", "cassette"].map((id, i) => buildStudy({ id, z: -30 - i * 12, seed: seed + i * 41, state, colliders, counts, sources, cutObject }));
+  for (const study of studies) group.add(study.group, study.ceiling);
+  const studyAt = (x, z) => studies.find(s => x <= 18.7 && x >= 10 && Math.abs(z - s.z) < (s.id === "key" ? 4.3 : 3.3));
+  counts.rooms += 5;
   group.add(gallery.corridorGroup, gallery.galleryGroup, gallery.rotundaGroup, gallery.corridorCeiling, gallery.ceiling, gallery.rotundaCeiling);
 
   // --- Plafond : voûtes à caissons sur chaque case, vues seulement à la 3e personne, sans ombre portée. ---------------
@@ -460,6 +466,7 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     gallery: { parts: [gallery.galleryGroup], ceiling: gallery.ceiling, visible: true },
     rotunda: { parts: [gallery.rotundaGroup], ceiling: gallery.rotundaCeiling, visible: true },
   };
+  for (const s of studies) zones[s.id] = { parts: [s.group], ceiling: s.ceiling, visible: true };
   let thirdPerson = false;
   const showZones = (on) => {
     for (const [id, zone] of Object.entries(zones)) {
@@ -467,9 +474,16 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
       for (const part of zone.parts) part.visible = on[id];
       zone.ceiling.visible = on[id] && thirdPerson;
     }
+    for (const [i, s] of studies.entries()) {
+      // La porte appartient aux deux pièces. Le doublage intérieur suffit en coupe.
+      const door = gallery.gates[i].door;
+      const parent = on.gallery ? gallery.galleryGroup : s.group;
+      if (door.parent !== parent) parent.add(door);
+      s.east.visible = !on.gallery;
+    }
     archives.eastObject.visible = on.archives || on.atelier;
   };
-  showZones({ sas: room === "sas", archives: room === "archives", atelier: room === "atelier", corridor: room === "gallery", gallery: room === "gallery" || room === "rotunda", rotunda: room === "rotunda" });
+  showZones({ key: room === "key", cassette: room === "cassette", sas: room === "sas", archives: room === "archives", atelier: room === "atelier", corridor: room === "gallery", gallery: room === "gallery" || room === "rotunda", rotunda: room === "rotunda" });
   let southShown = true;
   let westShown = true;
 
@@ -592,7 +606,7 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     { x: 0, z: 4.8, pass: true },
     { x: 0, z: 7.4, pass: true, gate: () => !iris.door.blocking, wait: [0, 4.6] },
   ];
-  const startStep = { archives: "archives", atelier: "atelier", gallery: "gallery", rotunda: "rotunda" }[startRoom];
+  const startStep = { key: "key", cassette: "cassette", archives: "archives", atelier: "atelier", gallery: "gallery", rotunda: "rotunda" }[startRoom];
   let routeIndex = startStep ? Math.max(0, route.findIndex((step) => step[startStep])) : 0;
 
   // Le tour des Archives : le catalogue, l'escalier à vis (on entre sous le palier, puis on monte marche à marche),
@@ -686,6 +700,8 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   }
 
   const SPAWNS = {
+    key: new THREE.Vector3(17, 0, -30),
+    cassette: new THREE.Vector3(17, 0, -42),
     sas: new THREE.Vector3(0, 0, 8.6),
     archives: new THREE.Vector3(0, 0, -1.6),
     atelier: new THREE.Vector3(17.6, 0, -7.0),
@@ -694,6 +710,8 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   };
   const first = SPAWNS[startRoom];
   const CENTERS = {
+    key: new THREE.Vector3(14.4, 0, -30),
+    cassette: new THREE.Vector3(14.9, 0, -42),
     sas: new THREE.Vector3(0, 0, 5),
     archives: new THREE.Vector3(6, 0, -6),
     atelier: new THREE.Vector3(21, 0, -7),
@@ -715,7 +733,7 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     rooms,
     interior: true,
     /** Face au nord au départ (la Porte-Iris, les Archives, la Galerie, la Rotonde) ; dans l'Atelier, face à l'est. */
-    spawnHeading: startRoom === "atelier" ? HALF_PI : Math.PI,
+    spawnHeading: studyAt(first.x, first.z) ? -HALF_PI : startRoom === "atelier" ? HALF_PI : Math.PI,
     /** On ne recule pas jusqu'à voir le vide autour des pièces, ni ne se couche au ras du sol. */
     viewLimits: { minZoom: 0.8, minElevation: THREE.MathUtils.degToRad(22) },
     /** Brume : un voile sombre tramé au fond de la pièce (isométrique : compté depuis le point regardé). */
@@ -737,7 +755,7 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
 
     /** Hauteur du plafond (la caméra à la 3e personne reste dessous). */
     ceilingAt(x, z) {
-      return roomAt(x, z)?.h ?? gallery.ceilingAt(x, z) ?? Math.min(R.sas.h, R.vestibule.h);
+      return studyAt(x, z)?.h ?? roomAt(x, z)?.h ?? gallery.ceilingAt(x, z) ?? Math.min(R.sas.h, R.vestibule.h);
     },
 
     /** Vue à la 3e personne : le plafond se ferme au-dessus de la tête. */
@@ -789,11 +807,13 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
       updateDoors(target);
       archives.update(time);
       atelier.update(time);
-      gallery.update();
+      gallery.update(target, dt);
+      const study = studyAt(target.x, target.z);
+      for (const s of studies) if (s.group.visible) s.update(time);
       kit.update();
       // Une pièce à la fois : celle où l'on est, et la voisine quand on est près d'une porte ouverte qui y mène.
       const g = gallery.where(target.x, target.z);
-      const inNorth = g.corridor || g.gallery || g.rotunda; // au nord de la baie de l'Atelier
+      const inNorth = !!study || g.corridor || g.gallery || g.rotunda; // au nord de la baie de l'Atelier
       const inAtelier = target.x > ARCHIVES.x1 && !inNorth;
       const northSide = target.z < R.sas.z0;
       const inArchives = northSide && !inAtelier && !inNorth;
@@ -806,7 +826,9 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
         // De la baie nord de l'Atelier, on voit le couloir ; la Galerie, du couloir et près de la porte sud de la
         // Rotonde (toujours ouverte) ; la Rotonde, du bout de la Galerie.
         corridor: g.corridor || (g.gallery && target.z > -32) || (inAtelier && target.z < -8.4 && Math.abs(target.x - ROTUNDA.x) < 3.5),
-        gallery: g.corridor || g.gallery || (g.rotunda && target.z > ROTUNDA.z + 3.5),
+        key: study?.id === "key" || (thirdPerson && g.gallery && Math.abs(target.z + 30) < 1.8 && target.x < 21.3),
+        cassette: study?.id === "cassette" || (thirdPerson && g.gallery && Math.abs(target.z + 42) < 1.8 && target.x < 21.3),
+        gallery: (!!study && thirdPerson && target.x > 16.2) || g.corridor || g.gallery || (g.rotunda && target.z > ROTUNDA.z + 3.5),
         rotunda: g.rotunda || (g.gallery && target.z < -60),
       };
       if (Object.keys(zones).some((id) => zones[id].visible !== on[id])) showZones(on);
@@ -826,7 +848,7 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     },
 
     stats() {
-      const parts = [kit.stats(), archives.stats(), atelier.stats(), gallery.stats()];
+      const parts = [kit.stats(), archives.stats(), atelier.stats(), gallery.stats(), ...studies.map(s => s.stats())];
       const sum = (k) => parts.reduce((t, p) => t + p[k], 0);
       return { meshes: sum("meshes"), triangles: sum("triangles"), models: sum("models"), fraction: 1 };
     },
@@ -842,6 +864,7 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
       atelier.dispose();
       atelierCeiling.dispose();
       gallery.dispose();
+      for (const s of studies) s.dispose();
       for (const object of objects) {
         object.traverse((child) => {
           child.geometry?.dispose();
