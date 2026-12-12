@@ -22,12 +22,10 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 
 ## Point d'étape
 
-- **Dernière mise à jour** : 2026-12-11
-- **Étape actuelle** : lot 12 validé : travée de galerie (galerie ou liaison ; coupe, travée, mur, voûte),
-  fenêtre d'observation (standard, cabine ; volets télescopiques), sol de rotonde (rosace, anneau de l'Oracle), coque
-  de voûte (coupoles et dômes, berceau) ; dans le monde, le couloir, la Grande Galerie et la Rotonde au nord de
-  l'Atelier.
-- **Prochaine action** : lot 13 (kit d'étude : capteurs et consoles), à discuter d'abord.
+- **Dernière mise à jour** : 2026-12-12
+- **Étape actuelle** : lot 13 à valider dans l’Atelier. Les cinq instruments sont au catalogue.
+  Leur installation dans le monde suivra la construction des salles d’étude.
+- **Prochaine action** : recueillir les retours sur le lot 13, puis proposer le lot 14 (matériel de la Clef).
 
 ## Les lots
 
@@ -47,7 +45,7 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 | 10 | Atelier : outils et réserves | 5 | ✅ validé | 2026-11-20 | 09f6190 : outils d'artisan (12 outils, mire, règle, sonde, trousse), étagère à pièces (pièces, tirages, étalons), touret, fût (huile, électrolyte ; debout, couché, palette), table à calques ; ajoutés au coin de l'Atelier |
 | 11 | Atelier : levage, puis Monde : l'Atelier | 3 | ✅ validé | 2026-11-20 | 358ab5a : poutre rivetée, portique / palan / pont roulant, chemin de câbles ; kit : `buildSweep`, `slicePath`, `measurePath` ; df45538 : l'Atelier à l'est des Archives (`ancient-complex-atelier.js`), porte des Archives ouverte, couloir de la Galerie fermé par une barrière, balade aller-retour ; 91–97 draw calls |
 | 12 | Galerie et Rotonde, puis Monde : la circulation | 4 | ✅ validé | 2026-12-11 | d76edf8, e680921 : travée de galerie, fenêtre d'observation, sol de rotonde, coque de voûte ; kit : `buildHexahedron`, `barrelVoussoirs`, `domeVoussoirs`, `sectorBlock` ; 44001b2 : couloir, Grande Galerie et Rotonde (`ancient-complex-gallery.js`), barrière de l'Atelier retirée ; 64–68 draw calls (Galerie), 36–42 (Rotonde) |
-| 13 | Kit d'étude : capteurs et consoles | 5 | ⬜ à faire | | |
+| 13 | Kit d'étude : capteurs et consoles | 5 | 👀 à valider | 2026-12-12 | 01daf77, ae06d41 — cinq machines, 18 variantes |
 | 14 | Salle 1, la Clef : le matériel | 5 | ⬜ à faire | | |
 | 15 | La Clef-Disque et la Cassette-Maître, puis Monde : salles 1 et 2 | 4 | ⬜ à faire | | |
 | 16 | Le Prisme, puis Monde : salle 3 | 4 | ⬜ à faire | | |
@@ -120,11 +118,11 @@ colonne « Remarques » garde ce qui a été décidé pour lui (réglages, versi
 | 12 | `buildings/structure/observation-window` | GAL-03 (+ fenêtre de E10-04) | ✅ | standard (1,2 × 0,8 m) ou cabine (4 × 1,5 m, 3 vitres) ; volets de laiton télescopiques (ouverts, mi-clos, clos, en boucle ; `userData.window`) ; verre tramé et glyphes en 1 draw call ; contre-jour ambre ; 1 500 triangles, 3 draw calls |
 | 12 | `buildings/structure/rotunda-floor` | GAL-10, ORA-01 | ✅ | rosace (rosace de laiton Ø 4 m, flèches vers les portes, anneau de glyphes, secteurs décalés) ou anneau de l'Oracle (9 rangs autour d'un vide de 3 m) ; rayon 4–12 m, 0–8 portes, usure ; < 5 000 triangles, 3 draw calls |
 | 12 | `buildings/structure/vault-shell` | dômes de E7, E8, E9, berceau de E10 (visibles en plan cadré intérieur) | ✅ | coupole ou berceau, claveaux (faces d'intrados sur une coque), nervures, clé de bronze, corniche à glyphes, crochets ; vue coupe ou entière ; variantes Rotonde, Cœur, Oracle, Orrery, Porte ; 3 800 à 5 200 triangles, 3 draw calls |
-| 13 | `props/machines/sensor-tripod` | ETU-01, ETU-02, ETU-03, E4-05 (+ caméras à soufflet de E7) | ⬜ | |
-| 13 | `props/machines/recording-console` | ETU-04, E5-07, E9-07, COE-04 | ⬜ | |
-| 13 | `props/machines/probe-gantry` | ETU-08 | ⬜ | |
-| 13 | `props/machines/isolation-cage` | ETU-09, E5-01 | ⬜ | |
-| 13 | `props/machines/arc-projector` | ETU-11, E2-02, E3-07, E6-08, E10-06 | ⬜ | |
+| 13 | `props/machines/sensor-tripod` | ETU-01, ETU-02, ETU-03, E4-05 (+ caméras à soufflet de E7) | 👀 | Pied nu, sonde, cornet court, micro, caméra. Hauteur de 1,2 à 1,8 m, sensor.aim en radians. |
+| 13 | `props/machines/recording-console` | ETU-04, E5-07, E9-07, COE-04 | 👀 | Enregistrement, télémétrie, observation, contrôle en arc. console.setRunning pour figer la mesure. |
+| 13 | `props/machines/probe-gantry` | ETU-08 | 👀 | Rail de 3 m au sol ou à 3 m de haut. gantry.setPosition de 0 à 1, gantry.setSweep pour reprendre le balayage. |
+| 13 | `props/machines/isolation-cage` | ETU-09, E5-01 | 👀 | Treillis de 2 m ou barreaux de 4 m. Porte en boucle ou door.setOpen de 0 à 1. |
+| 13 | `props/machines/arc-projector` | ETU-11, E2-02, E3-07, E6-08, E10-06 | 👀 | Inspection, lanterne, arc, perche, mât. projector.aim en radians, projector.setBeam (on, lens, off). |
 | 14 | `props/decor/chalk-board` | ETU-13 | ⬜ | |
 | 14 | `buildings/structure/brass-floor-ring` | E1-02, E6-02, E9-04, cercles de E4, ligne de ETU-15 | ⬜ | |
 | 14 | `props/machines/test-altar` | E1-01 | ⬜ | |
@@ -221,6 +219,7 @@ Choix validés par l'utilisateur (ou faits en route et à confirmer), à respect
 
 | Date | Ce qui a été fait | Prochaine étape |
 |---|---|---|
+| 2026-12-12 | Lot 13, proposition acceptée (« Go pour les cinq modèles »). Kit d’étude, planches, captures téléphone et bureau, commandes vérifiées par `node scripts/check-study.mjs`. Atelier HTML généré et copie hors ligne fournie, publication Claude indisponible. | Validation visuelle du lot 13. |
 | 2026-12-11 | Lot 12 validé ; monde d'essai gardé ; travail poussé aussi sur la branche `complexe` (demande de l'utilisateur). | Lot 13 : propositions à discuter. |
 | 2026-12-11 | Lot 12 (proposition validée, « Go ») : travée de galerie, fenêtre d'observation, sol de rotonde, coque de voûte ; vérifiés en planches et en gros plan ; dans le monde, le couloir, la Grande Galerie (12 travées, 5 portes d'étude, 2 fenêtres, poste de garde) et la Rotonde (rosace, 12 colonnes, lustre, coupole, 6 portes), balade de l'Atelier à la Rotonde simulée sans blocage aux rayons 0,30 et 0,45 m ; captures isométriques et 3e personne, bureau et mobile, éveillé et endormi ; 64–68 draw calls dans la Galerie, 36–42 dans la Rotonde ; 102 assets revérifiés sans erreur ; Atelier publié (v52). | Validation du lot 12, puis lot 13. |
 | 2026-11-20 | Lot 11 validé ; travail poussé aussi sur la branche `complexe` (demande de l'utilisateur). | Lot 12 : propositions à discuter. |
