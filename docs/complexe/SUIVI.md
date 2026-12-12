@@ -23,8 +23,8 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 ## Point d'étape
 
 - **Dernière mise à jour** : 2026-12-12
-- **Étape actuelle** : lot 14 à valider. Les cinq équipements sont visibles ensemble dans `dev/key-study.html`.
-- **Prochaine action** : recueillir les retours sur le lot 14, puis proposer le lot 15 (Clef-Disque, Cassette-Maître et salles 1 et 2).
+- **Étape actuelle** : lot 14 validé. Les cinq équipements sont visibles ensemble dans `dev/key-study.html`.
+- **Prochaine action** : proposer le lot 15 (Clef-Disque, Cassette-Maître et salles 1 et 2).
 
 ## Les lots
 
@@ -45,7 +45,7 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 | 11 | Atelier : levage, puis Monde : l'Atelier | 3 | ✅ validé | 2026-11-20 | 358ab5a : poutre rivetée, portique / palan / pont roulant, chemin de câbles ; kit : `buildSweep`, `slicePath`, `measurePath` ; df45538 : l'Atelier à l'est des Archives (`ancient-complex-atelier.js`), porte des Archives ouverte, couloir de la Galerie fermé par une barrière, balade aller-retour ; 91–97 draw calls |
 | 12 | Galerie et Rotonde, puis Monde : la circulation | 4 | ✅ validé | 2026-12-11 | d76edf8, e680921 : travée de galerie, fenêtre d'observation, sol de rotonde, coque de voûte ; kit : `buildHexahedron`, `barrelVoussoirs`, `domeVoussoirs`, `sectorBlock` ; 44001b2 : couloir, Grande Galerie et Rotonde (`ancient-complex-gallery.js`), barrière de l'Atelier retirée ; 64–68 draw calls (Galerie), 36–42 (Rotonde) |
 | 13 | Kit d'étude : capteurs et consoles | 5 | ✅ validé | 2026-12-12 | 01daf77, ae06d41 — cinq machines, 18 variantes |
-| 14 | Salle 1, la Clef : le matériel | 5 | 👀 à valider | 2026-12-12 | 0eaf8ab, c62abbe — cinq équipements, 16 variantes |
+| 14 | Salle 1, la Clef : le matériel | 5 | ✅ validé | 2026-12-12 | 0eaf8ab, c62abbe — cinq équipements, 16 variantes |
 | 15 | La Clef-Disque et la Cassette-Maître, puis Monde : salles 1 et 2 | 4 | ⬜ à faire | | |
 | 16 | Le Prisme, puis Monde : salle 3 | 4 | ⬜ à faire | | |
 | 17 | Le Marteau, puis Monde : salle 4 | 4 | ⬜ à faire | | |
@@ -122,11 +122,11 @@ colonne « Remarques » garde ce qui a été décidé pour lui (réglages, versi
 | 13 | `props/machines/probe-gantry` | ETU-08 | ✅ | Rail de 3 m au sol ou à 3 m de haut. gantry.setPosition de 0 à 1, gantry.setSweep pour reprendre le balayage. |
 | 13 | `props/machines/isolation-cage` | ETU-09, E5-01 | ✅ | Treillis de 2 m ou barreaux de 4 m. Porte en boucle ou door.setOpen de 0 à 1. |
 | 13 | `props/machines/arc-projector` | ETU-11, E2-02, E3-07, E6-08, E10-06 | ✅ | Inspection, lanterne, arc, perche, mât. projector.aim en radians, projector.setBeam (on, lens, off). |
-| 14 | `props/decor/chalk-board` | ETU-13 | 👀 | Schéma, formules, effacé. Traits sans contour. |
-| 14 | `buildings/structure/brass-floor-ring` | E1-02, E6-02, E9-04, cercles de E4, ligne de ETU-15 | 👀 | Mesure, rail, méridien, acoustique, périmètre réglable. |
-| 14 | `props/machines/test-altar` | E1-01 | 👀 | Cuvette de 34 cm, altar.discCenter à 1,05 m, altar.setFold de 0 à 1. |
-| 14 | `props/machines/sensor-crown` | E1-03 | 👀 | Six sondes, visée de 0,75 à 1,5 m, mesure ou veille. |
-| 14 | `props/machines/glass-bell` | E1-04 | 👀 | Plaque ajourée à y = 1 m sur l’autel. bell.setLift de 0 à 1, lever avant de replier les pointes. |
+| 14 | `props/decor/chalk-board` | ETU-13 | ✅ | Schéma, formules, effacé. Traits sans contour. |
+| 14 | `buildings/structure/brass-floor-ring` | E1-02, E6-02, E9-04, cercles de E4, ligne de ETU-15 | ✅ | Mesure, rail, méridien, acoustique, périmètre réglable. |
+| 14 | `props/machines/test-altar` | E1-01 | ✅ | Cuvette de 34 cm, altar.discCenter à 1,05 m, altar.setFold de 0 à 1. |
+| 14 | `props/machines/sensor-crown` | E1-03 | ✅ | Six sondes, visée de 0,75 à 1,5 m, mesure ou veille. |
+| 14 | `props/machines/glass-bell` | E1-04 | ✅ | Plaque ajourée à y = 1 m sur l’autel. bell.setLift de 0 à 1, lever avant de replier les pointes. |
 | 15 | `props/machines/torsion-balance` | E1-05 | ⬜ | |
 | 15 | `props/artifacts/key-disc` ★ | E1-A1 | ⬜ | |
 | 15 | `props/machines/projection-screen` | E2-03, E3-04 | ⬜ | |
@@ -178,6 +178,7 @@ Choix validés par l'utilisateur (ou faits en route et à confirmer), à respect
 
 | Date | Décision | Statut |
 |---|---|---|
+| 2026-12-12 | Lot 14 validé tel quel, cinq équipements et seize variantes. | validé |
 | 2026-12-12 | Lot 13 validé tel quel, avec les cinq instruments et leurs 18 variantes. | validé |
 | 2026-11-17 | La bible HD est gardée en entier dans l'idée ; seule la façon de dessiner change (traduction pixel art de `README.md`). | validé |
 | 2026-11-17 | Les fiches voisines partagent un module avec réglages : 170 fiches → 100 modules. | validé |
@@ -219,6 +220,7 @@ Choix validés par l'utilisateur (ou faits en route et à confirmer), à respect
 
 | Date | Ce qui a été fait | Prochaine étape |
 |---|---|---|
+| 2026-12-12 | Lot 14 validé. | Lot 15, objets et salles 1 et 2. |
 | 2026-12-12 | Lot 14, proposition acceptée (« Go »). Planches et montage vérifiés sur ordinateur et mobile émulé, 112 assets sans erreur. Démo et Atelier fournis en HTML hors ligne. | Validation du lot 14. |
 | 2026-12-12 | Lot 13 validé par l’utilisateur. | Proposer le lot 14, matériel de la salle de la Clef. |
 | 2026-12-12 | Lot 13, proposition acceptée (« Go pour les cinq modèles »). Kit d’étude, planches, captures téléphone et bureau, commandes vérifiées par `node scripts/check-study.mjs`. Atelier HTML généré et copie hors ligne fournie, publication Claude indisponible. | Validation visuelle du lot 13. |
