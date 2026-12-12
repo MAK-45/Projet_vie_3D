@@ -1,4 +1,4 @@
-// Projet Vie 3D — Le Complexe (worlds/interiors/ancient-complex), version 5
+// Projet Vie 3D — Le Complexe (worlds/interiors/ancient-complex), version 6
 // Module autonome : seule dépendance, three@0.186.0 (import "three" et, pour les assets importés, "three/addons/...").
 // Exports : meta, create(params) → THREE.Group, tick(secondes), setWind(force), dispose(objet).
 var __defProp = Object.defineProperty;
@@ -7,8 +7,11 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// src/worlds/ancient-complex.js
-import * as THREE59 from "three";
+// src/worlds/ancient-complex-studies.js
+import * as THREE25 from "three";
+
+// src/worlds/kit/interior.js
+import * as THREE2 from "three";
 
 // src/engine/toon-material.js
 import * as THREE from "three";
@@ -816,6 +819,749 @@ function disposeObject(root) {
   });
 }
 
+// src/worlds/kit/interior.js
+var _matrix = new THREE2.Matrix4();
+var _q = new THREE2.Quaternion();
+var _s = new THREE2.Vector3(1, 1, 1);
+var _p = new THREE2.Vector3();
+var _up = new THREE2.Vector3(0, 1, 0);
+var IDENTITY = new THREE2.Matrix4();
+var InteriorKit = class {
+  constructor() {
+    this.group = new THREE2.Group();
+    this.group.name = "interior";
+    this.models = /* @__PURE__ */ new Map();
+    this.meshes = [];
+  }
+  /**
+   * Déclare un modèle (créé une seule fois).
+   * @param {string} key nom du modèle dans le monde
+   * @param {{create: (params: object) => THREE.Group}} asset module de l'asset
+   * @param {object} params réglages de l'asset
+   * @param {object} [options]
+   * @param {{rule: "wall"|"view", height: number}|null} [options.cut] vue en coupe
+   * @param {boolean} [options.castShadow] faux : la copie ne projette pas d'ombre (dalles) ; par défaut, ce qui se
+   *   cache avec la coupe (accroché aux murs, lampes) n'en projette pas : elle ne se verrait pas sur le mur
+   * @param {{mesh: string, uniform: {value: THREE.Vector4}, off: string}|null} [options.reveal] lueurs qui
+   *   s'allument en vague (`enableReveal`) : le maillage du modèle qui porte ce nom
+   * @returns {THREE.Group} le modèle (pour lire ses `userData`)
+   */
+  model(key, asset, params65, { cut = null, castShadow = !(cut && cut.height < 0), reveal = null } = {}) {
+    if (this.models.has(key)) return this.models.get(key).prototype;
+    const prototype = asset.create(params65);
+    this.models.set(key, { prototype, matrices: [], cut, castShadow, reveal, meshes: [] });
+    return prototype;
+  }
+  /** Pose une copie du modèle `key` en (x, y, z), tournée de `rotY` (radians). Rend son numéro (`setVisible`). */
+  place(key, x, z, rotY = 0, y = 0) {
+    const model = this.models.get(key);
+    if (!model) throw new Error(`mod\xE8le non d\xE9clar\xE9 : ${key}`);
+    _q.setFromAxisAngle(_up, rotY);
+    _matrix.compose(_p.set(x, y, z), _q, _s);
+    model.matrices.push(..._matrix.elements);
+    return model.matrices.length / 16 - 1;
+  }
+  /**
+   * Montre ou cache une copie déjà construite (une lampe éteinte remplacée par la même allumée, posée deux fois :
+   * une copie de chaque modèle, une seule visible). Cachée : réduite à un point, plus aucun triangle.
+   */
+  setVisible(key, index, visible) {
+    const model = this.models.get(key);
+    if (!model?.meshes.length) return;
+    for (const mesh of model.meshes) {
+      _matrix.fromArray(model.matrices, index * 16);
+      if (mesh.userData.offset) _matrix.multiply(mesh.userData.offset);
+      if (!visible) _matrix.scale(_p.set(0, 0, 0));
+      mesh.setMatrixAt(index, _matrix);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  /** Construit les maillages instanciés. À appeler une fois tout posé. */
+  build() {
+    for (const [key, model] of this.models) {
+      const count = model.matrices.length / 16;
+      const parts = [];
+      model.prototype.updateMatrixWorld(true);
+      model.prototype.traverse((child) => {
+        if (child.isMesh) parts.push(child);
+      });
+      if (count === 0) {
+        disposeObject(model.prototype);
+        continue;
+      }
+      const matrices = new THREE2.InstancedBufferAttribute(new Float32Array(model.matrices), 16);
+      for (const part of parts) {
+        const material = part.material;
+        if (model.cut && material.isShaderMaterial && material.uniforms?.uRamp) enableCutaway(material, model.cut.rule, model.cut.height);
+        if (model.reveal && part.name === model.reveal.mesh) enableReveal(material, model.reveal.uniform, model.reveal.off);
+        const mesh = new THREE2.InstancedMesh(part.geometry, material, count);
+        mesh.name = `${key} / ${part.name}`;
+        mesh.instanceMatrix = matrices;
+        if (!part.matrixWorld.equals(IDENTITY)) {
+          const array = new Float32Array(count * 16);
+          for (let i = 0; i < count; i++) _matrix.fromArray(model.matrices, i * 16).multiply(part.matrixWorld).toArray(array, i * 16);
+          mesh.instanceMatrix = new THREE2.InstancedBufferAttribute(array, 16);
+          mesh.userData.offset = part.matrixWorld.clone();
+        }
+        mesh.customDepthMaterial = material.userData.depthMaterial ?? part.customDepthMaterial;
+        mesh.castShadow = model.castShadow && part.castShadow;
+        mesh.receiveShadow = part.receiveShadow;
+        mesh.matrixAutoUpdate = false;
+        mesh.computeBoundingSphere();
+        this.meshes.push(mesh);
+        model.meshes.push(mesh);
+        this.group.add(mesh);
+      }
+    }
+  }
+  /**
+   * Fait vivre les modèles animés sur le processeur (rouages, tiroirs, scintillement : leur `updateMatrixWorld` réécrit
+   * la géométrie quand le temps partagé change) : toutes leurs copies bougent ensemble. À appeler à chaque image.
+   */
+  update() {
+    for (const model of this.models.values()) {
+      if (model.meshes.length) model.prototype.updateMatrixWorld();
+    }
+  }
+  /** Draw calls et triangles si tout était dans le champ. */
+  stats() {
+    let triangles = 0;
+    for (const mesh of this.meshes) {
+      const g = mesh.geometry;
+      triangles += (g.index ? g.index.count : g.attributes.position.count) / 3 * mesh.count;
+    }
+    return { meshes: this.meshes.length, triangles, models: this.models.size };
+  }
+  dispose() {
+    for (const mesh of this.meshes) {
+      disposeObject(mesh);
+      mesh.dispose();
+    }
+    for (const model of this.models.values()) disposeObject(model.prototype);
+    this.group.clear();
+    this.meshes = [];
+    this.models.clear();
+  }
+};
+function createHaloPool(sources, slots = GLOW_LIGHT_COUNT - 1) {
+  const lights = Array.from({ length: Math.min(slots, sources.length) }, () => createGlowLight());
+  const colors = sources.map((source) => rgb(source.color));
+  const score = new Float32Array(sources.length);
+  const order = sources.map((_, i) => i);
+  const frustum = new THREE2.Frustum();
+  const viewProjection = new THREE2.Matrix4();
+  const sphere = new THREE2.Sphere();
+  let last = -1;
+  return {
+    /**
+     * Réattribue les places (4 fois par seconde) autour de `focus`.
+     * @param {THREE.Vector3} focus point regardé
+     * @param {number} time secondes
+     * @param {THREE.Camera} [camera] pour préférer les lampes dans le champ
+     */
+    update(focus, time, camera) {
+      if (Math.floor(time * 4) === last) return;
+      last = Math.floor(time * 4);
+      if (camera) {
+        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        frustum.setFromProjectionMatrix(viewProjection);
+      }
+      for (let i = 0; i < sources.length; i++) {
+        const source = sources[i];
+        const seen = !camera || frustum.intersectsSphere(sphere.set(source.position, source.radius));
+        score[i] = source.on === false ? Infinity : source.position.distanceTo(focus) + (seen ? 0 : 30);
+      }
+      order.sort((a, b) => score[a] - score[b]);
+      lights.forEach((light, k) => {
+        const source = sources[order[k]];
+        light.set(source.position, colors[order[k]], source.radius, source.on === false ? 0 : source.strength ?? 1.1);
+      });
+    },
+    /** Une lampe s'est allumée ou éteinte : réattribuer dès la prochaine mise à jour. */
+    refresh() {
+      last = -1;
+    },
+    dispose() {
+      for (const light of lights) light.release();
+    }
+  };
+}
+var BoxColliders = class {
+  constructor() {
+    this.boxes = [];
+  }
+  /**
+   * Boîte de centre (x, z) et de demi-côtés (hx, hz) ; `active()` : la boîte ne bloque que si vrai ; `top` : hauteur
+   * de l'obstacle (un personnage sur une passerelle au-dessus passe).
+   */
+  add(x, z, hx, hz, active = null, top = Infinity) {
+    this.boxes.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, active, top });
+  }
+  /** Repousse un disque de rayon `radius`, dont les pieds sont à `y`, hors des boîtes. */
+  collide(position, radius, y = 0) {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const box3 of this.boxes) {
+        if (box3.active && !box3.active()) continue;
+        if (y >= box3.top) continue;
+        const cx = THREE2.MathUtils.clamp(position.x, box3.minX, box3.maxX);
+        const cz = THREE2.MathUtils.clamp(position.z, box3.minZ, box3.maxZ);
+        const dx = position.x - cx;
+        const dz = position.z - cz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= radius * radius) continue;
+        if (d2 > 1e-8) {
+          const d = Math.sqrt(d2);
+          position.x = cx + dx / d * radius;
+          position.z = cz + dz / d * radius;
+        } else {
+          const exits = [position.x - box3.minX, box3.maxX - position.x, position.z - box3.minZ, box3.maxZ - position.z];
+          const k = exits.indexOf(Math.min(...exits));
+          if (k === 0) position.x = box3.minX - radius;
+          else if (k === 1) position.x = box3.maxX + radius;
+          else if (k === 2) position.z = box3.minZ - radius;
+          else position.z = box3.maxZ + radius;
+        }
+      }
+    }
+  }
+  /** Vrai si le point (x, z), avec une marge, touche une boîte active. */
+  blocked(x, z, margin = 0) {
+    return this.boxes.some((box3) => (!box3.active || box3.active()) && x > box3.minX - margin && x < box3.maxX + margin && z > box3.minZ - margin && z < box3.maxZ + margin);
+  }
+};
+var WalkSurfaces = class {
+  constructor({ stepUp = 0.4, headroom = 1.75, drop = 0.45 } = {}) {
+    this.stepUp = stepUp;
+    this.headroom = headroom;
+    this.drop = drop;
+    this.layers = [];
+    this._last = /* @__PURE__ */ new WeakMap();
+  }
+  /** Pose un asset praticable : son `userData.walk`, en (x, y, z), tourné de `rotY`. */
+  add(walk, x, z, rotY = 0, y = 0) {
+    this.layers.push({ walk, x, y, z, c: Math.cos(rotY), s: Math.sin(rotY) });
+  }
+  /** Coordonnées (x, z) du monde dans le repère d'un asset posé. */
+  _local(layer, x, z) {
+    const dx = x - layer.x, dz = z - layer.z;
+    return [layer.c * dx - layer.s * dz, layer.s * dx + layer.c * dz];
+  }
+  /** Hauteur du sol sous (x, z) pour des pieds à `y` : la plus haute surface atteinte d'un pas, au moins `base`. */
+  heightAt(x, z, y = 0, base = 0) {
+    let h = base;
+    for (const layer of this.layers) {
+      const [lx, lz] = this._local(layer, x, z);
+      const top = layer.walk.heightAt(lx, lz, y - layer.y, this.stepUp) + layer.y;
+      if (top > h) h = top;
+    }
+    return h;
+  }
+  /** Vrai si quelque chose occupe la tranche du corps d'un personnage de rayon `radius` aux pieds à `y`. */
+  blocked(x, z, radius, y = 0) {
+    for (const layer of this.layers) {
+      const [lx, lz] = this._local(layer, x, z);
+      const y0 = y - layer.y + this.stepUp, y1 = y - layer.y + this.headroom;
+      if (layer.walk.occupied(lx, lz, radius, y0, y1)) return true;
+    }
+    return false;
+  }
+  /**
+   * Refuse un pas bloqué ou qui ferait tomber : `position` revient le long de l'obstacle, ou à sa place d'avant.
+   * @param {THREE.Vector3} position position voulue (modifiée)
+   * @param {number} radius rayon du personnage
+   * @param {number} y hauteur des pieds avant le pas
+   * @param {(x: number, z: number, y: number) => number} floorAt sol du monde (étages compris)
+   */
+  collide(position, radius, y, floorAt) {
+    const last = this._last.get(position);
+    const ok = (x, z) => !this.blocked(x, z, radius, y) && floorAt(x, z, y) >= y - this.drop;
+    if (last && !ok(position.x, position.z)) {
+      if (ok(position.x, last.z)) position.z = last.z;
+      else if (ok(last.x, position.z)) position.x = last.x;
+      else {
+        position.x = last.x;
+        position.z = last.z;
+      }
+    }
+    if (last) {
+      last.x = position.x;
+      last.z = position.z;
+    } else this._last.set(position, { x: position.x, z: position.z });
+  }
+  /** Oublie la dernière place connue (le personnage a été reposé ailleurs). */
+  forget(position) {
+    this._last.delete(position);
+  }
+};
+
+// src/assets/kit/geometry.js
+import * as THREE3 from "three";
+var _tangent = new THREE3.Vector3();
+var _normal = new THREE3.Vector3();
+var _binormal = new THREE3.Vector3();
+var _previousTangent = new THREE3.Vector3();
+var _axis = new THREE3.Vector3();
+var _point = new THREE3.Vector3();
+function buildTube(points, radiusAt, { radialSegments = 6, lengthSegments = 8, vOffset = 0 } = {}) {
+  const curve = new THREE3.CatmullRomCurve3(points, false, "centripetal");
+  const rings = lengthSegments + 1;
+  const ringSize = radialSegments + 1;
+  const vertexCount = rings * ringSize;
+  const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+  const radii = new Float32Array(vertexCount);
+  const indices = [];
+  let travelled = 0;
+  const previousPoint = new THREE3.Vector3();
+  for (let i = 0; i < rings; i++) {
+    const t = i / lengthSegments;
+    curve.getPoint(t, _point);
+    curve.getTangent(t, _tangent);
+    if (i === 0) {
+      _normal.set(1, 0, 0);
+      if (Math.abs(_tangent.x) > 0.9) _normal.set(0, 0, 1);
+      _normal.addScaledVector(_tangent, -_normal.dot(_tangent)).normalize();
+    } else {
+      _axis.crossVectors(_previousTangent, _tangent);
+      const sin = _axis.length();
+      if (sin > 1e-6) {
+        _axis.divideScalar(sin);
+        _normal.applyAxisAngle(_axis, Math.asin(Math.min(1, sin)));
+      }
+      _normal.addScaledVector(_tangent, -_normal.dot(_tangent)).normalize();
+      travelled += _point.distanceTo(previousPoint);
+    }
+    _binormal.crossVectors(_tangent, _normal);
+    _previousTangent.copy(_tangent);
+    previousPoint.copy(_point);
+    const radius = Math.max(5e-4, radiusAt(t));
+    for (let j = 0; j < ringSize; j++) {
+      const angle = j / radialSegments * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const nx = _normal.x * cos + _binormal.x * sin;
+      const ny = _normal.y * cos + _binormal.y * sin;
+      const nz = _normal.z * cos + _binormal.z * sin;
+      const v = i * ringSize + j;
+      positions[v * 3] = _point.x + nx * radius;
+      positions[v * 3 + 1] = _point.y + ny * radius;
+      positions[v * 3 + 2] = _point.z + nz * radius;
+      normals[v * 3] = nx;
+      normals[v * 3 + 1] = ny;
+      normals[v * 3 + 2] = nz;
+      uvs[v * 2] = j / radialSegments;
+      uvs[v * 2 + 1] = vOffset + travelled;
+      radii[v] = radius;
+    }
+  }
+  for (let i = 0; i < lengthSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * ringSize + j;
+      const b = a + ringSize;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new THREE3.BufferAttribute(uvs, 2));
+  geometry.setAttribute("aRadius", new THREE3.BufferAttribute(radii, 1));
+  geometry.setIndex(indices);
+  geometry.userData.curve = curve;
+  return geometry;
+}
+function mergeGeometries(geometries) {
+  const merged = new THREE3.BufferGeometry();
+  const names = Object.keys(geometries[0].attributes);
+  let vertexCount = 0;
+  let indexCount = 0;
+  for (const geometry of geometries) {
+    vertexCount += geometry.attributes.position.count;
+    indexCount += geometry.index.count;
+  }
+  for (const name of names) {
+    const itemSize = geometries[0].attributes[name].itemSize;
+    const array = new Float32Array(vertexCount * itemSize);
+    let offset = 0;
+    for (const geometry of geometries) {
+      array.set(geometry.attributes[name].array, offset);
+      offset += geometry.attributes[name].array.length;
+    }
+    merged.setAttribute(name, new THREE3.BufferAttribute(array, itemSize));
+  }
+  const index = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
+  let indexOffset = 0;
+  let vertexOffset = 0;
+  for (const geometry of geometries) {
+    const source = geometry.index.array;
+    for (let i = 0; i < source.length; i++) index[indexOffset + i] = source[i] + vertexOffset;
+    indexOffset += source.length;
+    vertexOffset += geometry.attributes.position.count;
+    geometry.dispose();
+  }
+  merged.setIndex(new THREE3.BufferAttribute(index, 1));
+  return merged;
+}
+function buildSpriteGeometry(sprites) {
+  const positions = [];
+  const normals = [];
+  const corners = [];
+  const data = [];
+  const index = [];
+  for (const sprite of sprites) {
+    const size = sprite.size ?? 1;
+    const cos = Math.cos(sprite.rotation ?? 0) * size;
+    const sin = Math.sin(sprite.rotation ?? 0) * size;
+    const normal = sprite.normal ?? SPRITE_NORMAL;
+    const first = positions.length / 3;
+    for (const [x, y] of sprite.points) {
+      positions.push(sprite.position.x, sprite.position.y, sprite.position.z);
+      normals.push(normal.x, normal.y, normal.z);
+      corners.push(x * cos - y * sin, x * sin + y * cos, sprite.lift ?? 0);
+      data.push(sprite.phase ?? 0, sprite.occlusion ?? 1, sprite.variation ?? 0.5, sprite.flex ?? 0);
+    }
+    for (const i of sprite.triangles) index.push(first + i);
+  }
+  return foliageGeometry(positions, normals, corners, data, index);
+}
+var SPRITE_NORMAL = new THREE3.Vector3(0, 1, 0);
+function foliageGeometry(positions, normals, corners, data, index) {
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setAttribute("aCorner", new THREE3.BufferAttribute(new Float32Array(corners), 3));
+  geometry.setAttribute("aLeaf", new THREE3.BufferAttribute(new Float32Array(data), 4));
+  geometry.setIndex(index);
+  return geometry;
+}
+var _rockPoint = new THREE3.Vector3();
+var _rockEuler = new THREE3.Euler();
+function buildLathe(profile, { segments = 32, axis = "y", facets = false, start = 0 } = {}) {
+  const positions = [];
+  const normals = [];
+  const index = [];
+  const n = profile.length;
+  const put = (r, h, angle, nr, nh) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    if (axis === "y") {
+      positions.push(r * c, h, r * s);
+      normals.push(nr * c, nh, nr * s);
+    } else {
+      positions.push(r * c, r * s, h);
+      normals.push(nr * c, nr * s, nh);
+    }
+  };
+  for (let e = 0; e < n; e++) {
+    const [r1, h1] = profile[e];
+    const [r2, h2] = profile[(e + 1) % n];
+    const len = Math.hypot(r2 - r1, h2 - h1) || 1;
+    const nr = (h2 - h1) / len, nh = -(r2 - r1) / len;
+    for (let s = 0; s < segments; s++) {
+      const a1 = start + s / segments * Math.PI * 2;
+      const a2 = start + (s + 1) / segments * Math.PI * 2;
+      const first = positions.length / 3;
+      if (facets) {
+        const mid = (a1 + a2) / 2, k = Math.cos((a2 - a1) / 2);
+        const cm = Math.cos(mid), sm = Math.sin(mid);
+        for (const [r, h, a] of [[r1, h1, a1], [r1, h1, a2], [r2, h2, a2], [r2, h2, a1]]) {
+          const c = Math.cos(a), s2 = Math.sin(a);
+          if (axis === "y") {
+            positions.push(r * c, h, r * s2);
+            normals.push(nr * cm, nh * k, nr * sm);
+          } else {
+            positions.push(r * c, r * s2, h);
+            normals.push(nr * cm, nr * sm, nh * k);
+          }
+        }
+      } else {
+        put(r1, h1, a1, nr, nh);
+        put(r1, h1, a2, nr, nh);
+        put(r2, h2, a2, nr, nh);
+        put(r2, h2, a1, nr, nh);
+      }
+      if (axis === "y") index.push(first, first + 2, first + 1, first, first + 3, first + 2);
+      else index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    }
+  }
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+function buildQuads(quads) {
+  const n = quads.length;
+  const position = new Float32Array(n * 12);
+  const normal = new Float32Array(n * 12);
+  const toned = quads.some((q) => q.tone !== void 0);
+  const tone = toned ? new Float32Array(n * 4) : null;
+  const index = n * 4 > 65535 ? new Uint32Array(n * 6) : new Uint16Array(n * 6);
+  const N = new THREE3.Vector3(), U = new THREE3.Vector3(), R3 = new THREE3.Vector3();
+  quads.forEach((q, i) => {
+    N.set(...q.normal ?? [0, 0, 1]).normalize();
+    U.set(0, 1, 0);
+    if (Math.abs(N.y) > 0.9) U.set(0, 0, -Math.sign(N.y));
+    R3.crossVectors(U, N).normalize();
+    U.crossVectors(N, R3);
+    const [w, h] = q.size;
+    const [cx, cy, cz] = q.position;
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], k) => {
+      const o = (i * 4 + k) * 3;
+      position[o] = cx + R3.x * a * w / 2 + U.x * b * h / 2;
+      position[o + 1] = cy + R3.y * a * w / 2 + U.y * b * h / 2;
+      position[o + 2] = cz + R3.z * a * w / 2 + U.z * b * h / 2;
+      normal[o] = N.x;
+      normal[o + 1] = N.y;
+      normal[o + 2] = N.z;
+      if (tone) tone[i * 4 + k] = q.tone ?? 0;
+    });
+    index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  });
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(normal, 3));
+  if (tone) geometry.setAttribute("aTone", new THREE3.BufferAttribute(tone, 1));
+  geometry.setIndex(new THREE3.BufferAttribute(index, 1));
+  return geometry;
+}
+function buildRibbon(points, normals, width) {
+  const n = points.length;
+  const position = new Float32Array(n * 6);
+  const normal = new Float32Array(n * 6);
+  const index = [];
+  const T2 = new THREE3.Vector3(), S = new THREE3.Vector3();
+  for (let i = 0; i < n; i++) {
+    T2.subVectors(points[Math.min(n - 1, i + 1)], points[Math.max(0, i - 1)]);
+    S.crossVectors(normals[i], T2).normalize().multiplyScalar(width / 2);
+    for (const [k, s] of [[0, -1], [1, 1]]) {
+      const o = (i * 2 + k) * 3;
+      position[o] = points[i].x + S.x * s;
+      position[o + 1] = points[i].y + S.y * s;
+      position[o + 2] = points[i].z + S.z * s;
+      normal[o] = normals[i].x;
+      normal[o + 1] = normals[i].y;
+      normal[o + 2] = normals[i].z;
+    }
+    if (i < n - 1) {
+      const a = i * 2;
+      index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(normal, 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+function buildBlock(size, position = [0, 0, 0], rotation = [0, 0, 0], { taper = 0 } = {}) {
+  const geometry = new THREE3.BoxGeometry(size[0], size[1], size[2]);
+  geometry.deleteAttribute("uv");
+  if (taper) {
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * (1 - taper), p.getY(i), p.getZ(i) * (1 - taper));
+    }
+    geometry.computeVertexNormals();
+  }
+  const matrix = new THREE3.Matrix4().compose(
+    new THREE3.Vector3(...position),
+    new THREE3.Quaternion().setFromEuler(new THREE3.Euler(...rotation)),
+    new THREE3.Vector3(1, 1, 1)
+  );
+  geometry.applyMatrix4(matrix);
+  return geometry;
+}
+function buildGem({ length = 0.6, radius = 0.15, sides = 6, waist = 0.5, position = new THREE3.Vector3(), direction = new THREE3.Vector3(0, 1, 0), spin = 0 } = {}) {
+  const positions = [];
+  const normals = [];
+  const facet = [];
+  const index = [];
+  const top = new THREE3.Vector3(0, length * (1 - waist), 0);
+  const bottom = new THREE3.Vector3(0, -length * waist, 0);
+  const ring2 = [];
+  for (let i = 0; i < sides; i++) {
+    const a2 = spin + i / sides * Math.PI * 2;
+    ring2.push(new THREE3.Vector3(Math.cos(a2) * radius, 0, Math.sin(a2) * radius));
+  }
+  const quaternion = new THREE3.Quaternion().setFromUnitVectors(new THREE3.Vector3(0, 1, 0), direction.clone().normalize());
+  const a = new THREE3.Vector3(), b = new THREE3.Vector3(), normal = new THREE3.Vector3();
+  const tri = (p1, p2, p3, f) => {
+    a.subVectors(p2, p1);
+    b.subVectors(p3, p1);
+    normal.crossVectors(a, b).normalize().applyQuaternion(quaternion);
+    const first = positions.length / 3;
+    for (const p of [p1, p2, p3]) {
+      const q = p.clone().applyQuaternion(quaternion).add(position);
+      positions.push(q.x, q.y, q.z);
+      normals.push(normal.x, normal.y, normal.z);
+      facet.push(f);
+    }
+    index.push(first, first + 1, first + 2);
+  };
+  for (let i = 0; i < sides; i++) {
+    const p = ring2[i], q = ring2[(i + 1) % sides];
+    tri(top, q, p, i);
+    tri(bottom, p, q, i + sides);
+  }
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
+  geometry.userData.facet = facet;
+  return geometry;
+}
+function buildHexahedron(corners, { skip = [] } = {}) {
+  const c = corners.map((v) => v.isVector3 ? v : new THREE3.Vector3(...v));
+  const center = c.reduce((sum, v) => sum.add(v), new THREE3.Vector3()).multiplyScalar(1 / 8);
+  const faces = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  const positions = [];
+  const normals = [];
+  const index = [];
+  const a = new THREE3.Vector3(), b = new THREE3.Vector3(), normal = new THREE3.Vector3(), mid = new THREE3.Vector3();
+  faces.forEach((face, f) => {
+    if (skip.includes(f)) return;
+    let q = face.map((i) => c[i]);
+    a.subVectors(q[2], q[0]);
+    b.subVectors(q[3], q[1]);
+    normal.crossVectors(a, b).normalize();
+    mid.set(0, 0, 0);
+    for (const v of q) mid.add(v);
+    mid.multiplyScalar(0.25).sub(center);
+    if (normal.dot(mid) < 0) {
+      q = q.slice().reverse();
+      normal.negate();
+    }
+    const first = positions.length / 3;
+    for (const v of q) positions.push(v.x, v.y, v.z), normals.push(normal.x, normal.y, normal.z);
+    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  });
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+function buildPrism(outline, bottom, top) {
+  const area = outline.reduce((sum, [x, z], i) => {
+    const [x2, z2] = outline[(i + 1) % outline.length];
+    return sum + x * z2 - x2 * z;
+  }, 0);
+  if (area < 0) outline = outline.slice().reverse();
+  const positions = [];
+  const normals = [];
+  const index = [];
+  const n = outline.length;
+  const face = (points) => {
+    const first = positions.length / 3;
+    const a = new THREE3.Vector3().subVectors(points[1], points[0]);
+    const b = new THREE3.Vector3().subVectors(points[2], points[0]);
+    const normal = new THREE3.Vector3().crossVectors(a, b).normalize();
+    for (const point of points) positions.push(point.x, point.y, point.z), normals.push(normal.x, normal.y, normal.z);
+    for (let k = 1; k < points.length - 1; k++) index.push(first, first + k, first + k + 1);
+  };
+  const up = outline.map(([x, z]) => new THREE3.Vector3(x, top(x, z), z));
+  const down = outline.map(([x, z]) => new THREE3.Vector3(x, bottom, z));
+  face(up.slice().reverse());
+  face(down);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    face([down[i], down[j], up[j], up[i]].reverse());
+  }
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+function buildSweep(path, section, { caps = true } = {}) {
+  const P = path.map(([x, z]) => new THREE3.Vector2(x, z));
+  const n = P.length;
+  const dirs = [];
+  for (let i = 0; i < n - 1; i++) dirs.push(new THREE3.Vector2().subVectors(P[i + 1], P[i]).normalize());
+  const left = (d) => new THREE3.Vector2(-d.y, d.x);
+  const miter = P.map((_, i) => {
+    const a = left(dirs[Math.max(0, i - 1)]), b = left(dirs[Math.min(n - 2, i)]);
+    const m = a.clone().add(b);
+    if (m.lengthSq() < 1e-8) return a;
+    m.normalize();
+    return m.multiplyScalar(1 / Math.max(0.2, m.dot(a)));
+  });
+  const at = (i, [u, v]) => new THREE3.Vector3(P[i].x + miter[i].x * u, v, P[i].y + miter[i].y * u);
+  const cu = section.reduce((s, [u]) => s + u, 0) / section.length;
+  const cv = section.reduce((s, [, v]) => s + v, 0) / section.length;
+  const positions = [], normals = [], index = [];
+  const face = (points, normal) => {
+    const first = positions.length / 3;
+    for (const p of points) positions.push(p.x, p.y, p.z), normals.push(normal.x, normal.y, normal.z);
+    const e1 = new THREE3.Vector3().subVectors(points[1], points[0]);
+    const e2 = new THREE3.Vector3().subVectors(points[2], points[0]);
+    const flip = new THREE3.Vector3().crossVectors(e1, e2).dot(normal) < 0;
+    for (let k = 1; k < points.length - 1; k++) {
+      if (flip) index.push(first, first + k + 1, first + k);
+      else index.push(first, first + k, first + k + 1);
+    }
+  };
+  for (let j = 0; j < n - 1; j++) {
+    const side = left(dirs[j]);
+    for (let e = 0; e < section.length; e++) {
+      const a = section[e], b = section[(e + 1) % section.length];
+      let nu = b[1] - a[1], nv = -(b[0] - a[0]);
+      if (nu * ((a[0] + b[0]) / 2 - cu) + nv * ((a[1] + b[1]) / 2 - cv) < 0) nu = -nu, nv = -nv;
+      const normal = new THREE3.Vector3(side.x * nu, nv, side.y * nu).normalize();
+      face([at(j, a), at(j, b), at(j + 1, b), at(j + 1, a)], normal);
+    }
+  }
+  if (caps) {
+    face(section.map((s) => at(0, s)), new THREE3.Vector3(-dirs[0].x, 0, -dirs[0].y));
+    face(section.map((s) => at(n - 1, s)), new THREE3.Vector3(dirs[n - 2].x, 0, dirs[n - 2].y));
+  }
+  const geometry = new THREE3.BufferGeometry();
+  geometry.setAttribute("position", new THREE3.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE3.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+function slicePath(path, s0, s1) {
+  const { pointAt, length } = measurePath(path);
+  s0 = Math.max(0, s0);
+  s1 = Math.min(length, s1);
+  const out = [pointAt(s0).point];
+  let s = 0;
+  for (let i = 1; i < path.length; i++) {
+    s += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    if (s > s0 + 1e-6 && s < s1 - 1e-6) out.push([path[i][0], path[i][1]]);
+  }
+  out.push(pointAt(s1).point);
+  return out;
+}
+function measurePath(path) {
+  const lengths = [];
+  let length = 0;
+  for (let i = 1; i < path.length; i++) {
+    const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    lengths.push(l);
+    length += l;
+  }
+  const pointAt = (s) => {
+    s = Math.max(0, Math.min(length, s));
+    for (let i = 0; i < lengths.length; i++) {
+      if (s <= lengths[i] || i === lengths.length - 1) {
+        const t = lengths[i] ? Math.min(1, s / lengths[i]) : 0;
+        const [x0, z0] = path[i], [x1, z1] = path[i + 1];
+        const dx = (x1 - x0) / (lengths[i] || 1), dz = (z1 - z0) / (lengths[i] || 1);
+        return { point: [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t], direction: [dx, dz] };
+      }
+      s -= lengths[i];
+    }
+    return { point: path[0], direction: [1, 0] };
+  };
+  return { length, pointAt };
+}
+
+// src/assets/kit/complex-parts.js
+import * as THREE4 from "three";
+
 // src/assets/kit/palettes.js
 var STONES = {
   granite: { label: "Granit", ramp: ["#4a4658", "#6f6c7c", "#9a98a3", "#c9c7c8"], ink: "#2b2836" },
@@ -890,529 +1636,7 @@ var MOSSES = {
 GROUNDS.clay = { label: "Argile", ramp: ["#4a2724", "#7a3e2c", "#a65b39", "#c98552"], ink: "#2a1517" };
 GROUNDS.mud = { label: "Boue", ramp: ["#2a2026", "#3e2f2f", "#574236", "#735a44"], ink: "#18121a" };
 
-// src/assets/kit/rng.js
-function createRng(seed) {
-  let state = (Math.floor(seed) ^ 2654435769) >>> 0;
-  const next = () => {
-    state = state + 1831565813 >>> 0;
-    let t = state;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-  return {
-    /** nombre dans [0, 1[ */
-    next,
-    /** nombre dans [min, max[ */
-    range: (min, max) => min + (max - min) * next(),
-    /** entier dans [min, max] */
-    int: (min, max) => Math.floor(min + (max - min + 1) * next()),
-    /** vrai avec la probabilité donnée */
-    chance: (probability) => next() < probability,
-    /** élément au hasard */
-    pick: (items) => items[Math.floor(next() * items.length)]
-  };
-}
-function createNoise3(seed) {
-  const salt = Math.imul(Math.floor(seed) + 1, 668265261);
-  const hash = (x, y, z) => {
-    let h = Math.imul(x, 2376512323) ^ Math.imul(y, 3625334849) ^ Math.imul(z, 3407524639) ^ salt | 0;
-    h = Math.imul(h ^ h >>> 15, 739982445);
-    h = Math.imul(h ^ h >>> 12, 695872825);
-    return ((h ^ h >>> 15) >>> 0) / 4294967296;
-  };
-  const fade = (t) => t * t * (3 - 2 * t);
-  const lerp = (a, b, t) => a + (b - a) * t;
-  return (x, y, z) => {
-    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
-    const u = fade(x - xi), v = fade(y - yi), w = fade(z - zi);
-    const corner = (dx, dy, dz) => hash(xi + dx, yi + dy, zi + dz);
-    return lerp(
-      lerp(lerp(corner(0, 0, 0), corner(1, 0, 0), u), lerp(corner(0, 1, 0), corner(1, 1, 0), u), v),
-      lerp(lerp(corner(0, 0, 1), corner(1, 0, 1), u), lerp(corner(0, 1, 1), corner(1, 1, 1), u), v),
-      w
-    );
-  };
-}
-
-// src/assets/buildings/structure/bronze-railing.js
-var bronze_railing_exports = {};
-__export(bronze_railing_exports, {
-  create: () => create,
-  dispose: () => disposeObject,
-  meta: () => meta,
-  setWind: () => setWind,
-  tick: () => tick
-});
-import * as THREE4 from "three";
-
-// src/assets/kit/geometry.js
-import * as THREE2 from "three";
-var _tangent = new THREE2.Vector3();
-var _normal = new THREE2.Vector3();
-var _binormal = new THREE2.Vector3();
-var _previousTangent = new THREE2.Vector3();
-var _axis = new THREE2.Vector3();
-var _point = new THREE2.Vector3();
-function buildTube(points, radiusAt, { radialSegments = 6, lengthSegments = 8, vOffset = 0 } = {}) {
-  const curve = new THREE2.CatmullRomCurve3(points, false, "centripetal");
-  const rings = lengthSegments + 1;
-  const ringSize = radialSegments + 1;
-  const vertexCount = rings * ringSize;
-  const positions = new Float32Array(vertexCount * 3);
-  const normals = new Float32Array(vertexCount * 3);
-  const uvs = new Float32Array(vertexCount * 2);
-  const radii = new Float32Array(vertexCount);
-  const indices = [];
-  let travelled = 0;
-  const previousPoint = new THREE2.Vector3();
-  for (let i = 0; i < rings; i++) {
-    const t = i / lengthSegments;
-    curve.getPoint(t, _point);
-    curve.getTangent(t, _tangent);
-    if (i === 0) {
-      _normal.set(1, 0, 0);
-      if (Math.abs(_tangent.x) > 0.9) _normal.set(0, 0, 1);
-      _normal.addScaledVector(_tangent, -_normal.dot(_tangent)).normalize();
-    } else {
-      _axis.crossVectors(_previousTangent, _tangent);
-      const sin = _axis.length();
-      if (sin > 1e-6) {
-        _axis.divideScalar(sin);
-        _normal.applyAxisAngle(_axis, Math.asin(Math.min(1, sin)));
-      }
-      _normal.addScaledVector(_tangent, -_normal.dot(_tangent)).normalize();
-      travelled += _point.distanceTo(previousPoint);
-    }
-    _binormal.crossVectors(_tangent, _normal);
-    _previousTangent.copy(_tangent);
-    previousPoint.copy(_point);
-    const radius = Math.max(5e-4, radiusAt(t));
-    for (let j = 0; j < ringSize; j++) {
-      const angle = j / radialSegments * Math.PI * 2;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const nx = _normal.x * cos + _binormal.x * sin;
-      const ny = _normal.y * cos + _binormal.y * sin;
-      const nz = _normal.z * cos + _binormal.z * sin;
-      const v = i * ringSize + j;
-      positions[v * 3] = _point.x + nx * radius;
-      positions[v * 3 + 1] = _point.y + ny * radius;
-      positions[v * 3 + 2] = _point.z + nz * radius;
-      normals[v * 3] = nx;
-      normals[v * 3 + 1] = ny;
-      normals[v * 3 + 2] = nz;
-      uvs[v * 2] = j / radialSegments;
-      uvs[v * 2 + 1] = vOffset + travelled;
-      radii[v] = radius;
-    }
-  }
-  for (let i = 0; i < lengthSegments; i++) {
-    for (let j = 0; j < radialSegments; j++) {
-      const a = i * ringSize + j;
-      const b = a + ringSize;
-      indices.push(a, a + 1, b, a + 1, b + 1, b);
-    }
-  }
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(positions, 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(normals, 3));
-  geometry.setAttribute("uv", new THREE2.BufferAttribute(uvs, 2));
-  geometry.setAttribute("aRadius", new THREE2.BufferAttribute(radii, 1));
-  geometry.setIndex(indices);
-  geometry.userData.curve = curve;
-  return geometry;
-}
-function mergeGeometries(geometries) {
-  const merged = new THREE2.BufferGeometry();
-  const names = Object.keys(geometries[0].attributes);
-  let vertexCount = 0;
-  let indexCount = 0;
-  for (const geometry of geometries) {
-    vertexCount += geometry.attributes.position.count;
-    indexCount += geometry.index.count;
-  }
-  for (const name of names) {
-    const itemSize = geometries[0].attributes[name].itemSize;
-    const array = new Float32Array(vertexCount * itemSize);
-    let offset = 0;
-    for (const geometry of geometries) {
-      array.set(geometry.attributes[name].array, offset);
-      offset += geometry.attributes[name].array.length;
-    }
-    merged.setAttribute(name, new THREE2.BufferAttribute(array, itemSize));
-  }
-  const index = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
-  let indexOffset = 0;
-  let vertexOffset = 0;
-  for (const geometry of geometries) {
-    const source = geometry.index.array;
-    for (let i = 0; i < source.length; i++) index[indexOffset + i] = source[i] + vertexOffset;
-    indexOffset += source.length;
-    vertexOffset += geometry.attributes.position.count;
-    geometry.dispose();
-  }
-  merged.setIndex(new THREE2.BufferAttribute(index, 1));
-  return merged;
-}
-function buildSpriteGeometry(sprites) {
-  const positions = [];
-  const normals = [];
-  const corners = [];
-  const data = [];
-  const index = [];
-  for (const sprite of sprites) {
-    const size = sprite.size ?? 1;
-    const cos = Math.cos(sprite.rotation ?? 0) * size;
-    const sin = Math.sin(sprite.rotation ?? 0) * size;
-    const normal = sprite.normal ?? SPRITE_NORMAL;
-    const first = positions.length / 3;
-    for (const [x, y] of sprite.points) {
-      positions.push(sprite.position.x, sprite.position.y, sprite.position.z);
-      normals.push(normal.x, normal.y, normal.z);
-      corners.push(x * cos - y * sin, x * sin + y * cos, sprite.lift ?? 0);
-      data.push(sprite.phase ?? 0, sprite.occlusion ?? 1, sprite.variation ?? 0.5, sprite.flex ?? 0);
-    }
-    for (const i of sprite.triangles) index.push(first + i);
-  }
-  return foliageGeometry(positions, normals, corners, data, index);
-}
-var SPRITE_NORMAL = new THREE2.Vector3(0, 1, 0);
-function foliageGeometry(positions, normals, corners, data, index) {
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
-  geometry.setAttribute("aCorner", new THREE2.BufferAttribute(new Float32Array(corners), 3));
-  geometry.setAttribute("aLeaf", new THREE2.BufferAttribute(new Float32Array(data), 4));
-  geometry.setIndex(index);
-  return geometry;
-}
-var _rockPoint = new THREE2.Vector3();
-var _rockEuler = new THREE2.Euler();
-function buildLathe(profile, { segments = 32, axis = "y", facets = false, start = 0 } = {}) {
-  const positions = [];
-  const normals = [];
-  const index = [];
-  const n = profile.length;
-  const put = (r, h, angle, nr, nh) => {
-    const c = Math.cos(angle), s = Math.sin(angle);
-    if (axis === "y") {
-      positions.push(r * c, h, r * s);
-      normals.push(nr * c, nh, nr * s);
-    } else {
-      positions.push(r * c, r * s, h);
-      normals.push(nr * c, nr * s, nh);
-    }
-  };
-  for (let e = 0; e < n; e++) {
-    const [r1, h1] = profile[e];
-    const [r2, h2] = profile[(e + 1) % n];
-    const len = Math.hypot(r2 - r1, h2 - h1) || 1;
-    const nr = (h2 - h1) / len, nh = -(r2 - r1) / len;
-    for (let s = 0; s < segments; s++) {
-      const a1 = start + s / segments * Math.PI * 2;
-      const a2 = start + (s + 1) / segments * Math.PI * 2;
-      const first = positions.length / 3;
-      if (facets) {
-        const mid = (a1 + a2) / 2, k = Math.cos((a2 - a1) / 2);
-        const cm = Math.cos(mid), sm = Math.sin(mid);
-        for (const [r, h, a] of [[r1, h1, a1], [r1, h1, a2], [r2, h2, a2], [r2, h2, a1]]) {
-          const c = Math.cos(a), s2 = Math.sin(a);
-          if (axis === "y") {
-            positions.push(r * c, h, r * s2);
-            normals.push(nr * cm, nh * k, nr * sm);
-          } else {
-            positions.push(r * c, r * s2, h);
-            normals.push(nr * cm, nr * sm, nh * k);
-          }
-        }
-      } else {
-        put(r1, h1, a1, nr, nh);
-        put(r1, h1, a2, nr, nh);
-        put(r2, h2, a2, nr, nh);
-        put(r2, h2, a1, nr, nh);
-      }
-      if (axis === "y") index.push(first, first + 2, first + 1, first, first + 3, first + 2);
-      else index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-    }
-  }
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
-  geometry.setIndex(index);
-  return geometry;
-}
-function buildQuads(quads) {
-  const n = quads.length;
-  const position = new Float32Array(n * 12);
-  const normal = new Float32Array(n * 12);
-  const toned = quads.some((q) => q.tone !== void 0);
-  const tone = toned ? new Float32Array(n * 4) : null;
-  const index = n * 4 > 65535 ? new Uint32Array(n * 6) : new Uint16Array(n * 6);
-  const N = new THREE2.Vector3(), U = new THREE2.Vector3(), R3 = new THREE2.Vector3();
-  quads.forEach((q, i) => {
-    N.set(...q.normal ?? [0, 0, 1]).normalize();
-    U.set(0, 1, 0);
-    if (Math.abs(N.y) > 0.9) U.set(0, 0, -Math.sign(N.y));
-    R3.crossVectors(U, N).normalize();
-    U.crossVectors(N, R3);
-    const [w, h] = q.size;
-    const [cx, cy, cz] = q.position;
-    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], k) => {
-      const o = (i * 4 + k) * 3;
-      position[o] = cx + R3.x * a * w / 2 + U.x * b * h / 2;
-      position[o + 1] = cy + R3.y * a * w / 2 + U.y * b * h / 2;
-      position[o + 2] = cz + R3.z * a * w / 2 + U.z * b * h / 2;
-      normal[o] = N.x;
-      normal[o + 1] = N.y;
-      normal[o + 2] = N.z;
-      if (tone) tone[i * 4 + k] = q.tone ?? 0;
-    });
-    index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
-  });
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(normal, 3));
-  if (tone) geometry.setAttribute("aTone", new THREE2.BufferAttribute(tone, 1));
-  geometry.setIndex(new THREE2.BufferAttribute(index, 1));
-  return geometry;
-}
-function buildRibbon(points, normals, width) {
-  const n = points.length;
-  const position = new Float32Array(n * 6);
-  const normal = new Float32Array(n * 6);
-  const index = [];
-  const T2 = new THREE2.Vector3(), S = new THREE2.Vector3();
-  for (let i = 0; i < n; i++) {
-    T2.subVectors(points[Math.min(n - 1, i + 1)], points[Math.max(0, i - 1)]);
-    S.crossVectors(normals[i], T2).normalize().multiplyScalar(width / 2);
-    for (const [k, s] of [[0, -1], [1, 1]]) {
-      const o = (i * 2 + k) * 3;
-      position[o] = points[i].x + S.x * s;
-      position[o + 1] = points[i].y + S.y * s;
-      position[o + 2] = points[i].z + S.z * s;
-      normal[o] = normals[i].x;
-      normal[o + 1] = normals[i].y;
-      normal[o + 2] = normals[i].z;
-    }
-    if (i < n - 1) {
-      const a = i * 2;
-      index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
-  }
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(normal, 3));
-  geometry.setIndex(index);
-  return geometry;
-}
-function buildBlock(size, position = [0, 0, 0], rotation = [0, 0, 0], { taper = 0 } = {}) {
-  const geometry = new THREE2.BoxGeometry(size[0], size[1], size[2]);
-  geometry.deleteAttribute("uv");
-  if (taper) {
-    const p = geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * (1 - taper), p.getY(i), p.getZ(i) * (1 - taper));
-    }
-    geometry.computeVertexNormals();
-  }
-  const matrix = new THREE2.Matrix4().compose(
-    new THREE2.Vector3(...position),
-    new THREE2.Quaternion().setFromEuler(new THREE2.Euler(...rotation)),
-    new THREE2.Vector3(1, 1, 1)
-  );
-  geometry.applyMatrix4(matrix);
-  return geometry;
-}
-function buildGem({ length = 0.6, radius = 0.15, sides = 6, waist = 0.5, position = new THREE2.Vector3(), direction = new THREE2.Vector3(0, 1, 0), spin = 0 } = {}) {
-  const positions = [];
-  const normals = [];
-  const facet = [];
-  const index = [];
-  const top = new THREE2.Vector3(0, length * (1 - waist), 0);
-  const bottom = new THREE2.Vector3(0, -length * waist, 0);
-  const ring2 = [];
-  for (let i = 0; i < sides; i++) {
-    const a2 = spin + i / sides * Math.PI * 2;
-    ring2.push(new THREE2.Vector3(Math.cos(a2) * radius, 0, Math.sin(a2) * radius));
-  }
-  const quaternion = new THREE2.Quaternion().setFromUnitVectors(new THREE2.Vector3(0, 1, 0), direction.clone().normalize());
-  const a = new THREE2.Vector3(), b = new THREE2.Vector3(), normal = new THREE2.Vector3();
-  const tri = (p1, p2, p3, f) => {
-    a.subVectors(p2, p1);
-    b.subVectors(p3, p1);
-    normal.crossVectors(a, b).normalize().applyQuaternion(quaternion);
-    const first = positions.length / 3;
-    for (const p of [p1, p2, p3]) {
-      const q = p.clone().applyQuaternion(quaternion).add(position);
-      positions.push(q.x, q.y, q.z);
-      normals.push(normal.x, normal.y, normal.z);
-      facet.push(f);
-    }
-    index.push(first, first + 1, first + 2);
-  };
-  for (let i = 0; i < sides; i++) {
-    const p = ring2[i], q = ring2[(i + 1) % sides];
-    tri(top, q, p, i);
-    tri(bottom, p, q, i + sides);
-  }
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
-  geometry.setIndex(index);
-  geometry.userData.facet = facet;
-  return geometry;
-}
-function buildHexahedron(corners, { skip = [] } = {}) {
-  const c = corners.map((v) => v.isVector3 ? v : new THREE2.Vector3(...v));
-  const center = c.reduce((sum, v) => sum.add(v), new THREE2.Vector3()).multiplyScalar(1 / 8);
-  const faces = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
-  const positions = [];
-  const normals = [];
-  const index = [];
-  const a = new THREE2.Vector3(), b = new THREE2.Vector3(), normal = new THREE2.Vector3(), mid = new THREE2.Vector3();
-  faces.forEach((face, f) => {
-    if (skip.includes(f)) return;
-    let q = face.map((i) => c[i]);
-    a.subVectors(q[2], q[0]);
-    b.subVectors(q[3], q[1]);
-    normal.crossVectors(a, b).normalize();
-    mid.set(0, 0, 0);
-    for (const v of q) mid.add(v);
-    mid.multiplyScalar(0.25).sub(center);
-    if (normal.dot(mid) < 0) {
-      q = q.slice().reverse();
-      normal.negate();
-    }
-    const first = positions.length / 3;
-    for (const v of q) positions.push(v.x, v.y, v.z), normals.push(normal.x, normal.y, normal.z);
-    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-  });
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
-  geometry.setIndex(index);
-  return geometry;
-}
-function buildPrism(outline, bottom, top) {
-  const area = outline.reduce((sum, [x, z], i) => {
-    const [x2, z2] = outline[(i + 1) % outline.length];
-    return sum + x * z2 - x2 * z;
-  }, 0);
-  if (area < 0) outline = outline.slice().reverse();
-  const positions = [];
-  const normals = [];
-  const index = [];
-  const n = outline.length;
-  const face = (points) => {
-    const first = positions.length / 3;
-    const a = new THREE2.Vector3().subVectors(points[1], points[0]);
-    const b = new THREE2.Vector3().subVectors(points[2], points[0]);
-    const normal = new THREE2.Vector3().crossVectors(a, b).normalize();
-    for (const point of points) positions.push(point.x, point.y, point.z), normals.push(normal.x, normal.y, normal.z);
-    for (let k = 1; k < points.length - 1; k++) index.push(first, first + k, first + k + 1);
-  };
-  const up = outline.map(([x, z]) => new THREE2.Vector3(x, top(x, z), z));
-  const down = outline.map(([x, z]) => new THREE2.Vector3(x, bottom, z));
-  face(up.slice().reverse());
-  face(down);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    face([down[i], down[j], up[j], up[i]].reverse());
-  }
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
-  geometry.setIndex(index);
-  return geometry;
-}
-function buildSweep(path, section, { caps = true } = {}) {
-  const P = path.map(([x, z]) => new THREE2.Vector2(x, z));
-  const n = P.length;
-  const dirs = [];
-  for (let i = 0; i < n - 1; i++) dirs.push(new THREE2.Vector2().subVectors(P[i + 1], P[i]).normalize());
-  const left = (d) => new THREE2.Vector2(-d.y, d.x);
-  const miter = P.map((_, i) => {
-    const a = left(dirs[Math.max(0, i - 1)]), b = left(dirs[Math.min(n - 2, i)]);
-    const m = a.clone().add(b);
-    if (m.lengthSq() < 1e-8) return a;
-    m.normalize();
-    return m.multiplyScalar(1 / Math.max(0.2, m.dot(a)));
-  });
-  const at = (i, [u, v]) => new THREE2.Vector3(P[i].x + miter[i].x * u, v, P[i].y + miter[i].y * u);
-  const cu = section.reduce((s, [u]) => s + u, 0) / section.length;
-  const cv = section.reduce((s, [, v]) => s + v, 0) / section.length;
-  const positions = [], normals = [], index = [];
-  const face = (points, normal) => {
-    const first = positions.length / 3;
-    for (const p of points) positions.push(p.x, p.y, p.z), normals.push(normal.x, normal.y, normal.z);
-    const e1 = new THREE2.Vector3().subVectors(points[1], points[0]);
-    const e2 = new THREE2.Vector3().subVectors(points[2], points[0]);
-    const flip = new THREE2.Vector3().crossVectors(e1, e2).dot(normal) < 0;
-    for (let k = 1; k < points.length - 1; k++) {
-      if (flip) index.push(first, first + k + 1, first + k);
-      else index.push(first, first + k, first + k + 1);
-    }
-  };
-  for (let j = 0; j < n - 1; j++) {
-    const side = left(dirs[j]);
-    for (let e = 0; e < section.length; e++) {
-      const a = section[e], b = section[(e + 1) % section.length];
-      let nu = b[1] - a[1], nv = -(b[0] - a[0]);
-      if (nu * ((a[0] + b[0]) / 2 - cu) + nv * ((a[1] + b[1]) / 2 - cv) < 0) nu = -nu, nv = -nv;
-      const normal = new THREE2.Vector3(side.x * nu, nv, side.y * nu).normalize();
-      face([at(j, a), at(j, b), at(j + 1, b), at(j + 1, a)], normal);
-    }
-  }
-  if (caps) {
-    face(section.map((s) => at(0, s)), new THREE2.Vector3(-dirs[0].x, 0, -dirs[0].y));
-    face(section.map((s) => at(n - 1, s)), new THREE2.Vector3(dirs[n - 2].x, 0, dirs[n - 2].y));
-  }
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
-  geometry.setIndex(index);
-  return geometry;
-}
-function slicePath(path, s0, s1) {
-  const { pointAt, length } = measurePath(path);
-  s0 = Math.max(0, s0);
-  s1 = Math.min(length, s1);
-  const out = [pointAt(s0).point];
-  let s = 0;
-  for (let i = 1; i < path.length; i++) {
-    s += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
-    if (s > s0 + 1e-6 && s < s1 - 1e-6) out.push([path[i][0], path[i][1]]);
-  }
-  out.push(pointAt(s1).point);
-  return out;
-}
-function measurePath(path) {
-  const lengths = [];
-  let length = 0;
-  for (let i = 1; i < path.length; i++) {
-    const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
-    lengths.push(l);
-    length += l;
-  }
-  const pointAt = (s) => {
-    s = Math.max(0, Math.min(length, s));
-    for (let i = 0; i < lengths.length; i++) {
-      if (s <= lengths[i] || i === lengths.length - 1) {
-        const t = lengths[i] ? Math.min(1, s / lengths[i]) : 0;
-        const [x0, z0] = path[i], [x1, z1] = path[i + 1];
-        const dx = (x1 - x0) / (lengths[i] || 1), dz = (z1 - z0) / (lengths[i] || 1);
-        return { point: [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t], direction: [dx, dz] };
-      }
-      s -= lengths[i];
-    }
-    return { point: path[0], direction: [1, 0] };
-  };
-  return { length, pointAt };
-}
-
 // src/assets/kit/complex-parts.js
-import * as THREE3 from "three";
 var PX = 1 / 16;
 function plain(geometry) {
   for (const name of Object.keys(geometry.attributes)) {
@@ -1422,7 +1646,7 @@ function plain(geometry) {
     const count = geometry.attributes.position.count;
     const index = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
     for (let i = 0; i < count; i++) index[i] = i;
-    geometry.setIndex(new THREE3.BufferAttribute(index, 1));
+    geometry.setIndex(new THREE4.BufferAttribute(index, 1));
   }
   geometry.clearGroups();
   return geometry;
@@ -1436,13 +1660,13 @@ function withTone(geometry, tone) {
     const t = typeof tone === "function" ? tone(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i)) : tone;
     array[i] = t + (old ? old.getX(i) : 0);
   }
-  geometry.setAttribute("aTone", new THREE3.BufferAttribute(array, 1));
+  geometry.setAttribute("aTone", new THREE4.BufferAttribute(array, 1));
   return geometry;
 }
 function gridBlock(size, position = [0, 0, 0], { cell = 0.1 } = {}) {
   const [w, h, d] = size;
   const seg = (l) => Math.max(1, Math.round(l / cell));
-  const g = plain(new THREE3.BoxGeometry(w, h, d, seg(w), seg(h), seg(d)));
+  const g = plain(new THREE4.BoxGeometry(w, h, d, seg(w), seg(h), seg(d)));
   g.translate(position[0], position[1], position[2]);
   return g;
 }
@@ -1450,14 +1674,14 @@ function mergeToned(geometries) {
   for (const name of ["aTone", "aShade"]) {
     if (!geometries.some((g) => g.attributes[name])) continue;
     for (const g of geometries) {
-      if (!g.attributes[name]) g.setAttribute(name, new THREE3.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
+      if (!g.attributes[name]) g.setAttribute(name, new THREE4.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
     }
   }
   return mergeGeometries(geometries);
 }
 function withShade(geometry, index, count = 2) {
   const array = new Float32Array(geometry.attributes.position.count).fill((index + 0.5) / count);
-  geometry.setAttribute("aShade", new THREE3.BufferAttribute(array, 1));
+  geometry.setAttribute("aShade", new THREE4.BufferAttribute(array, 1));
   return geometry;
 }
 function bendAroundY(geometry, radius, { concave = true } = {}) {
@@ -1521,9 +1745,9 @@ function fluteShaft({ radius, flutes = 16, depth = PX, y0 = 0, y1 = 1, arc = nul
       else index.push(center, b, a);
     }
   }
-  const geometry = new THREE3.BufferGeometry();
-  geometry.setAttribute("position", new THREE3.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new THREE3.BufferAttribute(new Float32Array(normals), 3));
+  const geometry = new THREE4.BufferGeometry();
+  geometry.setAttribute("position", new THREE4.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE4.BufferAttribute(new Float32Array(normals), 3));
   geometry.setIndex(index);
   return geometry;
 }
@@ -1555,14 +1779,14 @@ function buildMasonry(rng, o) {
     if (h.y0 > 0.01) fixed.add(snap(h.y0));
     if (h.y1 < height - 0.01) fixed.add(snap(h.y1));
   }
-  const bounds = [...fixed].filter((y) => y >= 0 && y <= height + 1e-6).sort((a, b) => a - b);
+  const bounds2 = [...fixed].filter((y) => y >= 0 && y <= height + 1e-6).sort((a, b) => a - b);
   const courses = [0];
-  for (let i = 0; i < bounds.length - 1; i++) {
-    const gap = bounds[i + 1] - bounds[i];
+  for (let i = 0; i < bounds2.length - 1; i++) {
+    const gap = bounds2[i + 1] - bounds2[i];
     const n = Math.max(1, Math.round(gap / rng.range(course[0], course[1])));
-    for (let k = 1; k <= n; k++) courses.push(k === n ? bounds[i + 1] : snap(bounds[i] + gap * k / n));
+    for (let k = 1; k <= n; k++) courses.push(k === n ? bounds2[i + 1] : snap(bounds2[i] + gap * k / n));
   }
-  const box2 = (x0, x1, y0, y1, z0, z1, tone) => {
+  const box3 = (x0, x1, y0, y1, z0, z1, tone) => {
     const n = Math.max(1, Math.ceil((x1 - x0) / split - 1e-6));
     for (let k = 0; k < n; k++) {
       const a = x0 + (x1 - x0) * k / n, b = x0 + (x1 - x0) * (k + 1) / n;
@@ -1589,15 +1813,15 @@ function buildMasonry(rng, o) {
     }
     for (const h of cut) {
       if (h.depth == null) continue;
-      box2(h.x0, h.x1, y0, y1, backCore, front - h.depth, -0.32);
+      box3(h.x0, h.x1, y0, y1, backCore, front - h.depth, -0.32);
     }
     for (const [a, b] of spans) {
       if (b - a < 1e-3) continue;
       if (isBand) {
-        box2(a, b, y0, y1, back, front - PX, -0.12);
+        box3(a, b, y0, y1, back, front - PX, -0.12);
         continue;
       }
-      box2(a, b, y0, y1, backCore, core, -0.34);
+      box3(a, b, y0, y1, backCore, core, -0.34);
       if (!facing) continue;
       let x = a;
       while (b - x > 1e-3) {
@@ -1606,8 +1830,8 @@ function buildMasonry(rng, o) {
         const x1 = Math.min(b, snap(x + len) || b);
         const end = x1 <= x ? b : x1;
         const tone = rng.range(-0.08, 0.08);
-        box2(x + PX / 2, end - PX / 2, y0 + PX / 2, y1 - PX / 2, core - 0.01, front, tone);
-        if (bothSides) box2(x + PX / 2, end - PX / 2, y0 + PX / 2, y1 - PX / 2, back, backCore + 0.01, rng.range(-0.08, 0.08));
+        box3(x + PX / 2, end - PX / 2, y0 + PX / 2, y1 - PX / 2, core - 0.01, front, tone);
+        if (bothSides) box3(x + PX / 2, end - PX / 2, y0 + PX / 2, y1 - PX / 2, back, backCore + 0.01, rng.range(-0.08, 0.08));
         x = end;
       }
     }
@@ -1619,7 +1843,7 @@ function barrelVoussoirs(rng, { radius, length, thickness = 0.4, course = 0.5, b
   const span = arc[1] - arc[0];
   const rows = Math.max(2, Math.round(span * radius / course));
   const gapA = PX / 2 / radius;
-  const at = (x, a, r) => new THREE3.Vector3(x, Math.sin(a) * r, Math.cos(a) * r);
+  const at = (x, a, r) => new THREE4.Vector3(x, Math.sin(a) * r, Math.cos(a) * r);
   for (let k = 0; k < rows; k++) {
     const a0 = arc[0] + span * k / rows + gapA, a1 = arc[0] + span * (k + 1) / rows - gapA;
     const crown = Math.sin((a0 + a1) / 2);
@@ -1663,7 +1887,7 @@ function domeVoussoirs(rng, { radius, rise, thickness = 0.45, course = 0.7, bloc
   const full = !arc;
   const at = (az, el, grow) => {
     const r = (radius + grow) * Math.cos(el), y = (rise + grow) * Math.sin(el);
-    return new THREE3.Vector3(Math.sin(az) * r, y, Math.cos(az) * r);
+    return new THREE4.Vector3(Math.sin(az) * r, y, Math.cos(az) * r);
   };
   const rings = [];
   for (let k = 0; k < rows; k++) {
@@ -1718,20 +1942,20 @@ function glowMixMaterial(colors, { id = 40 } = {}) {
   return createToonMaterial({ ramp, steps, unlit: true, shade: true, emissive: 1e-3, glow: false, outline: false, id });
 }
 function soot(from, to, amount = -0.22) {
-  return (x, y) => amount * THREE3.MathUtils.smoothstep(y, from, to);
+  return (x, y) => amount * THREE4.MathUtils.smoothstep(y, from, to);
 }
-var toVector = (v) => v?.isVector3 ? v : new THREE3.Vector3(...v ?? [0, 0, 0]);
-function beam(a, b, w, h = w, roll = 0, up = new THREE3.Vector3(0, 1, 0)) {
+var toVector = (v) => v?.isVector3 ? v : new THREE4.Vector3(...v ?? [0, 0, 0]);
+function beam(a, b, w, h = w, roll = 0, up = new THREE4.Vector3(0, 1, 0)) {
   a = toVector(a);
   b = toVector(b);
-  const dir = new THREE3.Vector3().subVectors(b, a);
+  const dir = new THREE4.Vector3().subVectors(b, a);
   const length = dir.length();
   dir.normalize();
   const geometry = buildBlock([w, h, length]);
-  const side = new THREE3.Vector3().crossVectors(Math.abs(dir.dot(up)) > 0.99 ? new THREE3.Vector3(1, 0, 0) : up, dir).normalize();
-  const top = new THREE3.Vector3().crossVectors(dir, side);
-  const basis = new THREE3.Matrix4().makeBasis(side, top, dir);
-  geometry.applyMatrix4(new THREE3.Matrix4().makeRotationZ(roll));
+  const side = new THREE4.Vector3().crossVectors(Math.abs(dir.dot(up)) > 0.99 ? new THREE4.Vector3(1, 0, 0) : up, dir).normalize();
+  const top = new THREE4.Vector3().crossVectors(dir, side);
+  const basis = new THREE4.Matrix4().makeBasis(side, top, dir);
+  geometry.applyMatrix4(new THREE4.Matrix4().makeRotationZ(roll));
   geometry.applyMatrix4(basis);
   geometry.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   return geometry;
@@ -1819,7 +2043,7 @@ function glyphStrip(rng, { length, rows = 2, style = "straight", pixel = PX, dep
     const x0 = -(count * (size + pixel)) / 2 + (size + pixel) / 2;
     const w = pixel * 0.75;
     const seg = (ax, ay, bx, by) => {
-      parts.push(beam([ax, ay, depth / 2], [bx, by, depth / 2], w, depth, 0, new THREE3.Vector3(0, 0, 1)));
+      parts.push(beam([ax, ay, depth / 2], [bx, by, depth / 2], w, depth, 0, new THREE4.Vector3(0, 0, 1)));
     };
     for (let i = 0; i < count; i++) {
       const cx = x0 + i * (size + pixel);
@@ -1855,7 +2079,7 @@ function rivetRow(from, to, { spacing = 0.25, size = PX, depth = PX * 0.6, norma
   const n = toVector(normal).normalize();
   const count = Math.max(1, Math.round(from.distanceTo(to) / spacing) + 1);
   const parts = [];
-  const point = new THREE3.Vector3();
+  const point = new THREE4.Vector3();
   for (let i = 0; i < count; i++) {
     point.lerpVectors(from, to, count === 1 ? 0.5 : i / (count - 1));
     const a = point.clone().addScaledVector(n, -depth / 2);
@@ -1881,24 +2105,24 @@ function squareRing({ size, height = 2 * PX, y = 0, thickness = PX }) {
   ]);
 }
 function bulb({ radius = PX, position = [0, 0, 0], segments = 6 } = {}) {
-  const geometry = plain(new THREE3.SphereGeometry(radius, segments, Math.max(3, segments - 2)));
+  const geometry = plain(new THREE4.SphereGeometry(radius, segments, Math.max(3, segments - 2)));
   const p = toVector(position);
   geometry.translate(p.x, p.y, p.z);
   return geometry;
 }
 function faceMatrix(position, normal, spin = 0) {
   const z = toVector(normal).clone().normalize();
-  const up = Math.abs(z.y) > 0.99 ? new THREE3.Vector3(0, 0, -1) : new THREE3.Vector3(0, 1, 0);
-  const x = new THREE3.Vector3().crossVectors(up, z).normalize();
-  const y = new THREE3.Vector3().crossVectors(z, x);
-  const m = new THREE3.Matrix4().makeBasis(x, y, z);
-  m.multiply(new THREE3.Matrix4().makeRotationZ(spin));
+  const up = Math.abs(z.y) > 0.99 ? new THREE4.Vector3(0, 0, -1) : new THREE4.Vector3(0, 1, 0);
+  const x = new THREE4.Vector3().crossVectors(up, z).normalize();
+  const y = new THREE4.Vector3().crossVectors(z, x);
+  const m = new THREE4.Matrix4().makeBasis(x, y, z);
+  m.multiply(new THREE4.Matrix4().makeRotationZ(spin));
   m.setPosition(toVector(position));
   return m;
 }
 function dial({ radius = 2 * PX, position = [0, 0, 0], normal = [0, 0, 1], ticks = 8, needle = 0, depth = PX * 0.5 } = {}) {
   const m = faceMatrix(position, normal);
-  const disc = plain(new THREE3.CylinderGeometry(radius, radius, depth, Math.max(8, ticks * 2)));
+  const disc = plain(new THREE4.CylinderGeometry(radius, radius, depth, Math.max(8, ticks * 2)));
   disc.rotateX(Math.PI / 2);
   disc.translate(0, 0, depth / 2);
   disc.applyMatrix4(m);
@@ -1917,7 +2141,7 @@ function dial({ radius = 2 * PX, position = [0, 0, 0], normal = [0, 0, 1], ticks
 }
 function lever({ length = 4 * PX, angle = 0, position = [0, 0, 0], normal = [0, 0, 1], width = PX * 0.7 } = {}) {
   const m = faceMatrix(position, normal);
-  const tip = new THREE3.Vector3(0, Math.cos(angle) * length, Math.sin(angle) * length + PX * 0.5);
+  const tip = new THREE4.Vector3(0, Math.cos(angle) * length, Math.sin(angle) * length + PX * 0.5);
   const rod = mergeGeometries([
     buildBlock([PX * 1.6, PX * 1.2, PX * 0.8], [0, 0, PX * 0.4]),
     beam([0, 0, PX * 0.5], tip, width, width)
@@ -1931,7 +2155,7 @@ function chain(from, to, { sag = 0.1, link: link2 = 0.07, width = PX * 0.8 } = {
   from = toVector(from);
   to = toVector(to);
   const count = Math.max(2, Math.round(from.distanceTo(to) / link2));
-  const at = (t) => new THREE3.Vector3().lerpVectors(from, to, t).add(new THREE3.Vector3(0, -4 * sag * t * (1 - t), 0));
+  const at = (t) => new THREE4.Vector3().lerpVectors(from, to, t).add(new THREE4.Vector3(0, -4 * sag * t * (1 - t), 0));
   const parts = [];
   for (let i = 0; i < count; i++) {
     const a = at(i / count), b = at((i + 1) / count);
@@ -1948,7 +2172,7 @@ function cable(points, { radius = PX / 2, sides = 4, segments } = {}) {
 function gearWheel({ teeth = 12, module = 0.022, depth = PX * 0.6, spokes = 4, hub = 0.3 } = {}) {
   const r = teeth * module / 2;
   const outer = r + module * 0.9, root = r - module * 0.9;
-  const shape = new THREE3.Shape();
+  const shape = new THREE4.Shape();
   for (let i = 0; i < teeth; i++) {
     const a0 = i / teeth * Math.PI * 2;
     const da = Math.PI * 2 / teeth;
@@ -1961,7 +2185,7 @@ function gearWheel({ teeth = 12, module = 0.022, depth = PX * 0.6, spokes = 4, h
     for (let k = 0; k < spokes; k++) {
       const a0 = k / spokes * Math.PI * 2 + 0.28, a1 = (k + 1) / spokes * Math.PI * 2 - 0.28;
       if (a1 <= a0) continue;
-      const hole = new THREE3.Path();
+      const hole = new THREE4.Path();
       hole.moveTo(rHub * Math.cos(a0), rHub * Math.sin(a0));
       for (let j = 0; j <= 3; j++) {
         const a = a0 + (a1 - a0) * j / 3;
@@ -1972,9 +2196,9 @@ function gearWheel({ teeth = 12, module = 0.022, depth = PX * 0.6, spokes = 4, h
       shape.holes.push(hole);
     }
   }
-  const disc = plain(new THREE3.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 }));
+  const disc = plain(new THREE4.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 }));
   const rBoss = Math.max(root * hub, PX * 1.2) * 0.8;
-  const boss = plain(new THREE3.CylinderGeometry(rBoss, rBoss, depth * 2.2, 6));
+  const boss = plain(new THREE4.CylinderGeometry(rBoss, rBoss, depth * 2.2, 6));
   boss.rotateX(Math.PI / 2);
   boss.translate(0, 0, depth / 2);
   const geometry = mergeGeometries([disc, boss]);
@@ -2022,7 +2246,7 @@ function glowMaterial(name = "amber", { level = 2, id = 40 } = {}) {
   });
 }
 function orient(geometry, position, direction) {
-  const q = new THREE3.Quaternion().setFromUnitVectors(new THREE3.Vector3(0, 1, 0), toVector(direction).clone().normalize());
+  const q = new THREE4.Quaternion().setFromUnitVectors(new THREE4.Vector3(0, 1, 0), toVector(direction).clone().normalize());
   geometry.applyQuaternion(q);
   const p = toVector(position);
   geometry.translate(p.x, p.y, p.z);
@@ -2063,7 +2287,7 @@ function createRigidParts(geometry, partOf, count) {
   const normal = geometry.attributes.normal;
   const basePosition = position.array.slice();
   const baseNormal = normal.array.slice();
-  const matrices = Array.from({ length: count }, () => new THREE3.Matrix4());
+  const matrices = Array.from({ length: count }, () => new THREE4.Matrix4());
   let first = 0;
   while (first < partOf.length && partOf[first] === 255) first++;
   let last = partOf.length - 1;
@@ -2102,6 +2326,17 @@ function mergeParts(entries) {
   return { geometry: mergeToned(entries.map(([g]) => g)), partOf };
 }
 
+// src/assets/buildings/structure/glyph-floor-slab.js
+var glyph_floor_slab_exports = {};
+__export(glyph_floor_slab_exports, {
+  create: () => create,
+  dispose: () => disposeObject,
+  meta: () => meta,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE5 from "three";
+
 // src/assets/kit/params.js
 function resolveParams(schema, given = {}) {
   const result = {};
@@ -2121,6 +2356,51 @@ function resolveParams(schema, given = {}) {
     result[name] = value;
   }
   return result;
+}
+
+// src/assets/kit/rng.js
+function createRng(seed) {
+  let state = (Math.floor(seed) ^ 2654435769) >>> 0;
+  const next = () => {
+    state = state + 1831565813 >>> 0;
+    let t = state;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  return {
+    /** nombre dans [0, 1[ */
+    next,
+    /** nombre dans [min, max[ */
+    range: (min, max) => min + (max - min) * next(),
+    /** entier dans [min, max] */
+    int: (min, max) => Math.floor(min + (max - min + 1) * next()),
+    /** vrai avec la probabilité donnée */
+    chance: (probability) => next() < probability,
+    /** élément au hasard */
+    pick: (items) => items[Math.floor(next() * items.length)]
+  };
+}
+function createNoise3(seed) {
+  const salt = Math.imul(Math.floor(seed) + 1, 668265261);
+  const hash = (x, y, z) => {
+    let h = Math.imul(x, 2376512323) ^ Math.imul(y, 3625334849) ^ Math.imul(z, 3407524639) ^ salt | 0;
+    h = Math.imul(h ^ h >>> 15, 739982445);
+    h = Math.imul(h ^ h >>> 12, 695872825);
+    return ((h ^ h >>> 15) >>> 0) / 4294967296;
+  };
+  const fade = (t) => t * t * (3 - 2 * t);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  return (x, y, z) => {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    const u = fade(x - xi), v = fade(y - yi), w = fade(z - zi);
+    const corner = (dx, dy, dz) => hash(xi + dx, yi + dy, zi + dz);
+    return lerp(
+      lerp(lerp(corner(0, 0, 0), corner(1, 0, 0), u), lerp(corner(0, 1, 0), corner(1, 1, 0), u), v),
+      lerp(lerp(corner(0, 0, 1), corner(1, 0, 1), u), lerp(corner(0, 1, 1), corner(1, 1, 1), u), v),
+      w
+    );
+  };
 }
 
 // src/assets/kit/variation.js
@@ -2150,833 +2430,18 @@ function pick(table, only) {
   return Object.fromEntries(only.map((key) => [key, table[key]]));
 }
 
-// src/assets/buildings/structure/bronze-railing.js
-var KINDS = {
-  chain: "Balisage (poteaux et cha\xEEne)",
-  rail: "Garde-corps (lisse et cha\xEEne lourde)",
-  barrier: "Barri\xE8re (bandes ambre)"
-};
-var LAYOUTS = { line: "En ligne", circle: "En cercle" };
-var OPENINGS = { closed: "Ferm\xE9", open: "Un passage ouvert (face \xE0 +z)" };
-var HEIGHTS = { chain: 0.9, rail: 1, barrier: 1 };
-var AMBER_PAINT = { ramp: ["#4a2412", "#8a4a1c", "#c8782c", "#eaa850"], ink: "#24120a" };
-var params = {
-  seed: seedParam("Change l'affaissement des cha\xEEnes, le poteau pench\xE9, l'usure des bandes et des lisses, les tons du bronze."),
-  kind: choiceParam("Sorte", KINDS, "Balisage (poteaux de 0,9 m et cha\xEEne pendante), garde-corps de fosse (lisse de laiton et cha\xEEne lourde), ou barri\xE8re \xE0 bandes ambre."),
-  layout: choiceParam("Trac\xE9", LAYOUTS, "En ligne droite (centr\xE9e sur l'origine, le long de x), ou en cercle autour de l'origine."),
-  segments: { type: "int", default: 3, min: 1, max: 16, label: "Segments", description: "Nombre d'intervalles entre deux poteaux (en cercle : tout le tour, passage compris)." },
-  span: numberParam("\xC9cart des poteaux", 2, 0.8, 2.5, "En ligne : la distance entre deux poteaux.", { step: 0.05, unit: "m" }),
-  radius: numberParam("Rayon", 3.2, 1, 8, "En cercle : le rayon du cercle des poteaux (3,2 m autour de la fosse du C\u0153ur, 2,75 m pour un p\xE9rim\xE8tre d'\xE9tude).", { step: 0.05, unit: "m" }),
-  opening: choiceParam("Passage", OPENINGS, "En cercle : tout ferm\xE9, ou un intervalle laiss\xE9 ouvert face \xE0 +z.")
-};
-var meta = {
-  id: "buildings/structure/bronze-railing",
-  name: "Rambarde de bronze",
-  nameEn: "Bronze railing",
-  category: "buildings",
-  subcategory: "structure",
-  description: "Poteaux de bronze du Complexe reli\xE9s en ligne ou en cercle : balisage \xE0 cha\xEEne pendante sur disques, garde-corps de fosse \xE0 lisse de laiton et cha\xEEne lourde, barri\xE8re \xE0 bandes ambre us\xE9es. Passage ouvert possible ; segments bloquants fournis au monde. Fiches SAS-15, ETU-15, COE-03, COE-15.",
-  tags: [
-    "rambarde",
-    "balisage",
-    "poteau",
-    "cha\xEEne",
-    "garde-corps",
-    "barri\xE8re",
-    "lisse",
-    "p\xE9rim\xE8tre",
-    "bronze",
-    "bandes ambre",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "modulaire",
-    "obstacle",
-    "int\xE9rieur",
-    "railing",
-    "stanchion",
-    "post",
-    "chain",
-    "guard rail",
-    "barrier",
-    "handrail",
-    "perimeter",
-    "brass",
-    "amber stripes",
-    "ancient complex",
-    "ancient-tech",
-    "modular",
-    "barricade",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu de la ligne ou au centre du cercle",
-  footprint: { radius: 3.1, height: 1 },
-  animated: [],
-  params,
-  variants: variantsOf("kind", params.kind)
-};
-function create(given = {}) {
-  const p = resolveParams(meta.params, given);
-  const rng = createRng(p.seed * 7919 + 61);
-  const H2 = HEIGHTS[p.kind];
-  const bronze = [];
-  const brass = [];
-  const paint = [];
-  const posts = [];
-  const links = [];
-  if (p.layout === "circle") {
-    const n = Math.max(3, p.segments);
-    for (let i = 0; i < n; i++) {
-      const a = Math.PI / 2 + Math.PI / n + i * Math.PI * 2 / n;
-      posts.push(new THREE4.Vector3(Math.cos(a) * p.radius, 0, Math.sin(a) * p.radius));
-    }
-    for (let i = 0; i < n; i++) if (!(p.opening === "open" && i === n - 1)) links.push([i, (i + 1) % n]);
-  } else {
-    const length = p.segments * p.span;
-    for (let i = 0; i <= p.segments; i++) posts.push(new THREE4.Vector3(-length / 2 + i * p.span, 0, 0));
-    for (let i = 0; i < p.segments; i++) links.push([i, i + 1]);
-  }
-  const leaning = rng.chance(0.6) ? rng.int(0, posts.length - 1) : -1;
-  const tops = posts.map((base, i) => {
-    const top = base.clone().setY(H2);
-    if (i === leaning) {
-      const lean = rng.range(0.04, 0.08);
-      const a = rng.range(0, Math.PI * 2);
-      top.x += Math.cos(a) * lean;
-      top.z += Math.sin(a) * lean;
-    }
-    return top;
-  });
-  const at = (i, y) => posts[i].clone().lerp(tops[i], y / H2);
-  posts.forEach((base, i) => {
-    const top = tops[i];
-    const tone = rng.range(-0.06, 0.06);
-    if (p.kind === "chain") {
-      const disc = buildLathe([[0, 0], [0.125, 0], [0.12, 0.025], [0.05, 0.05], [0, 0.05]], { segments: 10, facets: true });
-      disc.translate(base.x, 0, base.z);
-      bronze.push(withTone(disc, tone - 0.05));
-      bronze.push(withTone(beam(base.clone().setY(0.04), top, PX * 1.1, PX * 1.1), tone));
-      const knob = buildLathe([[0, 0], [0.04, 0], [0.05, 0.035], [0.03, 0.07], [0, 0.075]], { segments: 6, facets: true });
-      knob.translate(top.x, top.y - 0.01, top.z);
-      brass.push(withTone(knob, 0.15));
-      const ringAt = at(i, H2 - 0.08);
-      brass.push(withTone(buildBlock([PX * 1.6, PX * 0.8, PX * 1.6], [ringAt.x, ringAt.y, ringAt.z]), 0.05));
-    } else {
-      const w = p.kind === "rail" ? PX * 1.2 : PX * 1.4;
-      const foot = p.kind === "rail" ? [0.16, 0.02, 0.16] : [0.22, 0.05, 0.22];
-      brass.push(withTone(buildBlock(foot, [base.x, foot[1] / 2, base.z], [0, rng.range(0, 0.3), 0]), -0.15));
-      bronze.push(withTone(beam(base.clone().setY(foot[1]), top, w, w), tone));
-      bronze.push(withTone(buildBlock([w + 0.03, 0.03, w + 0.03], [top.x, top.y + 0.01, top.z]), tone + 0.12));
-      const collar = at(i, 0.25);
-      bronze.push(withTone(buildBlock([w + 0.02, PX, w + 0.02], [collar.x, collar.y, collar.z]), tone + 0.05));
-    }
-  });
-  for (const [i, j] of links) {
-    const a = tops[i], b = tops[j];
-    const length = a.distanceTo(b);
-    if (p.kind === "chain") {
-      const sag = length * rng.range(0.07, 0.13);
-      bronze.push(withTone(chain(at(i, H2 - 0.08), at(j, H2 - 0.08), { sag, link: 0.075, width: PX * 0.85 }), 0.12));
-    } else if (p.kind === "rail") {
-      const lisse = beam(a.clone().setY(a.y + 0.04), b.clone().setY(b.y + 0.04), PX * 1.4, PX, 0);
-      brass.push(withTone(lisse, (x, y, z, nx, ny) => (ny > 0.5 ? 0.18 : 0) + rng.range(-0.03, 0.03)));
-      const sag = 0.06 + length * rng.range(0.03, 0.06);
-      bronze.push(withTone(chain(at(i, 0.58), at(j, 0.58), { sag, link: 0.1, width: PX * 1.15 }), 0.05));
-    } else {
-      const y0 = H2 - 0.1;
-      const da = at(i, y0), db = at(j, y0);
-      const dir = db.clone().sub(da);
-      const len = dir.length();
-      dir.normalize();
-      bronze.push(withTone(beam(da, db, 0.035, 0.15), -0.3));
-      const bands = Math.max(2, Math.round(len / 0.12));
-      for (let k = 0; k < bands; k += 2) {
-        if (rng.chance(0.12)) continue;
-        const worn = rng.chance(0.25) ? rng.range(0.55, 0.85) : 1;
-        const c = da.clone().addScaledVector(dir, (k + 0.5) / bands * len);
-        const band = beam(c.clone().addScaledVector(dir, -len / bands / 2), c.clone().addScaledVector(dir, len / bands / 2), 0.042, 0.15 * worn);
-        band.translate(0, -0.075 * (1 - worn), 0);
-        paint.push(withTone(band, rng.range(-0.08, 0.06)));
-      }
-      bronze.push(withTone(beam(at(i, 0.42), at(j, 0.42), PX, PX * 1.2), 0));
-    }
-  }
-  const group = new THREE4.Group();
-  group.name = meta.name;
-  const add = (parts, material, name) => {
-    if (!parts.length) return;
-    const mesh = new THREE4.Mesh(mergeToned(parts), material);
-    mesh.name = name;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  };
-  add(bronze, metalMaterial(METALS.patinatedBronze, { id: 21, tone: true }), "bronze");
-  add(brass, metalMaterial(METALS.blackenedBrass, { id: 22, tone: true }), "brass");
-  add(paint, createToonMaterial({ ramp: AMBER_PAINT.ramp, ink: AMBER_PAINT.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, id: 23 }), "paint");
-  group.userData.blocking = links.map(([i, j]) => [posts[i].x, posts[i].z, posts[j].x, posts[j].z]);
-  group.userData.posts = posts.map((v) => [v.x, v.z]);
-  group.userData.asset = { id: meta.id, params: p };
-  return group;
-}
-
-// src/assets/buildings/structure/coffered-vault.js
-var coffered_vault_exports = {};
-__export(coffered_vault_exports, {
-  create: () => create2,
-  dispose: () => disposeObject,
-  meta: () => meta2,
-  setWind: () => setWind,
-  tick: () => tick
-});
-import * as THREE5 from "three";
-var SIZE = 2;
-var HEIGHT = 0.6;
-var DEPTH = 0.4;
-var DISPLAYS = { inspect: "Retourn\xE9e (pour la regarder)", ceiling: "Au plafond" };
-var HOOKS = { hook: "Avec crochet de lampe", none: "Sans crochet" };
-var params2 = {
-  seed: seedParam("Change les tons de chaque caisson, les plots manquants ou d\xE9cal\xE9s, les \xE9caillures des nervures."),
-  display: choiceParam("Pose", DISPLAYS, "Au plafond (caissons vers le bas, origine sous les nervures) ou retourn\xE9e au sol, pour la regarder."),
-  hook: choiceParam("Crochet", HOOKS, "Un crochet de bronze au croisement des nervures, o\xF9 pend une lampe \xE0 filament."),
-  stone: stoneParam("Pierre de la vo\xFBte.", { only: ["smoked", "blackBasalt"] })
-};
-var meta2 = {
-  id: "buildings/structure/coffered-vault",
-  name: "Vo\xFBte \xE0 caissons",
-  nameEn: "Coffered vault",
-  category: "buildings",
-  subcategory: "structure",
-  description: "Module de plafond du Complexe de 2 \xD7 2 m : quatre caissons de 0,4 m \xE0 ressaut, un plot de bronze au fond de chacun, un crochet de lampe au croisement des nervures ; suie au fond des caissons. Au plafond ou retourn\xE9e pour la regarder. Fiche SAS-04.",
-  tags: [
-    "vo\xFBte",
-    "plafond",
-    "caissons",
-    "nervures",
-    "crochet",
-    "bronze",
-    "pierre fum\xE9e",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "modulaire",
-    "grille de 2 m",
-    "int\xE9rieur",
-    "vault",
-    "ceiling",
-    "coffers",
-    "coffered ceiling",
-    "ribs",
-    "lamp hook",
-    "smoked stone",
-    "ancient complex",
-    "ancient-tech",
-    "modular",
-    "2 m grid",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-17",
-  units: "1 unit\xE9 = 1 m\xE8tre ; au plafond : origine sous les nervures, au centre, le module monte de 0,6 m (le monde le pose \xE0 la hauteur du plafond) ; retourn\xE9e : origine au sol",
-  footprint: { radius: 1.42, height: 0.78 },
-  animated: [],
-  params: params2,
-  variants: variantsOf("display", params2.display)
-};
-function create2(given = {}) {
-  const p = resolveParams(meta2.params, given);
-  const stone = STONES[p.stone];
-  const shape = createRng(p.seed * 7919 + 17);
-  const half = (SIZE - PX) / 2;
-  const rib = 0.1;
-  const cell = (SIZE - PX - rib * 4) / 2;
-  const sootIn = (y) => -0.28 * THREE5.MathUtils.smoothstep(y, 0.05, DEPTH);
-  const stoneParts = [];
-  const add = (g, tone = 0) => stoneParts.push(withTone(g, (x, y) => tone + sootIn(y)));
-  add(buildBlock([half * 2, HEIGHT - DEPTH, half * 2], [0, DEPTH + (HEIGHT - DEPTH) / 2, 0]));
-  add(buildBlock([half * 2, DEPTH, rib], [0, DEPTH / 2, -half + rib / 2]));
-  add(buildBlock([half * 2, DEPTH, rib], [0, DEPTH / 2, half - rib / 2]));
-  add(buildBlock([rib, DEPTH, half * 2 - rib * 2], [-half + rib / 2, DEPTH / 2, 0]));
-  add(buildBlock([rib, DEPTH, half * 2 - rib * 2], [half - rib / 2, DEPTH / 2, 0]));
-  add(buildBlock([rib * 2, DEPTH, half * 2 - rib * 2], [0, DEPTH / 2, 0]));
-  add(buildBlock([cell, DEPTH, rib * 2], [-(rib + cell / 2), DEPTH / 2, 0]));
-  add(buildBlock([cell, DEPTH, rib * 2], [rib + cell / 2, DEPTH / 2, 0]));
-  const bronzeParts = [];
-  const step = 0.07;
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const cx = sx * (rib + cell / 2), cz = sz * (rib + cell / 2);
-      const tone = shape.range(-0.08, 0.06);
-      const y0 = DEPTH * 0.55;
-      const inner = cell - step * 2;
-      add(buildBlock([cell, DEPTH - y0, step], [cx, (y0 + DEPTH) / 2, cz - cell / 2 + step / 2]), tone);
-      add(buildBlock([cell, DEPTH - y0, step], [cx, (y0 + DEPTH) / 2, cz + cell / 2 - step / 2]), tone);
-      add(buildBlock([step, DEPTH - y0, inner], [cx - cell / 2 + step / 2, (y0 + DEPTH) / 2, cz]), tone);
-      add(buildBlock([step, DEPTH - y0, inner], [cx + cell / 2 - step / 2, (y0 + DEPTH) / 2, cz]), tone);
-      if (shape.chance(0.85)) {
-        const ox = shape.chance(0.2) ? shape.range(-0.06, 0.06) : 0;
-        const boss = buildLathe([[0, DEPTH - 0.09], [0.05, DEPTH - 0.07], [0.08, DEPTH - 0.02], [0.08, DEPTH], [0, DEPTH]], { segments: 8, facets: true });
-        boss.translate(cx + ox, 0, cz);
-        bronzeParts.push(boss);
-      }
-    }
-  }
-  for (let i = 0; i < 4; i++) {
-    const along = shape.range(-half + 0.15, half - 0.15);
-    const onX = shape.chance(0.5);
-    const x = onX ? along : shape.pick([-half + rib / 2, 0, half - rib / 2]);
-    const z = onX ? shape.pick([-half + rib / 2, 0, half - rib / 2]) : along;
-    stoneParts.push(withTone(buildBlock([PX * shape.int(1, 3), PX * 0.6, PX * shape.int(1, 2)], [x, -PX * 0.25, z]), 0.3));
-  }
-  if (p.hook === "hook") {
-    bronzeParts.push(buildBlock([0.16, PX * 0.8, 0.16], [0, -PX * 0.4, 0]));
-    bronzeParts.push(buildBlock([PX, 0.06, PX], [0, -0.03 - PX * 0.8, 0]));
-    const loop = ring({ radius: 0.035, height: PX * 0.8, thickness: PX * 0.8, segments: 8 });
-    loop.rotateX(Math.PI / 2);
-    loop.translate(0, -0.12, 0);
-    bronzeParts.push(loop);
-  }
-  const group = new THREE5.Group();
-  group.name = meta2.name;
-  const body = new THREE5.Group();
-  group.add(body);
-  const stoneMesh = new THREE5.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: shape.int(0, 96), id: 20, grain: 0.06 }));
-  stoneMesh.name = "vault";
-  stoneMesh.castShadow = true;
-  stoneMesh.receiveShadow = true;
-  body.add(stoneMesh);
-  const bronze = new THREE5.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 21 }));
-  bronze.name = "bronze";
-  bronze.castShadow = true;
-  body.add(bronze);
-  if (p.display === "inspect") {
-    body.rotation.x = Math.PI;
-    body.position.y = HEIGHT;
-  }
-  group.userData.asset = { id: meta2.id, params: p };
-  group.userData.hookPoint = new THREE5.Vector3(0, -0.15, 0);
-  return group;
-}
-
-// src/assets/buildings/structure/complex-door.js
-import * as THREE6 from "three";
-var DEPTH2 = 0.6;
-var BAND = { y0: 1, y1: 1.25 };
-var MODELS = {
-  standard: "Porte standard",
-  study: "Porte d'\xE9tude (hublot, voyant)",
-  double: "Grande porte \xE0 deux battants",
-  link: "Grande porte de liaison (grav\xE9e)",
-  emergency: "Issue de secours"
-};
-var SPECS = {
-  standard: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  study: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  emergency: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  double: { w: 3, h: 5, module: 4, leaves: 2 },
-  link: { w: 3, h: 5, module: 4, leaves: 2 }
-};
-var STATES = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
-var GLYPHS = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS = { lit: 2, dim: 1, off: 0 };
-var SWING = 1.4;
-var params3 = {
-  seed: seedParam("Change l'appareil du mur, les glyphes du chambranle, les tons des panneaux, la gravure de la porte de liaison."),
-  model: choiceParam("Mod\xE8le", MODELS, "Standard (1,4 \xD7 2,8 m), d'\xE9tude (hublot, plaque, voyant), grande porte double ou de liaison (3 \xD7 5 m), issue de secours."),
-  state: choiceParam("\xC9tat", STATES, "Ferm\xE9e, ouverte, ou qui s'ouvre et se ferme en boucle (pour la regarder). Pilotable : group.userData.door."),
-  number: { type: "int", default: 1, min: 1, max: 5, label: "Num\xE9ro", description: "Porte d'\xE9tude : le num\xE9ro de la salle, en traits sur la plaque (1 \xE0 5)." },
-  light: choiceParam("Voyant", { auto: "Selon le mod\xE8le", amber: "Ambre", alarm: "Rouge d'alerte", cyan: "Cyan" }, "Couleur du voyant (portes d'\xE9tude, de liaison, de secours) ; \xAB selon le mod\xE8le \xBB : rouge pour l'issue de secours, ambre sinon."),
-  glyphs: choiceParam("Glyphes", GLYPHS, "La ligne de glyphes du chambranle et du bandeau : allum\xE9e, en veille ou \xE9teinte."),
-  height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du module de mur autour de la porte (au moins 5,7 m pour une grande porte).", { step: 0.5, unit: "m" }),
-  stone: stoneParam("Pierre du mur et du chambranle.", { only: ["blackBasalt", "smoked"] })
-};
-var meta3 = {
-  id: "buildings/structure/complex-door",
-  name: "Porte du Complexe",
-  nameEn: "Ancient complex door",
-  category: "buildings",
-  subcategory: "structure",
-  description: "Module de mur perc\xE9 d'une porte haute du Complexe : chambranle de pierre \xE0 glyphes, vantaux de bronze \xE0 panneaux qui pivotent sur leurs charni\xE8res. Porte standard, d'\xE9tude (hublot, plaque num\xE9rot\xE9e, voyant), grande porte \xE0 deux battants, porte de liaison grav\xE9e, issue de secours en fonte. Ferm\xE9e, ouverte, ou pilot\xE9e par le sc\xE9nario.",
-  tags: [
-    "porte",
-    "vantail",
-    "battants",
-    "grande porte",
-    "hublot",
-    "voyant",
-    "chambranle",
-    "bronze",
-    "glyphes",
-    "issue de secours",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "modulaire",
-    "anim\xE9",
-    "pilotable",
-    "int\xE9rieur",
-    "door",
-    "door leaf",
-    "double door",
-    "porthole",
-    "status light",
-    "door frame",
-    "glyphs",
-    "emergency exit",
-    "ancient complex",
-    "ancient-tech",
-    "modular",
-    "animated",
-    "scriptable",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-17",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu de la baie ; le mur suit l'axe x (2 m de large, 4 m pour les grandes portes), face avant en +z ; les vantaux s'ouvrent vers \u2212z",
-  footprint: { radius: 2.15, height: 5.7 },
-  animated: ["door", "glow"],
-  params: params3,
-  variants: variantsOf("model", params3.model)
-};
-function create3(given = {}) {
-  const p = resolveParams(meta3.params, given);
-  const spec = SPECS[p.model];
-  const stone = STONES[p.stone];
-  const layout = createRng(p.seed * 7919 + 17);
-  const masonryRng = createRng(p.seed * 104729 + 71);
-  const glyphRng = createRng(p.seed * 15485863 + 3);
-  const W4 = spec.module;
-  const H2 = Math.max(p.height, spec.h + 0.7);
-  const ow = spec.w, oh = spec.h;
-  const jamb = 0.2, lintel = 0.3;
-  const fw = ow + jamb * 2, fh = oh + lintel;
-  const front = DEPTH2 / 2;
-  const big = spec.leaves === 2;
-  const level = LEVELS[p.glyphs];
-  const masonry = buildMasonry(masonryRng, {
-    width: W4,
-    height: H2,
-    depth: DEPTH2,
-    band: BAND,
-    holes: [{ x0: -fw / 2, x1: fw / 2, y0: 0, y1: fh }]
-  });
-  const stoneParts = masonry.parts;
-  const glowParts = [];
-  const frameTone = (x, y) => 0.14 + (y > H2 * 0.55 ? -0.18 * Math.min(1, (y - H2 * 0.55) / (H2 * 0.45)) : 0);
-  const fd = DEPTH2 + 0.06;
-  for (const s of [-1, 1]) stoneParts.push(withTone(buildBlock([jamb, oh, fd], [s * (ow / 2 + jamb / 2), oh / 2, 0]), frameTone));
-  stoneParts.push(withTone(buildBlock([fw + 0.08, lintel, fd + 0.02], [0, oh + lintel / 2, 0]), frameTone));
-  stoneParts.push(withTone(buildBlock([ow, PX * 1.2, DEPTH2], [0, PX * 0.6, 0]), -0.05));
-  for (const s of [-1, 1]) {
-    const a = s < 0 ? -W4 / 2 : fw / 2, b = s < 0 ? -fw / 2 : W4 / 2;
-    if (b - a < 0.3) continue;
-    const strip = glyphStrip(glyphRng, { length: b - a - 0.12, rows: 2 });
-    strip.translate((a + b) / 2, 1.1 - PX, masonry.bandFace);
-    glowParts.push(withShade(strip, 0));
-  }
-  if (p.model !== "emergency") {
-    const strip = glyphStrip(glyphRng, { length: fw - 0.3, rows: 2 });
-    strip.translate(0, oh + lintel / 2 - PX, fd / 2 + 0.01);
-    glowParts.push(withShade(strip, 0));
-  }
-  if (p.model === "study" || p.model === "emergency" || p.model === "link") {
-    const at = p.model === "link" ? [ow / 2 + jamb / 2, 3, fd / 2 + 0.05] : [0, fh + 0.16, front + 0.06];
-    stoneParts.push(withTone(buildBlock([0.2, 0.2, 0.1], [at[0], at[1], at[2] - 0.05]), 0.05));
-    glowParts.push(withShade(bulb({ radius: PX * 1.2, position: at }), 1));
-  }
-  const metal = p.model === "emergency" ? METALS.castIron : METALS.patinatedBronze;
-  const thick = big ? 0.14 : 0.1;
-  const leafW = ow / spec.leaves - 0.01;
-  const leafH = oh - 0.02;
-  const pivots = [];
-  const leafGeometries = [];
-  const motif = big ? straightGlyphRuns(createRng(p.seed * 31 + 7), 5, 7) : null;
-  for (let k = 0; k < spec.leaves; k++) {
-    const dir = k === 0 ? 1 : -1;
-    const px = k === 0 ? -ow / 2 : ow / 2;
-    pivots.push({ x: px, sign: dir });
-    const cx = px + dir * leafW / 2;
-    const parts = [];
-    const panelTone = layout.range(-0.06, 0.06);
-    parts.push(withTone(buildBlock([leafW, leafH, thick], [cx, 0.01 + leafH / 2, 0]), panelTone));
-    const rows = big ? 3 : 2;
-    const margin = big ? 0.2 : 0.14;
-    const ph = (leafH - margin * 2 - (rows - 1) * margin * 0.6) / rows;
-    const panels = p.model === "study" ? [[margin, 1.2], [1.86, leafH - margin]] : Array.from({ length: rows }, (_, r) => [margin + r * (ph + margin * 0.6), margin + r * (ph + margin * 0.6) + ph]);
-    for (const [y0, y1] of panels) {
-      for (const face of [1, -1]) {
-        parts.push(withTone(buildBlock([leafW - margin * 2, y1 - y0, PX * 0.3], [cx, (y0 + y1) / 2, face * (thick / 2 + PX * 0.15)]), panelTone - 0.24));
-      }
-    }
-    for (const face of [1, -1]) {
-      for (const ex of [cx - leafW / 2 + margin / 2, cx + leafW / 2 - margin / 2]) {
-        parts.push(withTone(rivetRow([ex, 0.15, face * (thick / 2 + PX * 0.2)], [ex, leafH - 0.15, face * (thick / 2 + PX * 0.2)], { spacing: big ? 0.35 : 0.3, normal: [0, 0, face] }), 0.3));
-      }
-    }
-    const hinges = big ? 5 : 3;
-    for (let i = 0; i < hinges; i++) {
-      const y = 0.3 + (leafH - 0.6) * i / (hinges - 1);
-      parts.push(withTone(buildBlock([0.1, big ? 0.24 : 0.16, thick + 0.06], [px + dir * 0.04, y, 0]), 0.18));
-    }
-    const freeX = px + dir * (leafW - (big ? 0.35 : 0.18));
-    if (p.model === "emergency") {
-      for (const face of [1, -1]) {
-        parts.push(withTone(buildBlock([leafW - 0.3, 0.08, 0.05], [cx, 1, face * (thick / 2 + 0.05)]), 0.25));
-        for (const ex of [cx - leafW / 2 + 0.2, cx + leafW / 2 - 0.2]) parts.push(withTone(buildBlock([0.05, 0.08, 0.05], [ex, 1, face * (thick / 2 + 0.025)]), 0.1));
-      }
-    } else {
-      const rr = big ? 0.17 : 0.07;
-      for (const face of [1, -1]) {
-        const loop = ring({ radius: rr, height: PX * 0.8, thickness: PX, segments: big ? 12 : 8 });
-        loop.rotateX(Math.PI / 2);
-        loop.translate(freeX, (big ? 1.2 : 1.05) - rr, face * (thick / 2 + PX * 0.5));
-        parts.push(withTone(loop, 0.2));
-        parts.push(withTone(buildBlock([0.08, 0.08, PX], [freeX, big ? 1.2 : 1.05, face * (thick / 2 + PX * 0.5)]), 0.05));
-      }
-    }
-    if (p.model === "study") {
-      const hx = cx, hy = 1.6;
-      const rim = ring({ radius: 0.15, height: thick + 0.04, thickness: PX, segments: 12 });
-      rim.rotateX(Math.PI / 2);
-      rim.translate(hx, hy, (thick + 0.04) / 2);
-      parts.push(withTone(rim, 0.2));
-      const glass = new THREE6.CylinderGeometry(0.15, 0.15, thick + 0.01, 12);
-      glass.deleteAttribute("uv");
-      glass.rotateX(Math.PI / 2);
-      glass.translate(hx, hy, 0);
-      parts.push(withTone(glass, -0.8));
-      for (const face of [1, -1]) parts.push(withTone(buildBlock([PX, PX, 4e-3], [hx - 0.06, hy + 0.06, face * ((thick + 0.01) / 2)]), 0.9));
-      const plate2 = buildBlock([0.26, 0.14, PX * 0.4], [hx, 1.33, thick / 2 + PX * 0.2]);
-      parts.push(withTone(plate2, 0.28));
-      for (let i = 0; i < p.number; i++) {
-        const x = hx + (i - (p.number - 1) / 2) * PX * 2;
-        parts.push(withTone(buildBlock([PX, 0.08, 4e-3], [x, 1.33, thick / 2 + PX * 0.4]), -0.9));
-      }
-    }
-    if (big) {
-      for (const y of [0.45, leafH / 2, leafH - 0.45]) {
-        for (const face of [1, -1]) parts.push(withTone(buildBlock([0.06, 0.42, 0.04], [px + dir * (leafW - 0.09), y, face * (thick / 2 + 0.02)]), 0.12));
-      }
-      if (p.model === "link") {
-        const cell = 0.12;
-        for (const [c, r, n] of motif) {
-          const x0 = (c + n / 2) * cell;
-          const xx = px + dir * (leafW - 0.25 - x0);
-          const yy = 2.1 + (6 - r) * cell + cell / 2;
-          for (const face of [1, -1]) parts.push(withTone(buildBlock([n * cell - PX, cell - PX, PX * 0.4], [xx, yy, face * (thick / 2 + PX * 0.2)]), -0.55));
-        }
-      }
-    }
-    leafGeometries.push(mergeToned(parts));
-  }
-  const counts = leafGeometries.map((g) => g.attributes.position.count);
-  const leafGeometry = mergeToned(leafGeometries);
-  const group = new THREE6.Group();
-  group.name = meta3.name;
-  const wall = new THREE6.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: layout.int(0, 96), id: 20, grain: 0.06 }));
-  wall.name = "wall";
-  wall.castShadow = true;
-  wall.receiveShadow = true;
-  group.add(wall);
-  const leaves = new THREE6.Mesh(leafGeometry, metalMaterial(metal, { id: 21, tone: true }));
-  leaves.name = "leaves";
-  leaves.castShadow = true;
-  leaves.receiveShadow = true;
-  group.add(leaves);
-  const light = p.light === "auto" ? p.model === "emergency" ? "alarm" : "amber" : p.light;
-  const glow = new THREE6.Mesh(mergeToned(glowParts), glowMixMaterial([["amber", level], [light, 3]], { id: 22 }));
-  glow.name = "glow";
-  group.add(glow);
-  const position = leafGeometry.attributes.position;
-  const normal = leafGeometry.attributes.normal;
-  const basePosition = position.array.slice();
-  const baseNormal = normal.array.slice();
-  const leafOf = new Uint8Array(position.count);
-  let offset = 0;
-  counts.forEach((count, k) => {
-    leafOf.fill(k, offset, offset + count);
-    offset += count;
-  });
-  let shown = -1;
-  const pose = (t) => {
-    if (Math.abs(t - shown) < 1e-4) return;
-    shown = t;
-    const theta = Math.PI / 2 * 0.96 * t;
-    const cs = pivots.map(({ sign }) => [Math.cos(theta * sign), Math.sin(theta * sign)]);
-    for (let i = 0; i < position.count; i++) {
-      const [c, s] = cs[leafOf[i]];
-      const px = pivots[leafOf[i]].x;
-      const x = basePosition[i * 3] - px, z = basePosition[i * 3 + 2];
-      position.array[i * 3] = px + x * c + z * s;
-      position.array[i * 3 + 2] = -x * s + z * c;
-      const nx = baseNormal[i * 3], nz = baseNormal[i * 3 + 2];
-      normal.array[i * 3] = nx * c + nz * s;
-      normal.array[i * 3 + 2] = -nx * s + nz * c;
-    }
-    position.needsUpdate = true;
-    normal.needsUpdate = true;
-    leafGeometry.computeBoundingSphere();
-  };
-  const ease2 = (t) => t * t * (3 - 2 * t);
-  const door = {
-    opening: { width: ow, height: oh, x0: -ow / 2, x1: ow / 2 },
-    openness: p.state === "open" ? 1 : 0,
-    get blocking() {
-      return this.openness < 0.85;
-    },
-    open() {
-      tween = { from: door.openness, to: 1, start: sharedUniforms.uTime.value };
-    },
-    close() {
-      tween = { from: door.openness, to: 0, start: sharedUniforms.uTime.value };
-    },
-    setOpen(t) {
-      tween = null;
-      cycling = false;
-      door.openness = THREE6.MathUtils.clamp(t, 0, 1);
-      pose(ease2(door.openness));
-    }
-  };
-  let tween = null;
-  let cycling = p.state === "cycle";
-  pose(ease2(door.openness));
-  const baseUpdate = group.updateMatrixWorld.bind(group);
-  let lastTime = -1;
-  group.updateMatrixWorld = (force) => {
-    const time = sharedUniforms.uTime.value;
-    if (time !== lastTime) {
-      lastTime = time;
-      if (tween) {
-        cycling = false;
-        const k = Math.min(1, (time - tween.start) / (SWING * Math.abs(tween.to - tween.from) || 1));
-        door.openness = tween.from + (tween.to - tween.from) * k;
-        if (k >= 1) tween = null;
-      } else if (cycling) {
-        const u = time % 6 / 6;
-        door.openness = u < 0.25 ? 0 : u < 0.5 ? (u - 0.25) * 4 : u < 0.75 ? 1 : 1 - (u - 0.75) * 4;
-      }
-      pose(ease2(door.openness));
-    }
-    baseUpdate(force);
-  };
-  group.userData.door = door;
-  group.userData.asset = { id: meta3.id, params: p };
-  return group;
-}
-
-// src/assets/buildings/structure/glyph-column.js
-var glyph_column_exports = {};
-__export(glyph_column_exports, {
-  create: () => create4,
-  dispose: () => disposeObject,
-  meta: () => meta4,
-  setWind: () => setWind,
-  tick: () => tick
-});
-import * as THREE7 from "three";
-var SHAPES = { square: "Pilier carr\xE9 \xE0 chanfreins", fluted: "Colonne cannel\xE9e", engaged: "Demi-colonne engag\xE9e", pilaster: "Pilastre" };
-var FIBERS = { none: "Sans fibre", cyan: "Fibre cyan" };
-var GLYPHS2 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS2 = { lit: 2, dim: 1, off: 0 };
-var BASE = 0.4;
-var CAPITAL = 0.5;
-var params4 = {
-  seed: seedParam("Change les glyphes du chapiteau, les tons et les \xE9caillures, la hauteur exacte des bagues, l'usure du pied."),
-  shape: choiceParam("Forme", SHAPES, "Pilier carr\xE9 (Sas), colonne ronde cannel\xE9e (Archives, Rotonde), demi-colonne engag\xE9e dans un mur, ou pilastre."),
-  height: numberParam("Hauteur", 5, 3, 14, "Du sol au-dessus du chapiteau (5 m au Sas, 7 m aux Archives, 10 m \xE0 l'Oracle).", { step: 0.5, unit: "m" }),
-  diameter: numberParam("Largeur", 0.9, 0.6, 1.2, "Largeur du f\xFBt (diam\xE8tre, ou c\xF4t\xE9 du pilier carr\xE9).", { step: 0.05, unit: "m" }),
-  flutes: { type: "int", default: 16, min: 8, max: 24, label: "Cannelures", description: "Nombre de cannelures d'une colonne ronde (16 aux Archives, 12 \xE0 la Rotonde, 20 \xE0 l'Oracle)." },
-  fiber: choiceParam("Fibre", FIBERS, "Une rainure verticale d'un pixel o\xF9 court une fibre de lumi\xE8re cyan (Oracle)."),
-  glyphs: choiceParam("Glyphes", GLYPHS2, "La couronne de glyphes du chapiteau : allum\xE9e, en veille ou \xE9teinte."),
-  glow: glowParam("Couleur des glyphes."),
-  stone: stoneParam("Pierre de la colonne.", { only: ["smoked", "blackBasalt"] })
-};
-var meta4 = {
-  id: "buildings/structure/glyph-column",
-  name: "Colonne \xE0 glyphes",
-  nameEn: "Glyph column",
-  category: "buildings",
-  subcategory: "structure",
-  description: "Colonne du Complexe : base moulur\xE9e, f\xFBt de pierre fum\xE9e, deux bagues de bronze, chapiteau ceint d'une couronne de glyphes ambre. Pilier carr\xE9 \xE0 chanfreins, colonne cannel\xE9e, demi-colonne engag\xE9e ou pilastre ; de 3 \xE0 14 m ; fibre de lumi\xE8re cyan en option. Fiches SAS-03, ARC-09, GAL-11, ORA-06.",
-  tags: [
-    "colonne",
-    "pilier",
-    "pilastre",
-    "demi-colonne",
-    "cannelures",
-    "chapiteau",
-    "glyphes",
-    "bronze",
-    "fibre",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "architecture",
-    "lumineux",
-    "int\xE9rieur",
-    "column",
-    "pillar",
-    "pilaster",
-    "engaged column",
-    "flutes",
-    "capital",
-    "glyphs",
-    "fiber",
-    "ancient complex",
-    "ancient-tech",
-    "architectural",
-    "glowing",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-17",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre du f\xFBt (pilier, colonne) ou au nu du mur (demi-colonne, pilastre : le mur est en z \u2264 0, la colonne avance vers +z)",
-  footprint: { radius: 0.85, height: 5 },
-  animated: [],
-  params: params4,
-  variants: variantsOf("shape", params4.shape)
-};
-function create4(given = {}) {
-  const p = resolveParams(meta4.params, given);
-  const stone = STONES[p.stone];
-  const shape = createRng(p.seed * 7919 + 17);
-  const glyphRng = createRng(p.seed * 104729 + 71);
-  const H2 = p.height;
-  const D2 = p.shape === "pilaster" ? Math.min(p.diameter, 0.7) : p.diameter;
-  const r = D2 / 2;
-  const shaft0 = BASE, shaft1 = H2 - CAPITAL;
-  const sootAt = soot(H2 * 0.5, H2, -0.24);
-  const foot = (x, y) => y < 0.6 ? -0.1 * (1 - y / 0.6) : 0;
-  const baseTone = shape.range(-0.06, 0.04);
-  const toneAt = (x, y) => baseTone + sootAt(x, y) + foot(x, y);
-  const stoneParts = [];
-  const bronzeParts = [];
-  const glowParts = [];
-  const addStone = (g, extra = 0) => stoneParts.push(withTone(g, (x, y) => toneAt(x, y) + extra));
-  const ringYs = [H2 * shape.range(0.23, 0.26), H2 * shape.range(0.7, 0.74)];
-  const level = LEVELS2[p.glyphs];
-  const glyphY = shaft1 + 0.12;
-  const flatGlyphs = (length, x, z, rotY) => {
-    const strip = glyphStrip(glyphRng, { length, rows: 2 });
-    strip.rotateY(rotY);
-    strip.translate(x, glyphY, z);
-    glowParts.push(withShade(strip, 0));
-  };
-  if (p.shape === "square") {
-    const c = PX * 1.5;
-    const outline = [[-r + c, -r], [r - c, -r], [r, -r + c], [r, r - c], [r - c, r], [-r + c, r], [-r, r - c], [-r, -r + c]];
-    addStone(buildPrism(outline, shaft0, () => shaft1));
-    addStone(buildBlock([D2 + 0.24, 0.26, D2 + 0.24], [0, 0.13, 0]), -0.04);
-    addStone(buildBlock([D2 + 0.12, BASE - 0.26, D2 + 0.12], [0, 0.26 + (BASE - 0.26) / 2, 0]));
-    addStone(buildBlock([D2 + 0.04, 0.28, D2 + 0.04], [0, shaft1 + 0.14, 0]), -0.06);
-    addStone(buildBlock([D2 + 0.3, CAPITAL - 0.28, D2 + 0.3], [0, shaft1 + 0.28 + (CAPITAL - 0.28) / 2, 0]));
-    const half = (D2 + 0.04) / 2;
-    for (let k = 0; k < 4; k++) {
-      const a = k * Math.PI / 2;
-      flatGlyphs(D2 - 0.12, Math.sin(a) * half, Math.cos(a) * half, a);
-    }
-    for (const y of ringYs) bronzeParts.push(squareRing({ size: D2, y: y - PX, height: PX * 2, thickness: PX * 0.8 }));
-  } else if (p.shape === "fluted") {
-    addStone(fluteShaft({ radius: r, flutes: p.flutes, depth: PX * 1.2, y0: shaft0, y1: shaft1 }));
-    const sides = Math.max(12, p.flutes);
-    addStone(buildBlock([D2 + 0.24, 0.24, D2 + 0.24], [0, 0.12, 0]), -0.04);
-    addStone(buildLathe([[0, 0.24], [r + 0.08, 0.24], [r + 0.1, 0.3], [r + 0.05, BASE - 0.04], [r + 0.02, BASE], [0, BASE]], { segments: sides, facets: true }));
-    addStone(buildLathe([[0, shaft1], [r + 0.01, shaft1], [r + 0.01, shaft1 + 0.28], [0, shaft1 + 0.28]], { segments: sides, facets: true }), -0.06);
-    addStone(buildLathe([[0, shaft1 + 0.28], [r + 0.08, shaft1 + 0.28], [r + 0.16, H2 - 0.06], [r + 0.16, H2], [0, H2]], { segments: sides, facets: true }));
-    const strip = glyphStrip(glyphRng, { length: 2 * Math.PI * (r + 0.01) - PX * 2, rows: 2 });
-    strip.translate(0, glyphY, 0);
-    glowParts.push(withShade(bendAroundY(strip, r + 0.01, { concave: false }), 0));
-    for (const y of ringYs) bronzeParts.push(ring({ radius: r - PX * 0.5, y: y - PX, height: PX * 2, thickness: PX * 1.2, segments: sides }));
-  } else if (p.shape === "engaged") {
-    addStone(fluteShaft({ radius: r, flutes: p.flutes, depth: PX * 1.2, y0: shaft0, y1: shaft1, arc: [-Math.PI / 2, Math.PI / 2] }));
-    addStone(buildBlock([D2 + 0.24, 0.24, r + 0.12], [0, 0.12, (r + 0.12) / 2]), -0.04);
-    addStone(buildBlock([D2 + 0.12, BASE - 0.24, r + 0.06], [0, 0.24 + (BASE - 0.24) / 2, (r + 0.06) / 2]));
-    addStone(buildBlock([D2 + 0.04, 0.28, r + 0.02], [0, shaft1 + 0.14, (r + 0.02) / 2]), -0.06);
-    addStone(buildBlock([D2 + 0.3, CAPITAL - 0.28, r + 0.15], [0, shaft1 + 0.28 + (CAPITAL - 0.28) / 2, (r + 0.15) / 2]));
-    flatGlyphs(D2 - 0.1, 0, r + 0.02, 0);
-    for (const y of ringYs) {
-      const band = buildBlock([Math.PI * (r + PX * 0.3), PX * 2, PX], [0, y, PX * 0.5]);
-      bronzeParts.push(bendAroundY(band, r - PX * 0.4, { concave: false }));
-    }
-  } else {
-    const depth = 0.4;
-    addStone(buildBlock([D2, shaft1 - shaft0, depth], [0, (shaft0 + shaft1) / 2, depth / 2]));
-    addStone(buildBlock([D2 + 0.2, BASE, depth + 0.1], [0, BASE / 2, (depth + 0.1) / 2]), -0.04);
-    addStone(buildBlock([D2 + 0.04, 0.28, depth + 0.02], [0, shaft1 + 0.14, (depth + 0.02) / 2]), -0.06);
-    addStone(buildBlock([D2 + 0.24, CAPITAL - 0.28, depth + 0.12], [0, shaft1 + 0.28 + (CAPITAL - 0.28) / 2, (depth + 0.12) / 2]));
-    flatGlyphs(D2 - 0.1, 0, depth + 0.02, 0);
-    addStone(buildBlock([D2 - 0.2, shaft1 - shaft0 - 0.5, PX * 0.5], [0, (shaft0 + shaft1) / 2, depth + PX * 0.25]), -0.12);
-    for (const y of ringYs) {
-      bronzeParts.push(buildBlock([D2 + PX * 1.6, PX * 2, PX * 0.8], [0, y, depth + PX * 0.4]));
-      for (const s of [-1, 1]) bronzeParts.push(buildBlock([PX * 0.8, PX * 2, depth], [s * (D2 / 2 + PX * 0.4), y, depth / 2]));
-    }
-  }
-  const front = p.shape === "engaged" || p.shape === "pilaster";
-  for (let i = 0; i < 5; i++) {
-    const y = shape.range(shaft0 + 0.3, shaft1 - 0.3);
-    const a = front ? shape.range(-1.2, 1.2) : shape.range(0, Math.PI * 2);
-    const rr = p.shape === "pilaster" ? 0 : r - PX * 0.2;
-    const x = p.shape === "pilaster" ? shape.range(-D2 / 2 + 0.1, D2 / 2 - 0.1) : Math.sin(a) * rr;
-    const z = p.shape === "pilaster" ? 0.4 : Math.cos(a) * rr;
-    const chip = buildBlock([PX * shape.int(1, 2), PX * shape.int(1, 3), PX * 0.6], [x, y, z], [0, a, 0]);
-    stoneParts.push(withTone(chip, 0.3));
-  }
-  if (p.fiber === "cyan") {
-    const z = p.shape === "pilaster" ? 0.4 + PX * 0.5 : p.shape === "square" ? r : r - PX * 0.6;
-    const a = p.shape === "fluted" || p.shape === "engaged" ? Math.PI / p.flutes : 0;
-    const fiber = buildBlock([PX, shaft1 - shaft0 - 0.1, PX * 0.6], [0, (shaft0 + shaft1) / 2, z]);
-    fiber.rotateY(a);
-    glowParts.push(withShade(fiber, 1));
-  }
-  const group = new THREE7.Group();
-  group.name = meta4.name;
-  const stoneMesh = new THREE7.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: shape.int(0, 96), id: 20, grain: 0.06 }));
-  stoneMesh.name = "column";
-  stoneMesh.castShadow = true;
-  stoneMesh.receiveShadow = true;
-  group.add(stoneMesh);
-  const bronze = new THREE7.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 21 }));
-  bronze.name = "rings";
-  bronze.castShadow = true;
-  group.add(bronze);
-  const glow = new THREE7.Mesh(mergeToned(glowParts), glowMixMaterial([[p.glow, level], ["cyan", 2]], { id: 22 }));
-  glow.name = "glyphs";
-  group.add(glow);
-  group.userData.asset = { id: meta4.id, params: p };
-  return group;
-}
-
 // src/assets/buildings/structure/glyph-floor-slab.js
-var glyph_floor_slab_exports = {};
-__export(glyph_floor_slab_exports, {
-  create: () => create5,
-  dispose: () => disposeObject,
-  meta: () => meta5,
-  setWind: () => setWind,
-  tick: () => tick
-});
-import * as THREE8 from "three";
-var SIZE2 = 2;
+var SIZE = 2;
 var THICK = 0.2;
 var VARIANTS = { intact: "Intacte", cracked: "Fissur\xE9e", worn: "Us\xE9e", trapdoor: "\xC0 trappe", stained: "Tach\xE9e (huile, limaille)" };
 var GROOVES = { dark: "Trait sombre", amber: "Lueur ambre tr\xE8s faible" };
-var params5 = {
+var params = {
   seed: seedParam("Change les glyphes de la rainure, le ton de la dalle, le trac\xE9 de la fissure, la place de la trappe, les taches."),
   variant: choiceParam("\xC9tat", VARIANTS, "Intacte, fissur\xE9e, us\xE9e au centre (passage), \xE0 trappe de 0,6 m, ou tach\xE9e (Atelier)."),
   stone: stoneParam("Pierre de la dalle.", { only: ["blackBasalt", "smoked"] }),
   groove: choiceParam("Rainure", GROOVES, "La rainure de glyphes : un trait sombre, ou une lueur ambre \xE0 peine allum\xE9e.")
 };
-var meta5 = {
+var meta = {
   id: "buildings/structure/glyph-floor-slab",
   name: "Dalle de sol \xE0 glyphes",
   nameEn: "Glyph floor slab",
@@ -3019,16 +2484,16 @@ var meta5 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol (dessous de la dalle), au centre ; dessus \xE0 0,20 m (le monde la pose \xE0 y = \u22120,20) ; la diagonale va de (\u2212x, \u2212z) vers (+x, +z)",
   footprint: { radius: 1.42, height: 0.24 },
   animated: [],
-  params: params5,
-  variants: variantsOf("variant", params5.variant)
+  params,
+  variants: variantsOf("variant", params.variant)
 };
-function create5(given = {}) {
-  const p = resolveParams(meta5.params, given);
+function create(given = {}) {
+  const p = resolveParams(meta.params, given);
   const stone = STONES[p.stone];
   const glyphRng = createRng(p.seed * 7919 + 17);
   const shape = createRng(p.seed * 104729 + 71);
   const noise = createNoise3(p.seed + 5);
-  const half = (SIZE2 - PX) / 2;
+  const half = (SIZE - PX) / 2;
   const top = THICK;
   const trap = p.variant === "trapdoor" ? { x: Math.round(shape.range(-0.3, 0.3) / PX) * PX, z: Math.round(shape.range(-0.3, 0.3) / PX) * PX, s: 0.6 } : null;
   const inTrap = (x, z, margin = 0) => trap && Math.abs(x - trap.x) < trap.s / 2 + margin && Math.abs(z - trap.z) < trap.s / 2 + margin;
@@ -3038,11 +2503,11 @@ function create5(given = {}) {
     if (y2 < top - 0.01) return baseTone + 0.07;
     let t = baseTone;
     if (p.variant === "worn") t += 0.5 * Math.max(0, 1 - Math.hypot(x * 1.2, z) / 1.15) ** 0.9;
-    if (p.variant === "stained") t -= 0.4 * THREE8.MathUtils.smoothstep(stain(x, z), 0.56, 0.66);
+    if (p.variant === "stained") t -= 0.4 * THREE5.MathUtils.smoothstep(stain(x, z), 0.56, 0.66);
     return t;
   };
   const body = withTone(buildBlock([half * 2, THICK - 4e-3, half * 2], [0, (THICK - 4e-3) / 2, 0]), tone);
-  const surface = new THREE8.PlaneGeometry(half * 2, half * 2, 12, 12);
+  const surface = new THREE5.PlaneGeometry(half * 2, half * 2, 12, 12);
   surface.deleteAttribute("uv");
   surface.rotateX(-Math.PI / 2);
   surface.translate(0, top, 0);
@@ -3062,8 +2527,8 @@ function create5(given = {}) {
       const c = Math.cos(a), s = Math.sin(a);
       [dx, dz] = [dx * c - dz * s, dx * s + dz * c];
       const len = shape.range(0.15, 0.32);
-      x = THREE8.MathUtils.clamp(x + dx * len, -half + 0.05, half - 0.05);
-      z = THREE8.MathUtils.clamp(z + dz * len, -half + 0.05, half - 0.05);
+      x = THREE5.MathUtils.clamp(x + dx * len, -half + 0.05, half - 0.05);
+      z = THREE5.MathUtils.clamp(z + dz * len, -half + 0.05, half - 0.05);
       points.push([x, z]);
     }
     const crackLine = (pts) => {
@@ -3080,7 +2545,7 @@ function create5(given = {}) {
     for (let i = 0; i < 3; i++) {
       bx += (dx * Math.cos(ba) - dz * Math.sin(ba)) * 0.16;
       bz += (dx * Math.sin(ba) + dz * Math.cos(ba)) * 0.16;
-      branch.push([THREE8.MathUtils.clamp(bx, -half, half), THREE8.MathUtils.clamp(bz, -half, half)]);
+      branch.push([THREE5.MathUtils.clamp(bx, -half, half), THREE5.MathUtils.clamp(bz, -half, half)]);
     }
     crackLine(branch);
   }
@@ -3091,9 +2556,9 @@ function create5(given = {}) {
       stoneParts.push(withTone(buildBlock([PX * 0.7, 6e-3, PX * 0.7], [x, top + 3e-3, z], [0, shape.range(0, 1.5), 0]), 0.6));
     }
   }
-  const group = new THREE8.Group();
-  group.name = meta5.name;
-  const stoneMesh = new THREE8.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: shape.int(0, 96), id: 20, grain: 0.07 }));
+  const group = new THREE5.Group();
+  group.name = meta.name;
+  const stoneMesh = new THREE5.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: shape.int(0, 96), id: 20, grain: 0.07 }));
   stoneMesh.name = "slab";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
@@ -3131,7 +2596,7 @@ function create5(given = {}) {
   }
   runLine(-edge + 0.1, -edge + 0.1, edge - 0.1, edge - 0.1);
   const grooveMaterial = p.groove === "amber" ? glowMaterial("amber", { level: 1, id: 21 }) : createToonMaterial({ ramp: [stone.ink, stone.ink], steps: [0.5], unlit: true, outline: false, glow: false, id: 21 });
-  const groove = new THREE8.Mesh(mergeGeometries(grooveParts), grooveMaterial);
+  const groove = new THREE5.Mesh(mergeGeometries(grooveParts), grooveMaterial);
   groove.name = "groove";
   group.add(groove);
   if (trap) {
@@ -3150,44 +2615,44 @@ function create5(given = {}) {
     const handle = ring({ radius: 0.05, height: 0.012, thickness: PX * 0.7, segments: 8, y: top + 0.012 });
     handle.translate(x, 0, z + s / 2 - 0.12);
     bronzeParts.push(handle);
-    const bronze = new THREE8.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+    const bronze = new THREE5.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
     bronze.name = "trapdoor";
     bronze.castShadow = true;
     bronze.receiveShadow = true;
     group.add(bronze);
   }
-  group.userData.asset = { id: meta5.id, params: p };
+  group.userData.asset = { id: meta.id, params: p };
   return group;
 }
 
 // src/assets/buildings/structure/glyph-wall.js
 var glyph_wall_exports = {};
 __export(glyph_wall_exports, {
-  create: () => create6,
+  create: () => create2,
   dispose: () => disposeObject,
-  meta: () => meta6,
+  meta: () => meta2,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE9 from "three";
-var DEPTH3 = 0.6;
-var BAND2 = { y0: 1, y1: 1.25 };
+import * as THREE6 from "three";
+var DEPTH = 0.6;
+var BAND = { y0: 1, y1: 1.25 };
 var VARIANTS2 = { plain: "Plein", niche: "Avec niche", conduit: "Avec conduit encastr\xE9" };
 var LININGS = { stone: "Pierre nue", copper: "Doublage de cuivre" };
-var GLYPHS3 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS3 = { lit: 2, dim: 1, off: 0 };
-var params6 = {
+var GLYPHS = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS = { lit: 2, dim: 1, off: 0 };
+var params2 = {
   seed: seedParam("Change l'appareil (hauteur des assises, longueur des blocs, tons), les glyphes du bandeau, la place de la niche ou du conduit."),
   variant: choiceParam("Forme", VARIANTS2, "Plein, avec une niche de 0,6 \xD7 1,2 m, ou avec un conduit vertical o\xF9 passe un tuyau de cuivre."),
   height: numberParam("Hauteur", 5, 4, 14, "Hauteur du mur (5 m dans le Sas, jusqu'\xE0 14 m dans les grandes salles).", { step: 0.5, unit: "m" }),
   width: numberParam("Largeur", 2, 1, 4, "Largeur du module (2 m sur la grille du Complexe).", { step: 0.5, unit: "m" }),
   curve: numberParam("Cintrage", 0, 0, 20, "Rayon de la salle ronde o\xF9 le mur s'inscrit, face vers le centre ; 0 = droit.", { step: 0.5, unit: "m" }),
   lining: choiceParam("Parement", LININGS, "Pierre nue, ou doublage de plaques de cuivre rivet\xE9es (salle de la Cassette)."),
-  glyphs: choiceParam("Glyphes", GLYPHS3, "Le bandeau de glyphes : allum\xE9, en veille (lueur faible) ou \xE9teint."),
+  glyphs: choiceParam("Glyphes", GLYPHS, "Le bandeau de glyphes : allum\xE9, en veille (lueur faible) ou \xE9teint."),
   glow: glowParam("Couleur des glyphes (ambre partout ; cyan pr\xE8s des artefacts ; rouge en alerte)."),
   stone: stoneParam("Pierre du mur.", { only: ["blackBasalt", "smoked"] })
 };
-var meta6 = {
+var meta2 = {
   id: "buildings/structure/glyph-wall",
   name: "Mur \xE0 bandeau de glyphes",
   nameEn: "Glyph band wall",
@@ -3235,17 +2700,17 @@ var meta6 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du mur ; le mur suit l'axe x, la face appareill\xE9e (bandeau, niche) regarde +z ; cintr\xE9, le centre de la salle est en z = +rayon",
   footprint: { radius: 1.05, height: 5 },
   animated: [],
-  params: params6,
-  variants: variantsOf("variant", params6.variant)
+  params: params2,
+  variants: variantsOf("variant", params2.variant)
 };
-function create6(given = {}) {
-  const p = resolveParams(meta6.params, given);
+function create2(given = {}) {
+  const p = resolveParams(meta2.params, given);
   const stone = STONES[p.stone];
   const layout = createRng(p.seed * 7919 + 17);
   const masonryRng = createRng(p.seed * 104729 + 71);
   const glyphRng = createRng(p.seed * 15485863 + 3);
   const W4 = p.width, H2 = p.height;
-  const front = DEPTH3 / 2;
+  const front = DEPTH / 2;
   const curved = p.curve > 0;
   const copper = p.lining === "copper";
   const holes = [];
@@ -3260,9 +2725,9 @@ function create6(given = {}) {
   const masonry = buildMasonry(masonryRng, {
     width: W4,
     height: H2,
-    depth: DEPTH3,
+    depth: DEPTH,
     holes,
-    band: BAND2,
+    band: BAND,
     split: curved ? 0.5 : Infinity,
     facing: !copper
   });
@@ -3276,7 +2741,7 @@ function create6(given = {}) {
       const cx = (h.x0 + h.x1) / 2, cz = front - h.depth / 2;
       for (let y = 0; y < H2 - 0.01; y += 0.5) {
         const len = Math.min(0.5, H2 - y);
-        const pipe = new THREE9.CylinderGeometry(0.06, 0.06, len, 6, 1, true);
+        const pipe = new THREE6.CylinderGeometry(0.06, 0.06, len, 6, 1, true);
         pipe.deleteAttribute("uv");
         pipe.translate(cx, y + len / 2, cz);
         const streak = layout.range(-0.5, 0.5);
@@ -3297,7 +2762,7 @@ function create6(given = {}) {
       }
       return list;
     };
-    const rows = [[0, BAND2.y0], [BAND2.y1, Math.min(H2, BAND2.y1 + 2.2)], [Math.min(H2, BAND2.y1 + 2.2), H2]].filter(([a, b]) => b - a > 0.2);
+    const rows = [[0, BAND.y0], [BAND.y1, Math.min(H2, BAND.y1 + 2.2)], [Math.min(H2, BAND.y1 + 2.2), H2]].filter(([a, b]) => b - a > 0.2);
     const plates = (a, b, ya, yb) => {
       const n = Math.max(1, Math.round((b - a) / 1));
       for (let k = 0; k < n; k++) {
@@ -3321,7 +2786,7 @@ function create6(given = {}) {
   }
   let bandSpans = [[-W4 / 2, W4 / 2]];
   for (const h of holes) {
-    const y = (BAND2.y0 + BAND2.y1) / 2;
+    const y = (BAND.y0 + BAND.y1) / 2;
     if (y < h.y0 || y > h.y1) continue;
     bandSpans = bandSpans.flatMap(([a, b]) => h.x1 <= a || h.x0 >= b ? [[a, b]] : [...h.x0 > a ? [[a, h.x0]] : [], ...h.x1 < b ? [[h.x1, b]] : []]);
   }
@@ -3331,619 +2796,54 @@ function create6(given = {}) {
     strip.translate((a + b) / 2, 1.1 - PX, masonry.bandFace);
     glowParts.push(strip);
   }
-  const group = new THREE9.Group();
-  group.name = meta6.name;
+  const group = new THREE6.Group();
+  group.name = meta2.name;
   const bend = (g) => curved ? bendAroundY(g, p.curve, { concave: true }) : g;
-  const stoneMesh = new THREE9.Mesh(bend(mergeToned(stoneParts)), stoneMaterial(stone, { seed: layout.int(0, 96), id: 20, grain: 0.06 }));
+  const stoneMesh = new THREE6.Mesh(bend(mergeToned(stoneParts)), stoneMaterial(stone, { seed: layout.int(0, 96), id: 20, grain: 0.06 }));
   stoneMesh.name = "wall";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
   if (glowParts.length) {
-    const glyphs = new THREE9.Mesh(bend(mergeToned(glowParts)), glowMaterial(p.glow, { level: LEVELS3[p.glyphs], id: 21 }));
+    const glyphs = new THREE6.Mesh(bend(mergeToned(glowParts)), glowMaterial(p.glow, { level: LEVELS[p.glyphs], id: 21 }));
     glyphs.name = "glyphs";
     group.add(glyphs);
   }
   if (metalParts.length) {
-    const metal = new THREE9.Mesh(bend(mergeToned(metalParts)), metalMaterial(METALS.oxidizedCopper, { id: 22, tone: true }));
+    const metal = new THREE6.Mesh(bend(mergeToned(metalParts)), metalMaterial(METALS.oxidizedCopper, { id: 22, tone: true }));
     metal.name = copper ? "copper-lining" : "pipe";
     metal.castShadow = true;
     metal.receiveShadow = true;
     group.add(metal);
   }
-  group.userData.asset = { id: meta6.id, params: p };
-  return group;
-}
-
-// src/assets/buildings/structure/iris-door.js
-import * as THREE10 from "three";
-var DEG = Math.PI / 180;
-var CY = 1.4;
-var R_OPEN = 1.4;
-var R_RING = 1.9;
-var R_BAND = 2.05;
-var R_FRAME = 2.3;
-var HALF = 2.25;
-var TOP = 3.65;
-var SILL = 0.2;
-var WALL = 6;
-var DEPTH4 = 0.6;
-var BAND3 = { y0: 1, y1: 1.25 };
-var BLADES = 12;
-var RING = 12;
-var LOCK0 = 13;
-var FIXED = 255;
-var OPEN_ANGLE = -54 * DEG;
-var RING_TURN = 15 * DEG;
-var LOCK_TRAVEL = 0.6;
-var OPEN_TIME = 5.2;
-var CLOSE_TIME = 3.2;
-var STATES2 = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
-var WEAR = { patinated: "Patin\xE9e", heavy: "Tr\xE8s us\xE9e (suie, lames ternies)" };
-var params7 = {
-  seed: seedParam("Change les glyphes des lames et des voussoirs, l'ordre et le sens de la cascade, l'appareil du mur, les tons des lames et des pierres."),
-  state: choiceParam("\xC9tat", STATES2, "Ferm\xE9e (glyphes \xE9teints, m\xE9daillon qui respire), ouverte (lames repli\xE9es en couronne), ou en boucle pour regarder la s\xE9quence. Pilotable : group.userData.door."),
-  glow: glowParam("Couleur des glyphes et du m\xE9daillon.", { only: ["amber", "cyan"] }),
-  wear: choiceParam("Usure", WEAR, "Patin\xE9e, ou tr\xE8s us\xE9e : plus de suie sur le mur et le cadre, lames plus ternies et in\xE9gales."),
-  wall: choiceParam("Mur", { on: "Avec son pan de mur (6 m)", off: "Cadre seul" }, "La porte livr\xE9e avec son pan de mur de 6 m, ou le seul bloc du cadre (pour l'encastrer ailleurs)."),
-  height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du pan de mur autour de la porte.", { step: 0.5, unit: "m" }),
-  stone: stoneParam("Pierre du mur et du cadre.", { only: ["blackBasalt", "smoked"] })
-};
-var meta7 = {
-  id: "buildings/structure/iris-door",
-  name: "Porte-Iris",
-  nameEn: "Iris door",
-  category: "buildings",
-  subcategory: "structure",
-  description: "L'entr\xE9e du Sas du Complexe : anneau de basalte \xE0 voussoirs grav\xE9s encastr\xE9 dans un pan de mur de 6 m, anneau de bronze cr\xE9nel\xE9 qui tourne, douze lames de bronze en moulinet qui s'\xE9cartent en cascade pendant que leurs glyphes s'allument, m\xE9daillon de laiton \xE0 couronne de points qui respire, quatre verrous. Ferm\xE9e, ouverte, ou pilot\xE9e par le sc\xE9nario.",
-  tags: [
-    "porte-iris",
-    "iris",
-    "porte",
-    "diaphragme",
-    "lames",
-    "anneau rotatif",
-    "verrous",
-    "m\xE9daillon",
-    "voussoirs",
-    "glyphes",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "entr\xE9e",
-    "h\xE9ros",
-    "anim\xE9",
-    "pilotable",
-    "int\xE9rieur",
-    "iris door",
-    "aperture",
-    "doorway",
-    "blades",
-    "rotating ring",
-    "bolts",
-    "medallion",
-    "arch stones",
-    "glyph marks",
-    "ancient complex",
-    "ancient-tech",
-    "entrance",
-    "hero asset",
-    "animated",
-    "scriptable",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de l'ouverture ; le mur suit l'axe x (6 m), face avant en +z ; centre de l'iris \xE0 1,40 m, seuil \xE0 0,20 m, bas de l'anneau sous le sol",
-  footprint: { radius: 3.05, height: 5 },
-  animated: ["door", "glow"],
-  params: params7,
-  variants: variantsOf("state", params7.state)
-};
-var polar = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
-var clamp01 = (t) => Math.min(1, Math.max(0, t));
-var ease = (t) => t * t * (3 - 2 * t);
-function create7(given = {}) {
-  const p = resolveParams(meta7.params, given);
-  const stone = STONES[p.stone];
-  const rng = createRng(p.seed * 7919 + 23);
-  const masonryRng = createRng(p.seed * 104729 + 41);
-  const glyphRng = createRng(p.seed * 15485863 + 11);
-  const heavy = p.wear === "heavy";
-  const H2 = Math.max(p.height, TOP + 0.35);
-  const front = DEPTH4 / 2;
-  const sootAt = soot(H2 * 0.45, H2, heavy ? -0.38 : -0.24);
-  const stoneParts = [];
-  const metal = [];
-  const glow = [];
-  const glowGroups = [];
-  let glowCount = 0;
-  const addGlow = (g, part, kind, index) => {
-    const count = g.attributes.position.count;
-    glow.push([withShade(g, 0, 4), part]);
-    glowGroups.push({ start: glowCount, count, kind, index });
-    glowCount += count;
-  };
-  let bandFace = front - PX;
-  if (p.wall === "on") {
-    const masonry = buildMasonry(masonryRng, {
-      width: WALL,
-      height: H2,
-      depth: DEPTH4,
-      band: BAND3,
-      soot: heavy ? -0.36 : -0.24,
-      holes: [{ x0: -HALF, x1: HALF, y0: 0, y1: TOP }]
-    });
-    stoneParts.push(...masonry.parts);
-    bandFace = masonry.bandFace;
-  }
-  const shape = new THREE10.Shape();
-  shape.moveTo(-HALF, 0);
-  shape.lineTo(HALF, 0);
-  shape.lineTo(HALF, TOP);
-  shape.lineTo(-HALF, TOP);
-  shape.lineTo(-HALF, 0);
-  const hole = new THREE10.Path();
-  const a0 = Math.asin((SILL - CY) / R_RING);
-  const steps = 48;
-  for (let i = 0; i <= steps; i++) {
-    const a = a0 + (Math.PI - 2 * a0) * i / steps;
-    const [x, y] = polar(R_RING, a);
-    if (i === 0) hole.moveTo(x, y + CY);
-    else hole.lineTo(x, y + CY);
-  }
-  hole.closePath();
-  shape.holes.push(hole);
-  const frame = plain(new THREE10.ExtrudeGeometry(shape, { depth: DEPTH4, bevelEnabled: false, curveSegments: 1 }));
-  frame.translate(0, 0, -DEPTH4 / 2);
-  stoneParts.push(withTone(frame, (x, y) => 0.02 + sootAt(x, y)));
-  const chord = Math.sqrt(R_RING * R_RING - (CY - SILL) ** 2);
-  stoneParts.push(withTone(buildBlock([chord * 2 + 0.06, SILL + 0.01, DEPTH4 + PX * 2], [0, (SILL + 0.01) / 2, 0]), (x, y, z, nx, ny) => ny > 0.9 ? 0.16 - 0.1 * Math.min(1, Math.abs(x) / chord) : 0.04));
-  const VOUSSOIRS = 16;
-  for (let i = 0; i < VOUSSOIRS; i++) {
-    const span = Math.PI * 2 / VOUSSOIRS;
-    const mid = Math.PI / 2 + i * span;
-    if (CY + Math.sin(mid) * (R_BAND + R_FRAME) / 2 < -0.1) continue;
-    const gap = PX / R_FRAME;
-    const g = arcBlock({ r0: R_BAND, r1: R_FRAME, a0: mid - span / 2 + gap / 2, a1: mid + span / 2 - gap / 2, z0: front - 0.02, z1: front + 0.06, segments: 2 });
-    g.translate(0, CY, 0);
-    const tone = 0.3 + rng.range(-0.1, 0.06);
-    stoneParts.push(withTone(g, (x, y) => tone + sootAt(x, y) * 0.6));
-    if (CY + Math.sin(mid) * R_FRAME < 0.35) continue;
-    const strip = glyphStrip(glyphRng, { length: 0.42, rows: 2 });
-    strip.translate(0, -PX, 0);
-    strip.rotateZ(mid - Math.PI / 2);
-    const [gx, gy] = polar((R_BAND + R_FRAME) / 2, mid);
-    strip.translate(gx, gy + CY, front + 0.06);
-    const order = Math.min(i, VOUSSOIRS - i);
-    addGlow(strip, FIXED, "frame", order / (VOUSSOIRS / 2));
-  }
-  if (p.wall === "on") {
-    for (const s of [-1, 1]) {
-      const strip = glyphStrip(glyphRng, { length: WALL / 2 - HALF - 0.16, rows: 2 });
-      strip.translate(s * (WALL / 2 + HALF) / 2, 1.1 - PX, bandFace);
-      addGlow(strip, FIXED, "band", 0);
-    }
-  }
-  const band = arcBlock({ r0: R_RING, r1: R_BAND, a0: 0, a1: Math.PI * 2, z0: front - 0.04, z1: front + 0.03, segments: 40 });
-  band.translate(0, CY, 0);
-  metal.push([withTone(band, 0.2), FIXED]);
-  for (let i = 0; i < 24; i++) {
-    const a = i / 24 * Math.PI * 2 + Math.PI / 24;
-    const [x, y] = polar((R_RING + R_BAND) / 2, a);
-    if (y + CY < 0.05) continue;
-    metal.push([withTone(buildBlock([PX, PX, PX], [x, y + CY, front + 0.03 + PX / 2]), 0.3), FIXED]);
-  }
-  const SEG = 24;
-  for (const [z0, z1] of [[0.09, 0.22], [-0.22, -0.09]]) {
-    const isFront = z0 > 0;
-    for (let i = 0; i < SEG; i++) {
-      const a = i / SEG * Math.PI * 2;
-      const g = arcBlock({ r0: R_OPEN, r1: R_RING, a0: a, a1: a + Math.PI * 2 / SEG, z0, z1, segments: 1 });
-      const tone = (i % 2 ? -0.12 : -0.24) + rng.range(-0.03, 0.03) - (heavy ? 0.06 : 0);
-      withTone(g, (x, y, z, nx, ny) => nx * x + ny * y < -0.8 * Math.hypot(x, y) ? -0.75 : tone);
-      g.translate(0, CY, 0);
-      metal.push([g, RING]);
-      const ta = a + Math.PI * 2 / SEG / 4;
-      const tooth = arcBlock({ r0: R_OPEN - PX, r1: R_OPEN + 0.01, a0: ta, a1: ta + Math.PI * 2 / SEG / 2, z0: z0 + 0.01, z1: z1 - 0.01, segments: 1 });
-      tooth.translate(0, CY, 0);
-      metal.push([withTone(tooth, 0.14), RING]);
-      if (isFront) {
-        const [x, y] = polar(R_RING - 0.1, a + Math.PI / SEG);
-        metal.push([withTone(buildBlock([PX, PX, PX * 0.6], [x, y + CY, z1 + PX * 0.3]), 0.32), RING]);
-      }
-    }
-  }
-  const locks = [];
-  for (let m = 0; m < 4; m++) {
-    const a = Math.PI / 2 - m * Math.PI / 2;
-    const dir = new THREE10.Vector3(Math.cos(a), Math.sin(a), 0);
-    const z = 0.25;
-    const from = new THREE10.Vector3(0, CY, z).addScaledVector(dir, R_OPEN - 0.18);
-    const to = new THREE10.Vector3(0, CY, z).addScaledVector(dir, R_RING + 0.1);
-    metal.push([withTone(beam(from, to, 0.1, 0.06, 0, new THREE10.Vector3(0, 0, 1)), 0.1), LOCK0 + m]);
-    const head = new THREE10.Vector3(0, CY, z + 0.01).addScaledVector(dir, R_OPEN - 0.14);
-    metal.push([withTone(buildBlock([0.14, 0.14, 0.08], [head.x, head.y, head.z]), 0.22), LOCK0 + m]);
-    const box2 = new THREE10.Vector3(0, CY, front + 0.05).addScaledVector(dir, (R_RING + R_BAND) / 2);
-    metal.push([withTone(beam(box2.clone().addScaledVector(dir, -0.09), box2.clone().addScaledVector(dir, 0.09), 0.2, 0.06, 0, new THREE10.Vector3(0, 0, 1)), 0), FIXED]);
-    locks.push(dir);
-  }
-  const bladeOutline = [polar(1.62, -18 * DEG), polar(1.62, 0), polar(1.62, 18 * DEG), polar(0.14, 100 * DEG), polar(0.1, 40 * DEG)];
-  const trailA = new THREE10.Vector2(...bladeOutline[0]);
-  const trailB = new THREE10.Vector2(...bladeOutline[4]);
-  const trailDir = trailB.clone().sub(trailA).normalize();
-  const bladeFront = (x, y) => {
-    const d = (x - trailA.x) * -trailDir.y + (y - trailA.y) * trailDir.x;
-    return 0.03 + 0.045 * clamp01(Math.abs(d) / 0.95);
-  };
-  const pivots = [];
-  const bladeTone = Array.from({ length: BLADES }, (_, k) => (k % 2 ? 0.05 : -0.04) + rng.range(-0.05, 0.05) - (heavy ? rng.range(0, 0.12) : 0));
-  for (let k = 0; k < BLADES; k++) {
-    const ak = Math.PI / 2 + k * Math.PI * 2 / BLADES;
-    const place = (g) => {
-      g.rotateZ(ak);
-      g.translate(0, CY, 0);
-      return g;
-    };
-    const back = k % 2 ? -0.045 : -0.035;
-    const plate2 = slantPlate(bladeOutline, back, bladeFront);
-    const tone = bladeTone[k];
-    withTone(plate2, (x, y, z, nx, ny, nz) => tone + (nz > 0.5 ? 0.14 * (1 - Math.min(1, Math.hypot(x, y) / 1.5)) : -0.1));
-    metal.push([place(plate2), k]);
-    const la = new THREE10.Vector2(...polar(1.5, 18 * DEG));
-    const lb = new THREE10.Vector2(...polar(0.32, 92 * DEG));
-    const inset = new THREE10.Vector2(...polar(PX * 0.5, 18 * DEG - Math.PI / 2));
-    const a3 = new THREE10.Vector3(la.x + inset.x, la.y + inset.y, 0);
-    const b3 = new THREE10.Vector3(lb.x + inset.x, lb.y + inset.y, 0);
-    a3.z = bladeFront(a3.x, a3.y) + 4e-3;
-    b3.z = bladeFront(b3.x, b3.y) + 4e-3;
-    metal.push([place(withTone(beam(a3, b3, PX, 0.012, 0, new THREE10.Vector3(0, 0, 1)), tone + 0.32)), k]);
-    const runs = straightGlyphRuns(glyphRng, 3, 3);
-    const cells = [];
-    const gc = new THREE10.Vector2(...polar(1.05, 10 * DEG));
-    const radial = gc.clone().normalize();
-    const tangent = new THREE10.Vector2(-radial.y, radial.x);
-    for (const [c, r, n] of runs) {
-      const u = (c + n / 2 - 1.5) * PX, v = (1.5 - r - 0.5) * PX;
-      const x = gc.x + tangent.x * u + radial.x * v, y = gc.y + tangent.y * u + radial.y * v;
-      const cell = buildBlock([n * PX, PX, 0.016], [0, 0, 0]);
-      cell.rotateZ(Math.atan2(tangent.y, tangent.x));
-      cell.translate(x, y, bladeFront(x, y) + 6e-3);
-      cells.push(cell);
-    }
-    if (cells.length) addGlow(place(mergeToned(cells)), k, "blade", k);
-    const sa = 60 * DEG;
-    const sector = slantPlate([[0, 0], polar(0.32, sa - 15 * DEG), polar(0.32, sa), polar(0.32, sa + 15 * DEG)], 0.08, () => 0.125);
-    metal.push([place(withTone(sector, (x, y, z, nx, ny, nz) => nz > 0.5 ? 0.34 : 0.1)), k]);
-    if (k === 0) {
-      const needle = beam(new THREE10.Vector3(...polar(0.07, sa), 0.13), new THREE10.Vector3(...polar(0.28, sa), 0.13), PX * 0.8, 0.012, 0, new THREE10.Vector3(0, 0, 1));
-      metal.push([place(withTone(needle, -0.85)), k]);
-      addGlow(place(buildBlock([PX * 1.6, PX * 1.6, 0.03], [0, 0, 0.135])), k, "crown", k);
-    }
-    const [dx, dy] = polar(0.42, sa);
-    addGlow(place(buildBlock([PX * 1.2, PX * 1.2, 0.02], [dx, dy, bladeFront(dx, dy) + 0.01])), k, "crown", k);
-    pivots.push(new THREE10.Vector3(...polar(1.6, ak - 18 * DEG), 0).add(new THREE10.Vector3(0, CY, 0)));
-  }
-  const group = new THREE10.Group();
-  group.name = meta7.name;
-  const stoneMesh = new THREE10.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
-  stoneMesh.name = "stone";
-  stoneMesh.castShadow = true;
-  stoneMesh.receiveShadow = true;
-  group.add(stoneMesh);
-  const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE10.Mesh(metalMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 21, tone: true }));
-  metalMesh.name = "bronze";
-  metalMesh.castShadow = true;
-  metalMesh.receiveShadow = true;
-  group.add(metalMesh);
-  const glowMerged = mergeParts(glow);
-  const glowMesh = new THREE10.Mesh(glowMerged.geometry, glowMixMaterial(glowLevels(p.glow), { id: 22 }));
-  glowMesh.name = "glow";
-  group.add(glowMesh);
-  const metalRig = createRigidParts(metalMerged.geometry, metalMerged.partOf, LOCK0 + 4);
-  const glowRig = createRigidParts(glowMerged.geometry, glowMerged.partOf, LOCK0 + 4);
-  const shade = glowMerged.geometry.attributes.aShade;
-  const firstBlade = rng.int(0, BLADES - 1);
-  const sense = rng.chance(0.5) ? 1 : -1;
-  const bladeStart = Array.from({ length: BLADES }, (_, k) => 0.24 + ((k - firstBlade) * sense + BLADES) % BLADES * 0.042);
-  const BLADE_SPAN = 0.3;
-  const center = new THREE10.Vector3(0, CY, 0);
-  const tmp = new THREE10.Matrix4();
-  const aroundZ = (m, pivot, angle) => {
-    m.makeTranslation(pivot.x, pivot.y, 0);
-    m.multiply(tmp.makeRotationZ(angle));
-    m.multiply(tmp.makeTranslation(-pivot.x, -pivot.y, 0));
-  };
-  let shownPose = -1;
-  const pose = (s) => {
-    if (Math.abs(s - shownPose) < 1e-4) return;
-    shownPose = s;
-    const lockT = ease(clamp01(s / 0.11));
-    const ringT = ease(clamp01((s - 0.11) / 0.12));
-    for (const rig of [metalRig, glowRig]) {
-      for (let k = 0; k < BLADES; k++) aroundZ(rig.matrices[k], pivots[k], OPEN_ANGLE * ease(clamp01((s - bladeStart[k]) / BLADE_SPAN)));
-      aroundZ(rig.matrices[RING], center, -RING_TURN * ringT);
-      locks.forEach((dir, m) => rig.matrices[LOCK0 + m].makeTranslation(dir.x * LOCK_TRAVEL * lockT, dir.y * LOCK_TRAVEL * lockT, 0));
-      rig.apply();
-    }
-  };
-  const levels = glowGroups.map(() => -1);
-  const light = (s, time) => {
-    const breath = Math.sin(time * Math.PI * 2 / 3.2) > 0.2 ? 2 : 1;
-    let changed = false;
-    glowGroups.forEach((g, i) => {
-      let level;
-      if (g.kind === "band") level = s > 0.5 ? 2 : 1;
-      else if (g.kind === "frame") level = s > 0.01 + 0.2 * g.index ? 2 : 0;
-      else if (g.kind === "blade") level = s > bladeStart[g.index] ? s >= 1 ? 2 : 3 : 0;
-      else level = s <= 0 ? breath : s < 0.24 ? 3 : 2;
-      if (heavy && g.kind === "frame" && g.index > 0.85) level = Math.min(level, 1);
-      if (level === levels[i]) return;
-      levels[i] = level;
-      shade.array.fill((level + 0.5) / 4, g.start, g.start + g.count);
-      changed = true;
-    });
-    if (changed) shade.needsUpdate = true;
-  };
-  let tween = null;
-  let cycling = p.state === "cycle";
-  const door = {
-    opening: { width: 2 * Math.sqrt(R_OPEN * R_OPEN - (CY - SILL) ** 2), height: CY + R_OPEN, x0: -R_OPEN, x1: R_OPEN, sill: SILL, radius: R_OPEN, center: CY },
-    openness: p.state === "open" ? 1 : 0,
-    get blocking() {
-      return this.openness < 0.9;
-    },
-    open() {
-      tween = { from: door.openness, to: 1, start: sharedUniforms.uTime.value };
-    },
-    close() {
-      tween = { from: door.openness, to: 0, start: sharedUniforms.uTime.value };
-    },
-    setOpen(t) {
-      tween = null;
-      cycling = false;
-      door.openness = clamp01(t);
-      pose(door.openness);
-      light(door.openness, sharedUniforms.uTime.value);
-    }
-  };
-  pose(door.openness);
-  light(door.openness, 0);
-  const baseUpdate = group.updateMatrixWorld.bind(group);
-  let lastTime = -1;
-  group.updateMatrixWorld = (force) => {
-    const time = sharedUniforms.uTime.value;
-    if (time !== lastTime) {
-      lastTime = time;
-      if (tween) {
-        cycling = false;
-        const duration = (tween.to > tween.from ? OPEN_TIME : CLOSE_TIME) * Math.abs(tween.to - tween.from) || 1;
-        const k = Math.min(1, (time - tween.start) / duration);
-        door.openness = tween.from + (tween.to - tween.from) * k;
-        if (k >= 1) tween = null;
-      } else if (cycling) {
-        const u = time % 15;
-        door.openness = u < 3 ? 0 : u < 8.2 ? (u - 3) / OPEN_TIME : u < 11.8 ? 1 : 1 - (u - 11.8) / CLOSE_TIME;
-      }
-      pose(door.openness);
-      light(door.openness, time);
-    }
-    baseUpdate(force);
-  };
-  group.userData.door = door;
-  group.userData.asset = { id: meta7.id, params: p };
-  return group;
-}
-
-// src/assets/buildings/structure/vent-grate.js
-var vent_grate_exports = {};
-__export(vent_grate_exports, {
-  create: () => create8,
-  dispose: () => disposeObject,
-  meta: () => meta8,
-  setWind: () => setWind,
-  tick: () => tick
-});
-import * as THREE11 from "three";
-var MODELS2 = { wall: "Grille murale (0,8 m)", floor: "Caillebotis droit (2 \xD7 2 m)", "floor-curved": "Caillebotis courbe (anneau)" };
-var LIGHTS = { on: "Allum\xE9e", standby: "En veille", off: "\xC9teinte" };
-var LEVELS4 = { on: 2, standby: 1, off: 0 };
-var params8 = {
-  seed: seedParam("Change la patine barreau par barreau, les barreaux tordus ou noircis, le plot manquant."),
-  model: choiceParam("Mod\xE8le", MODELS2, "Grille d'a\xE9ration murale du Sas, ou caillebotis de sol du C\u0153ur (droit ou courbe)."),
-  light: choiceParam("Lueur derri\xE8re", LIGHTS, "La lueur vue au travers : allum\xE9e, en veille ou \xE9teinte (fond sombre)."),
-  glow: glowParam("Couleur de la lueur : ambre (machines, Sas) ou cyan (fosse d'\xE9nergie du C\u0153ur).", { only: ["amber", "cyan"] }),
-  height: numberParam("Hauteur", 0.6, 0.2, 3, "Grille murale : hauteur de son centre.", { step: 0.05, unit: "m" }),
-  radius: numberParam("Rayon", 4, 2, 10, "Caillebotis courbe : rayon int\xE9rieur de l'anneau (le module couvre 2 m de large et environ 2 m d'arc).", { step: 0.25, unit: "m" })
-};
-var meta8 = {
-  id: "buildings/structure/vent-grate",
-  name: "Grille et caillebotis",
-  nameEn: "Vent grate and floor grating",
-  category: "buildings",
-  subcategory: "structure",
-  description: "Grilles de bronze du Complexe, perc\xE9es pour de vrai : grille d'a\xE9ration murale \xE0 damier d'un pixel et lueur ambre derri\xE8re (Sas), ou caillebotis de sol de 2 \xD7 2 m \xE0 quadrillage, droit ou courbe pour l'anneau autour de la fosse du C\u0153ur, praticable. Lueur ambre ou cyan, allum\xE9e, en veille ou \xE9teinte. Fiches SAS-12, COE-12.",
-  tags: [
-    "grille",
-    "a\xE9ration",
-    "ventilation",
-    "caillebotis",
-    "damier",
-    "quadrillage",
-    "bronze",
-    "lueur",
-    "anneau",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "modulaire",
-    "praticable",
-    "int\xE9rieur",
-    "vent grate",
-    "air vent",
-    "floor grating",
-    "checkerboard",
-    "grid",
-    "glow",
-    "curved ring",
-    "ancient complex",
-    "ancient-tech",
-    "modular",
-    "walkable",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; murale : origine au sol au pied du mur (mur en z = 0, la grille regarde +z), centre \xE0 `height` ; caillebotis : origine au sol, au centre, dessus \xE0 0,06 m ; courbe : l'anneau a son centre en z = +radius + 1 (c\xF4t\xE9 +z)",
-  footprint: { radius: 1.45, height: 1.1 },
-  animated: [],
-  params: params8,
-  variants: variantsOf("model", params8.model)
-};
-function create8(given = {}) {
-  const p = resolveParams(meta8.params, given);
-  const rng = createRng(p.seed * 7919 + 67);
-  const bronze = [];
-  const glowParts = [];
-  const patina = () => rng.range(-0.12, 0.08);
-  if (p.model === "wall") {
-    const S = 0.8, T2 = 0.1, h = p.height;
-    const zFront = T2;
-    const f = PX * 2;
-    bronze.push(withTone(buildBlock([S, f, T2], [0, h + S / 2 - f / 2, T2 / 2]), 0.1));
-    bronze.push(withTone(buildBlock([S, f, T2], [0, h - S / 2 + f / 2, T2 / 2]), -0.05));
-    for (const s of [-1, 1]) bronze.push(withTone(buildBlock([f, S - 2 * f, T2], [s * (S / 2 - f / 2), h, T2 / 2]), 0));
-    bronze.push(withTone(buildBlock([S - 2 * f, S - 2 * f, 0.01], [0, h, 5e-3]), -0.8));
-    const inner = S - 2 * f;
-    const n = Math.floor(inner / PX);
-    const cell = inner / n;
-    const bent = rng.int(0, n - 1);
-    const broken = new Set(Array.from({ length: rng.int(0, 3) }, () => `${rng.int(1, n - 2)},${rng.int(1, n - 2)}`));
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) {
-        if ((i + j) % 2 || broken.has(`${i},${j}`)) continue;
-        const x = -inner / 2 + (i + 0.5) * cell, y = h - inner / 2 + (j + 0.5) * cell;
-        const dent = j === bent && i > n * 0.3 && i < n * 0.7 ? 0.012 : 0;
-        bronze.push(withTone(buildBlock([cell * 1.02, cell * 1.02, 0.02], [x, y, zFront - 0.02 - dent]), j / n * 0.12 - 0.08 - (dent ? 0.2 : 0)));
-      }
-    }
-    const missing = rng.chance(0.35) ? rng.int(0, 3) : -1;
-    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], k) => {
-      const pos = [sx * (S / 2 - f / 2), h + sy * (S / 2 - f / 2), zFront];
-      if (k === missing) bronze.push(withTone(buildBlock([PX * 0.8, PX * 0.8, 4e-3], [pos[0], pos[1], zFront + 2e-3]), -0.9));
-      else bronze.push(withTone(orient(plain(new THREE11.CylinderGeometry(PX * 0.7, PX * 0.8, 0.03, 6)), [pos[0], pos[1], zFront + 0.015], [0, 0, 1]), 0.35));
-    });
-    glowParts.push(buildBlock([inner, inner, 5e-3], [0, h, 0.03]));
-  } else if (p.model === "floor") {
-    const S = 2 - PX, T2 = 0.06;
-    const f = PX * 1.5;
-    for (const s of [-1, 1]) {
-      bronze.push(withTone(buildBlock([S, T2, f], [0, T2 / 2, s * (S / 2 - f / 2)]), 0.05));
-      bronze.push(withTone(buildBlock([f, T2, S - 2 * f], [s * (S / 2 - f / 2), T2 / 2, 0]), 0));
-    }
-    const step = PX * 2;
-    const n = Math.round((S - 2 * f) / step);
-    const pitch = (S - 2 * f) / n;
-    for (let i = 1; i < n; i++) {
-      const x = -S / 2 + f + i * pitch;
-      const dark = rng.chance(0.12) ? -0.3 : 0;
-      bronze.push(withTone(buildBlock([PX * 0.5, T2 - 5e-3, S - 2 * f], [x + rng.range(-6e-3, 6e-3), (T2 - 5e-3) / 2, 0]), patina() + dark));
-    }
-    const gone = rng.int(1, n - 1);
-    const goneToo = rng.chance(0.5) ? gone : -1;
-    for (let j = 1; j < n; j++) {
-      if (j === goneToo) continue;
-      const z = -S / 2 + f + j * pitch;
-      bronze.push(withTone(buildBlock([S - 2 * f, T2 * 0.5, PX * 0.5], [0, T2 - T2 * 0.25, z]), patina() - 0.1));
-    }
-    glowParts.push(buildBlock([S - 2 * f, 4e-3, S - 2 * f], [0, 2e-3, 0]));
-  } else {
-    const R0 = p.radius, R1 = p.radius + 2 - PX, T2 = 0.06;
-    const Rm = (R0 + R1) / 2;
-    const span = 2 / Rm;
-    const cz = Rm;
-    const point = (r, a, y) => new THREE11.Vector3(Math.sin(a) * r, y, cz - Math.cos(a) * r);
-    const arc = (r, y, w, h, tone, segments) => {
-      for (let k = 0; k < segments; k++) {
-        const a0 = -span / 2 + k / segments * span, a1 = -span / 2 + (k + 1) / segments * span;
-        bronze.push(withTone(beam(point(r, a0, y), point(r, a1, y), w, h), tone));
-      }
-    };
-    const f = PX * 1.5;
-    arc(R0 + f / 2, T2 / 2, f, T2, 0.05, 8);
-    arc(R1 - f / 2, T2 / 2, f, T2, 0.05, 8);
-    for (const s of [-1, 1]) bronze.push(withTone(beam(point(R0, s * span / 2, T2 / 2), point(R1, s * span / 2, T2 / 2), f, T2), 0));
-    const radials = Math.round(Rm * span / (PX * 2));
-    for (let i = 1; i < radials; i++) {
-      const a = -span / 2 + i / radials * span;
-      bronze.push(withTone(beam(point(R0 + f, a, (T2 - 5e-3) / 2), point(R1 - f, a, (T2 - 5e-3) / 2), PX * 0.5, T2 - 5e-3), patina() + (rng.chance(0.12) ? -0.3 : 0)));
-    }
-    const rings = Math.round((R1 - R0 - 2 * f) / (PX * 2));
-    const gone = rng.chance(0.5) ? rng.int(1, rings - 1) : -1;
-    for (let j = 1; j < rings; j++) if (j !== gone) arc(R0 + f + j / rings * (R1 - R0 - 2 * f), T2 - T2 * 0.25, PX * 0.5, T2 * 0.5, patina() - 0.1, 6);
-    const shape = [];
-    const segs = 10;
-    for (let k = 0; k <= segs; k++) shape.push(point(R0 + f, -span / 2 + k / segs * span, 0));
-    for (let k = segs; k >= 0; k--) shape.push(point(R1 - f, -span / 2 + k / segs * span, 0));
-    const positions = [], normals = [], index = [];
-    for (const v of shape) positions.push(v.x, 2e-3, v.z), normals.push(0, 1, 0);
-    const m = segs + 1;
-    for (let k = 0; k < segs; k++) {
-      const a = k, b = k + 1, c = 2 * m - 1 - (k + 1), d = 2 * m - 1 - k;
-      index.push(a, b, c, a, c, d);
-    }
-    const g = new THREE11.BufferGeometry();
-    g.setAttribute("position", new THREE11.Float32BufferAttribute(positions, 3));
-    g.setAttribute("normal", new THREE11.Float32BufferAttribute(normals, 3));
-    g.setIndex(index);
-    glowParts.push(g);
-  }
-  const group = new THREE11.Group();
-  group.name = meta8.name;
-  const metal = new THREE11.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
-  metal.name = "grate";
-  metal.castShadow = true;
-  metal.receiveShadow = true;
-  group.add(metal);
-  const level = LEVELS4[p.light];
-  const glow = new THREE11.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level, id: 40 }));
-  glow.name = "glow";
-  if (level === 0) glow.visible = p.model === "wall";
-  group.add(glow);
-  if (p.model !== "wall") group.userData.walkable = { top: 0.06 };
-  group.userData.asset = { id: meta8.id, params: p };
+  group.userData.asset = { id: meta2.id, params: p };
   return group;
 }
 
 // src/assets/furniture/lighting/filament-lamp.js
 var filament_lamp_exports = {};
 __export(filament_lamp_exports, {
-  create: () => create9,
+  create: () => create3,
   dispose: () => disposeObject,
-  meta: () => meta9,
+  meta: () => meta3,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE12 from "three";
+import * as THREE7 from "three";
 var MOUNTS = { hanging: "Suspendue (cha\xEEne)", wall: "Applique murale" };
-var STATES3 = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
+var STATES = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
 var HALOS = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
-var BASE2 = { lit: 2, dim: 1, off: 0 };
-var params9 = {
+var BASE = { lit: 2, dim: 1, off: 0 };
+var params3 = {
   seed: seedParam("Change le galbe de la cage, un barreau tordu ou manquant, le ton du bronze, le rythme du scintillement."),
   mount: choiceParam("Pose", MOUNTS, "Suspendue \xE0 une cha\xEEne (Sas), ou applique sur une console murale (Galerie, une par trav\xE9e)."),
-  state: choiceParam("\xC9tat", STATES3, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte (verre ambre sombre)."),
+  state: choiceParam("\xC9tat", STATES, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte (verre ambre sombre)."),
   glow: glowParam("Couleur du filament."),
   halo: choiceParam("Halo", HALOS, "\xC9claire le d\xE9cor autour d'elle dans le noir (lumi\xE8re de halo : 12 pour toute la sc\xE8ne)."),
   height: numberParam("Hauteur", 2.6, 1.2, 12, "Hauteur de l'ampoule au-dessus du sol (2,6 m pour une applique de Galerie).", { step: 0.1, unit: "m" }),
   chain: numberParam("Cha\xEEne", 1.2, 0.2, 4, "Longueur de la cha\xEEne au-dessus de la cage (lampe suspendue).", { step: 0.1, unit: "m" })
 };
-var meta9 = {
+var meta3 = {
   id: "furniture/lighting/filament-lamp",
   name: "Lampe \xE0 filament",
   nameEn: "Filament cage lamp",
@@ -3989,14 +2889,14 @@ var meta9 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, \xE0 l'aplomb de l'ampoule (suspendue) ou au pied du mur (applique : le mur est en z = 0, la lampe avance vers +z) ; `height` = hauteur de l'ampoule",
   footprint: { radius: 0.5, height: 4.2 },
   animated: ["flicker", "glow"],
-  params: params9,
-  variants: variantsOf("mount", params9.mount)
+  params: params3,
+  variants: variantsOf("mount", params3.mount)
 };
-function create9(given = {}) {
-  const p = resolveParams(meta9.params, given);
+function create3(given = {}) {
+  const p = resolveParams(meta3.params, given);
   const shape = createRng(p.seed * 7919 + 17);
   const wall = p.mount === "wall";
-  const c = new THREE12.Vector3(0, p.height, wall ? 0.32 : 0);
+  const c = new THREE7.Vector3(0, p.height, wall ? 0.32 : 0);
   const bronzeParts = [];
   const bars = 8;
   const bulge = shape.range(0.14, 0.17);
@@ -4035,22 +2935,22 @@ function create9(given = {}) {
     bronzeParts.push(chain([c.x, top, c.z], [c.x, end, c.z], { sag: 0, link: 0.07 }));
     bronzeParts.push(withTone(buildLathe([[0, end], [0.09, end], [0.09, end + 0.03], [0, end + 0.05]], { segments: 8, facets: true }), 0.1));
   }
-  const group = new THREE12.Group();
-  group.name = meta9.name;
-  const bronze = new THREE12.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const group = new THREE7.Group();
+  group.name = meta3.name;
+  const bronze = new THREE7.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronze.name = "cage";
   bronze.castShadow = true;
   group.add(bronze);
-  const glass = withShade(bulb({ radius: PX * 1.35, position: c, segments: 6 }), BASE2[p.state], 4);
+  const glass = withShade(bulb({ radius: PX * 1.35, position: c, segments: 6 }), BASE[p.state], 4);
   const glowMaterial2 = glowMixMaterial(glowLevels(p.glow), { id: 31 });
-  const light = new THREE12.Mesh(glass, glowMaterial2);
+  const light = new THREE7.Mesh(glass, glowMaterial2);
   light.name = "bulb";
   group.add(light);
-  const flicker = createFlicker(glass, [{ start: 0, count: glass.attributes.position.count, base: BASE2[p.state], phase: shape.next() }]);
+  const flicker = createFlicker(glass, [{ start: 0, count: glass.attributes.position.count, base: BASE[p.state], phase: shape.next() }]);
   const halo = p.halo === "on" && p.state !== "off" ? createGlowLight() : null;
   if (halo) glowMaterial2.addEventListener("dispose", () => halo.release());
   const haloColor = rgb(GLOWS[p.glow].light);
-  const haloAt = new THREE12.Vector3();
+  const haloAt = new THREE7.Vector3();
   const reach = p.state === "lit" ? 3 : 1.8;
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
@@ -4066,1351 +2966,1834 @@ function create9(given = {}) {
       halo.set(group.localToWorld(haloAt.copy(c)), haloColor, reach * (0.85 + 0.08 * level), 1.1 + 0.15 * level);
     }
   };
-  group.userData.asset = { id: meta9.id, params: p };
+  group.userData.asset = { id: meta3.id, params: p };
   group.userData.lightPoint = c.clone();
   return group;
 }
 
-// src/assets/furniture/seating/stone-bench.js
-var stone_bench_exports = {};
-__export(stone_bench_exports, {
+// src/assets/props/machines/recording-console.js
+var recording_console_exports = {};
+__export(recording_console_exports, {
+  create: () => create4,
+  dispose: () => disposeObject,
+  meta: () => meta4,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE9 from "three";
+
+// src/assets/kit/study-instruments.js
+import * as THREE8 from "three";
+function instrument(meta65, given) {
+  const p = resolveParams(meta65.params, given);
+  const rng = createRng(p.seed * 7919 + 137);
+  const group = new THREE8.Group();
+  group.userData.asset = { id: meta65.id, params: p };
+  const batches = /* @__PURE__ */ new Map();
+  function add(material, geometry, tone = 0, part = 255) {
+    if (!batches.has(material)) batches.set(material, []);
+    batches.get(material).push([withTone(geometry, tone), part]);
+  }
+  function box3(material, size, at, tone, part, rotation) {
+    add(material, buildBlock(size, at, rotation), tone, part);
+  }
+  function finish2(count = 0) {
+    const rigs = [];
+    let id = 26;
+    for (const [key, entries] of batches) {
+      entries.sort((a, b) => b[1] - a[1]);
+      const { geometry, partOf } = mergeParts(entries);
+      const luminous = !METALS[key];
+      const material = luminous ? glowMaterial(key, { id }) : metalMaterial(METALS[key], { id, tone: true });
+      const mesh = new THREE8.Mesh(geometry, material);
+      mesh.name = key;
+      mesh.castShadow = mesh.receiveShadow = !luminous;
+      group.add(mesh);
+      if (entries.at(-1)[1] !== 255) rigs.push(createRigidParts(geometry, partOf, count));
+      id++;
+    }
+    return (pose) => {
+      for (const rig of rigs) {
+        pose(rig.matrices);
+        rig.apply();
+      }
+    };
+  }
+  return { p, rng, group, add, box: box3, finish: finish2 };
+}
+function animate(group, update) {
+  const base = group.updateMatrixWorld.bind(group);
+  let frame = -1;
+  group.updateMatrixWorld = (force) => {
+    const next = Math.floor(sharedUniforms.uTime.value * 12);
+    if (frame !== next) update(next / 12);
+    frame = next;
+    base(force);
+  };
+}
+function barrel(profile, at = [0, 0, 0]) {
+  return buildLathe(profile, { axis: "z", facets: true, segments: 10 }).translate(...at);
+}
+var brass = "patinatedBronze";
+var dark = "blackenedBrass";
+function tripod({ rng, box: box3, add }, height, heavy = false) {
+  const phase = rng.range(-0.85, 0.85);
+  const joint = Math.min(height * 0.76, 1.28);
+  box3(brass, [0.075, height - joint + 0.2, 0.075], [0, (height + joint) / 2 - 0.1, 0], 0.22);
+  for (const y of [joint, height - 0.09]) box3(dark, [0.17, 0.1, 0.17], [0, y, 0]);
+  for (let i = 0; i < 3; i++) {
+    const a = phase + 2 * Math.PI * i / 3;
+    const r = heavy ? 0.69 : rng.range(0.39, 0.5);
+    const x = r * Math.sin(a), z = r * Math.cos(a);
+    const w = heavy ? 0.24 : 0.13;
+    box3(dark, [w, w / 2, w], [x, w / 4, z], -0.28);
+    add(brass, beam([x, 0.04, z], [0, joint, 0], 0.065), 0.12);
+    add(dark, beam([x * 0.74, joint * 0.26 + 0.03, z * 0.74], [0, joint - 0.18, 0], 0.035));
+    box3(brass, [0.093, 0.11, 0.093], [x * 0.74, joint * 0.26 + 0.03, z * 0.74], 0.28);
+  }
+}
+function probe({ add, rng }, part) {
+  add(brass, beam([0, 0, 0], [0, 0.12, 0.32], 0.06), 0.18, part);
+  add(brass, beam([0, 0.12, 0.32], [0, 0, 0.56], 0.06), 0, part);
+  add(
+    dark,
+    barrel([
+      [0, -0.05],
+      [0.065, -0.05],
+      [0.065, 0.05],
+      [0, 0.05]
+    ]).rotateY(Math.PI / 2).translate(0, 0.12, 0.32),
+    0,
+    part
+  );
+  add(
+    brass,
+    barrel([
+      [0, 0.43],
+      [0.085, 0.43],
+      [0.085, 0.49],
+      [0.067, 0.49],
+      [0.067, 0.62],
+      [0.09, 0.62],
+      [0.09, 0.68],
+      [0, 0.68]
+    ]),
+    0.15,
+    part
+  );
+  add(
+    "cyan",
+    barrel([
+      [0, 0.68],
+      [0.075, 0.68],
+      [0.06, 0.72],
+      [0, 0.71]
+    ]),
+    0,
+    part
+  );
+  add(
+    dark,
+    cable(
+      [
+        [0, 0, 0.44],
+        [0, -rng.range(0.16, 0.36), 0.22],
+        [0, 0, 0]
+      ],
+      { radius: 0.023, segments: 9 }
+    ),
+    -0.2,
+    part
+  );
+}
+
+// src/assets/props/machines/recording-console.js
+var params4 = {
+  seed: seedParam("Forme et phase des relev\xE9s, longueur du papier et positions des leviers."),
+  model: choiceParam(
+    "Pupitre",
+    { record: "Enregistrement", telemetry: "T\xE9l\xE9m\xE9trie", observation: "Observation", control: "Contr\xF4le du C\u0153ur" },
+    "Bande de papier, trois tambours, carnets ou pupitre en arc."
+  ),
+  state: choiceParam("Mesure", { running: "En cours", hold: "En pause" }, "Figer ou faire d\xE9filer le signal.")
+};
+var meta4 = {
+  id: "props/machines/recording-console",
+  name: "Console d\u2019enregistrement",
+  nameEn: "Recording console",
+  category: "props",
+  subcategory: "machines",
+  version: 1,
+  added: "2026-12-12",
+  description: "Pupitre de bronze \xE0 courbes de phosphore ambre, cadrans \xE0 aiguille et leviers. ETU-04, E5-07, E9-07, COE-04.",
+  tags: [
+    "console",
+    "enregistrement",
+    "cadrans",
+    "leviers",
+    "t\xE9l\xE9m\xE9trie",
+    "observation",
+    "phosphore",
+    "recording",
+    "console desk",
+    "dial",
+    "telemetry",
+    "complexe",
+    "\xE9tude",
+    "int\xE9rieur",
+    "ancient complex",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au sol au centre, face vers +z",
+  footprint: { radius: 1.8, height: 1.5 },
+  animated: ["signal"],
+  params: params4,
+  variants: variantsOf("model", params4.model)
+};
+function create4(given = {}) {
+  const { p, rng, box: box3, add, finish: finish2, group } = instrument(meta4, given);
+  const control = p.model === "control", record = p.model === "record", observe = p.model === "observation";
+  const sections = control ? 3 : 1;
+  const w = control ? 1 : record ? 1.4 : observe ? 1.6 : 1.8;
+  const depth = control ? 1 : observe ? 0.8 : 0.7;
+  const phase = rng.range(0, 6.28), frequency = rng.range(0.5, 1.1);
+  const motions = [];
+  for (let k = 0; k < sections; k++) {
+    const angle = control ? (1 - k) * 0.38 : 0;
+    const frame = new THREE9.Matrix4().makeRotationY(angle).setPosition(-2.6 * Math.sin(angle), 0, 2.6 * (1 - Math.cos(angle)));
+    const block = (mat, size, at, tone = 0, rotation) => {
+      add(mat, buildBlock(size, at, rotation).applyMatrix4(frame), tone);
+    };
+    const moving = (mat, size, at, tone, fn) => {
+      const base = frame.clone().multiply(new THREE9.Matrix4().makeTranslation(...at));
+      box3(mat, size, [0, 0, 0], tone, motions.length);
+      motions.push((m, time2) => m.copy(base).multiply(fn(time2)));
+    };
+    for (const s of [-1, 1]) {
+      const x = s * (w / 2 - 0.16);
+      block(dark, [0.23, 0.78, depth * 0.73], [x, 0.39, 0]);
+      block(brass, [0.29, 0.09, depth * 0.84], [x, 0.05, 0], 0.1);
+      block(brass, [0.065, 0.68, 0.07], [x, 0.39, depth * 0.36], 0.17);
+    }
+    block(dark, [w - 0.1, 0.28, depth - 0.09], [0, 0.66, 0], -0.18);
+    block(brass, [w, 0.09, depth], [0, 0.79, 0], 0.17);
+    block(brass, [w * 0.47, 0.16, 0.04], [0, 0.66, depth / 2 - 0.03], -0.14);
+    block(dark, [0.19, 0.05, 0.07], [0, 0.66, depth / 2]);
+    const y = control ? 1.015 : 1.1;
+    block(brass, [w - 0.05, control ? 0.31 : 0.46, 0.24], [0, y, -0.21], 0.05, [-0.22, 0, 0]);
+    block(dark, [w - 0.12, control ? 0.26 : 0.36, 0.07], [0, y, -0.087], -0.3, [-0.22, 0, 0]);
+    if (control || record) {
+      const screens = control ? [0] : [-0.37, 0.12];
+      for (const x of screens) {
+        block(brass, [0.405, 0.255, 0.08], [x, y, -0.026], 0.23);
+        block(dark, [0.36, 0.21, 0.06], [x, y, 0.02], -0.55);
+        block(brass, [0.09, 0.015, 0.01], [x - 0.102, y + 0.086, 0.05], 0.42);
+        for (let i = 0; i < 11; i++) {
+          const u = (i - 5) * 0.03;
+          const z2 = 0.057 - 9e-3 * (u / 0.15) ** 2;
+          moving(
+            "amber",
+            [0.031, 0.039, 0.019],
+            [x + u, y, z2],
+            0,
+            (time2) => tmp.makeTranslation(0, 0.022 * Math.round(2.7 * Math.sin(i * frequency - time2 * 4 + phase + x * 5 + k)), 0)
+          );
+        }
+      }
+      if (record) {
+        const length = rng.range(0.16, 0.34);
+        block(brass, [0.21, 0.04, length], [0.52, 0.85, length / 2 - 0.04], 0.6);
+        block(dark, [0.24, 0.1, 0.13], [0.52, 0.96, 0]);
+        moving(
+          brass,
+          [0.025, 0.13, 0.04],
+          [0.52, 0.93, 0.075],
+          0.32,
+          (t) => tmp.makeTranslation(0.078 * Math.sin(t * 4 + phase), 0, 0)
+        );
+      }
+    } else if (observe) {
+      for (const x of [-0.46, 0, 0.46]) {
+        const { face, marks } = dial({ radius: 0.146, position: [x, 1.1, -0.062], ticks: 8, needle: rng.range(-1.3, 1.3) });
+        add(brass, face, 0.44);
+        add(dark, marks, -0.55);
+      }
+      for (const s of [-1, 1]) {
+        const x = s * 0.64;
+        add(brass, beam([x, 0.8, 0], [x, 1.36, -0.11], 0.05), 0.18);
+        add(brass, beam([x, 1.36, -0.11], [x * 0.67, 1.32, 0.14], 0.05), 0.18);
+        box3(dark, [0.24, 0.12, 0.21], [x * 0.67, 1.28, 0.14]);
+        box3("amber", [0.21, 0.04, 0.18], [x * 0.67, 1.21, 0.14]);
+        block(brass, [0.32, 0.05, rng.range(0.21, 0.36)], [s * 0.4, 0.87, 0.19], 0.55, [0, s * 0.2, 0]);
+      }
+    } else {
+      for (const x of [-0.54, 0, 0.54]) {
+        add(
+          brass,
+          barrel([
+            [0, -0.17],
+            [0.14, -0.17],
+            [0.14, 0.17],
+            [0, 0.17]
+          ]).rotateY(Math.PI / 2).translate(x, 1.1, 0.05),
+          0.35
+        );
+        for (const s of [-1, 1]) box3(dark, [0.05, 0.29, 0.22], [x + s * 0.18, 1.1, 0.04]);
+        moving(
+          dark,
+          [0.025, 0.21, 0.03],
+          [x, 1.1, 0.18],
+          0,
+          (t) => tmp.makeTranslation(0.13 * Math.sin(t * 3 + phase + x), 0, 0)
+        );
+      }
+      for (let i = 0; i < 12; i++) box3("amber", [0.061, 0.045, 0.04], [(i - 5.5) * 0.13, 0.925, 0.06]);
+    }
+    const count = control ? 10 : 12;
+    const z = control ? 0.19 : 0.12;
+    block(dark, [w - 0.08, 0.08, 0.18], [0, 0.865, z], 0, [Math.PI * 25 / 180, 0, 0]);
+    for (let i = 0; i < count; i++) {
+      const x = (i - (count - 1) / 2) * (w - 0.14) / count;
+      const at = new THREE9.Vector3(x, 0.917, z).applyMatrix4(frame);
+      add(
+        brass,
+        barrel([
+          [0, 0],
+          [0.045, 0],
+          [0.045, 0.023],
+          [0, 0.023]
+        ]).rotateX(-1.13).translate(...at.toArray()),
+        0.42
+      );
+      moving(
+        dark,
+        [0.016, 0.017, 0.069],
+        [x, 0.94, z + 0.013],
+        -0.6,
+        (t) => tmp.makeRotationX(0.44).multiply(turn.makeRotationY(1.2 * Math.sin(phase + t * 2 + i)))
+      );
+    }
+    if (!observe)
+      for (let i = 0; i < (control ? 4 : 8); i++) {
+        const x = (i - (control ? 1.5 : 3.5)) * (control ? 0.16 : 0.14);
+        const dz = rng.range(-0.06, 0.06), front = depth / 2 - 0.065;
+        add(brass, beam([x, 0.82, front], [x, 0.98, front + dz], 0.031).applyMatrix4(frame), 0.25);
+        block(dark, [0.074, 0.067, 0.06], [x, 0.98, front + dz], -0.2);
+      }
+    if (control) for (const s of [-1, 1]) block("amber", [0.068, 0.054, 0.1], [s * 0.38, 0.85, 0.36]);
+  }
+  const tmp = new THREE9.Matrix4(), turn = new THREE9.Matrix4();
+  const apply = finish2(motions.length);
+  let running = p.state === "running", time = 0, last = 0;
+  const pose = (matrices) => {
+    for (let i = 0; i < motions.length; i++) motions[i](matrices[i], time);
+  };
+  apply(pose);
+  animate(group, (now) => {
+    if (running) {
+      time += Math.min(0.25, now - last);
+      apply(pose);
+    }
+    last = now;
+  });
+  group.userData.console = {
+    setRunning(on) {
+      running = !!on;
+    }
+  };
+  return group;
+}
+
+// src/assets/props/decor/chalk-board.js
+var chalk_board_exports = {};
+__export(chalk_board_exports, {
+  create: () => create5,
+  dispose: () => disposeObject,
+  meta: () => meta5,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE10 from "three";
+var params5 = {
+  seed: seedParam("Modifie les notes, le trac\xE9 et le chiffon."),
+  model: choiceParam(
+    "Forme",
+    { diagram: "Sch\xE9ma", formula: "Formules", clean: "Effac\xE9" },
+    "Ardoise \xE0 cadre de ch\xEAne noirci, calculs et croquis \xE0 la craie, chiffon sur le rebord. ETU-13."
+  )
+};
+var meta5 = {
+  id: "props/decor/chalk-board",
+  name: "Tableau de notes",
+  nameEn: "Chalkboard",
+  category: "props",
+  subcategory: "decor",
+  version: 1,
+  added: "2026-12-12",
+  description: "Ardoise \xE0 cadre de ch\xEAne noirci, calculs et croquis \xE0 la craie, chiffon sur le rebord. ETU-13.",
+  tags: [
+    "ardoise",
+    "tableau",
+    "craie",
+    "formules",
+    "sch\xE9ma",
+    "chalkboard",
+    "slate",
+    "chalk",
+    "complexe",
+    "\xE9tude",
+    "int\xE9rieur",
+    "ancient complex",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 0.83, height: 1 },
+  animated: [],
+  params: params5,
+  variants: variantsOf("model", params5.model)
+};
+function create5(given = {}) {
+  const p = resolveParams(params5, given), rng = createRng(p.seed), group = new THREE10.Group();
+  group.userData.asset = { id: meta5.id, params: p };
+  const frame = [], chalk = [];
+  for (const s of [-1, 1]) {
+    frame.push(buildBlock([0.07, 1, 0.065], [s * 0.765, 0.5, 0]), buildBlock([1.46, 0.07, 0.065], [0, 0.5 + s * 0.465, 0]));
+  }
+  frame.push(buildBlock([1.58, 0.038, 0.15], [0, 0.045, 0.065]));
+  const x = rng.range(-0.62, 0.45);
+  chalk.push(
+    withTone(buildBlock([0.19, 0.075, 0.09], [x, 0.102, 0.084], [0, rng.range(-0.18, 0.18), 0]), -0.38),
+    buildBlock([0.105, 0.034, 0.036], [x + 0.18, 0.081, 0.09])
+  );
+  const line = (a, b, c, d) => chalk.push(withTone(beam([a, b, 0.027], [c, d, 0.027], 0.042, 0.012), rng.range(-0.09, 0.18)));
+  if (p.model === "diagram") {
+    const cx = rng.range(-0.38, -0.22);
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      line(
+        cx + 0.31 * Math.cos(angle),
+        0.5 + 0.31 * Math.sin(angle),
+        cx + 0.31 * Math.cos(angle + Math.PI / 4),
+        0.5 + 0.31 * Math.sin(angle + Math.PI / 4)
+      );
+    }
+    line(cx - 0.35, 0.5, cx + 0.35, 0.5);
+    line(cx, 0.15, cx, 0.85);
+    line(cx, 0.5, cx + 0.22, 0.72);
+  }
+  if (p.model !== "clean")
+    for (let row = 0; row < 4; row++) {
+      const y = 0.23 + row * 0.18;
+      for (let a = p.model === "diagram" ? 0.14 : -0.66; a < 0.57; a += 0.16) {
+        if (rng.chance(0.17)) continue;
+        const u = rng.int(0, 3);
+        line(a, y, a + 0.097, y + (u === 1 ? 0.085 : 0));
+        if (u === 0) line(a, y + 0.06, a + 0.097, y + 0.06);
+        if (u === 2) line(a + 0.048, y - 0.05, a + 0.048, y + 0.05);
+      }
+    }
+  const slate = withTone(buildBlock([1.47, 0.87, 0.045], [0, 0.5, 0]), -0.26);
+  for (const [g, m] of [
+    [slate, stoneMaterial(STONES.slate, { seed: p.seed })],
+    [mergeToned(frame), metalMaterial(WOODS.blackenedOak)],
+    [
+      mergeToned(chalk),
+      createToonMaterial({
+        ramp: ["#948977", "#cec4ac", "#f3efd5", "#fffae5"],
+        steps: [0.22, 0.45, 0.7],
+        tone: true,
+        outline: false,
+        id: 31
+      })
+    ]
+  ]) {
+    const mesh = new THREE10.Mesh(g, m);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
+// src/assets/buildings/structure/brass-floor-ring.js
+var brass_floor_ring_exports = {};
+__export(brass_floor_ring_exports, {
+  create: () => create6,
+  dispose: () => disposeObject,
+  meta: () => meta6,
+  setWind: () => setWind,
+  tick: () => tick
+});
+var params6 = {
+  seed: seedParam("Varie la patine et les raccords du laiton."),
+  model: choiceParam(
+    "Forme",
+    { measure: "Mesure", rail: "Rail", meridian: "M\xE9ridien", sound: "Acoustique", boundary: "P\xE9rim\xE8tre" },
+    "Incrustations de laiton au sol, rail ou m\xE9ridien. E1-02, E6-02, E9-04, E4 et ETU-15."
+  ),
+  radius: numberParam("Rayon du p\xE9rim\xE8tre", 2, 1, 6, "Seulement pour le p\xE9rim\xE8tre.", { step: 0.25, unit: "m" })
+};
+var meta6 = {
+  id: "buildings/structure/brass-floor-ring",
+  name: "Cercle de mesure",
+  nameEn: "Brass floor ring",
+  category: "buildings",
+  subcategory: "structure",
+  version: 1,
+  added: "2026-12-12",
+  description: "Incrustations de laiton au sol, rail ou m\xE9ridien. E1-02, E6-02, E9-04, E4 et ETU-15.",
+  tags: [
+    "cercle",
+    "mesure",
+    "laiton",
+    "rail",
+    "m\xE9ridien",
+    "p\xE9rim\xE8tre",
+    "brass",
+    "ring",
+    "railway",
+    "meridian",
+    "complexe",
+    "\xE9tude",
+    "int\xE9rieur",
+    "ancient complex",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 6.15, height: 0.16 },
+  animated: [],
+  params: params6,
+  variants: variantsOf("model", params6.model)
+};
+function create6(given = {}) {
+  const { p, group, rng, box: box3, add, finish: finish2 } = instrument(meta6, given);
+  const r = { measure: 1.2, rail: 3.5, meridian: 6, sound: 3, boundary: p.radius }[p.model], rail = p.model === "rail";
+  const w = rail ? 0.1 : 0.0625, h = rail ? 0.1 : 0.014;
+  for (const radius of p.model === "sound" ? [1, 2, 3] : [r]) {
+    const phase = rng.range(0, 6.28);
+    for (let i = 0; i < 4; i++) {
+      const a = phase + i * Math.PI / 2;
+      box3(brass, [0.085, h + 6e-3, w + 0.025], [radius * Math.sin(a), h / 2 + 3e-3, radius * Math.cos(a)], -0.12, 255, [
+        0,
+        a,
+        0
+      ]);
+    }
+    add(
+      brass,
+      ring({ radius: radius - w / 2, thickness: w, height: h, segments: Math.ceil(radius * 12) * 4 }),
+      (x, y, z) => 0.16 + 0.14 * Math.sin(Math.atan2(z, x) * 5 + phase)
+    );
+  }
+  const n = rail ? 24 : ["measure", "meridian"].includes(p.model) ? 36 : 0;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2 * Math.PI / n, l = rail ? 0.16 : i % 9 === 0 ? 0.27 : 0.115;
+    const d = rail ? r - 0.105 : r - l / 2;
+    box3(
+      brass,
+      [rail ? 0.12 : 0.048, rail ? 0.15 : 0.018, l],
+      [d * Math.sin(a), rail ? 0.075 : 9e-3, d * Math.cos(a)],
+      rng.range(0.1, 0.38),
+      255,
+      [0, a, 0]
+    );
+  }
+  if (p.model === "meridian") {
+    box3(brass, [0.062, 0.015, 12], [0, 75e-4, 0], 0.25);
+    for (const z of [-4, -2, 2, 4]) box3(brass, [2 * Math.sqrt(36 - z * z), 0.016, 0.062], [0, 8e-3, z], 0.18);
+  }
+  finish2();
+  group.userData.radius = r;
+  return group;
+}
+
+// src/assets/props/machines/test-altar.js
+var test_altar_exports = {};
+__export(test_altar_exports, {
+  create: () => create7,
+  dispose: () => disposeObject,
+  meta: () => meta7,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE11 from "three";
+var params7 = {
+  seed: seedParam("\xC9clats du socle et usure des ar\xEAtes."),
+  model: choiceParam(
+    "Forme",
+    { active: "\xC9veill\xE9", folded: "Repli\xE9", cycle: "Retrait en boucle" },
+    "Basalte \xE0 deux \xE9tages et cuvette cyan de 34 cm. Les trois pointes se replient au retrait de la Clef. E1-01."
+  )
+};
+var meta7 = {
+  id: "props/machines/test-altar",
+  name: "Autel d\u2019essai",
+  nameEn: "Test altar",
+  category: "props",
+  subcategory: "machines",
+  version: 1,
+  added: "2026-12-12",
+  description: "Basalte \xE0 deux \xE9tages et cuvette cyan de 34 cm. Les trois pointes se replient au retrait de la Clef. E1-01.",
+  tags: [
+    "autel",
+    "basalte",
+    "clef",
+    "pointes",
+    "bronze",
+    "altar",
+    "key",
+    "basalt",
+    "animated",
+    "complexe",
+    "\xE9tude",
+    "int\xE9rieur",
+    "ancient complex",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 0.66, height: 1.14 },
+  animated: ["pins"],
+  params: params7,
+  variants: variantsOf("model", params7.model)
+};
+function create7(given = {}) {
+  const { p, group, rng, box: box3, add, finish: finish2 } = instrument(meta7, given);
+  const stone = [];
+  for (const [w, y, h, t] of [
+    [0.9, 0.08, 0.16, 0.08],
+    [0.82, 0.29, 0.26, -0.04],
+    [0.86, 0.46, 0.08, 0.2],
+    [0.62, 0.69, 0.38, 0],
+    [0.76, 0.91, 0.08, 0.14]
+  ]) {
+    stone.push(withTone(buildBlock([w, h, w], [0, y, 0]), t));
+  }
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 6; i++)
+      stone.push(
+        withTone(
+          buildBlock([rng.range(0.025, 0.085), rng.range(0.02, 0.07), 9e-3], [rng.range(-0.39, 0.39), 0.44, s * 0.43]),
+          -0.36
+        )
+      );
+    for (const x of [-0.25, 0.25]) box3(brass, [0.056, 0.38, 0.056], [x, 0.69, s * 0.31], 0.13);
+  }
+  const base = new THREE11.Mesh(mergeToned(stone), stoneMaterial(STONES.blackBasalt, { seed: p.seed }));
+  base.castShadow = base.receiveShadow = true;
+  group.add(base);
+  add(brass, ring({ radius: 0.17, thickness: 0.15, y: 0.95, height: 0.05, segments: 24 }), 0.1);
+  add(brass, ring({ radius: 0.17, thickness: 0.02, y: 1, height: 0.01, segments: 24 }), 0.34);
+  add("cyan", ring({ radius: 0.104, thickness: 0.041, y: 0.951, height: 6e-3 }));
+  for (let i = 0; i < 3; i++) {
+    add(
+      brass,
+      buildLathe(
+        [
+          [0, 0],
+          [0.045, 0],
+          [0.04, 0.04],
+          [0.012, 0.12],
+          [0, 0.12]
+        ],
+        { segments: 6 }
+      ),
+      0.26,
+      i
+    );
+  }
+  const apply = finish2(3), light = group.getObjectByName("cyan"), tilt = new THREE11.Matrix4();
+  let cycle = p.model === "cycle";
+  function fold(t) {
+    t = THREE11.MathUtils.clamp(t, 0, 1);
+    light.visible = t < 0.5;
+    tilt.makeRotationX(t * 1.52);
+    apply((m) => {
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2 * Math.PI / 3;
+        m[i].makeRotationY(a).multiply(tilt).setPosition(0.205 * Math.sin(a), 1, 0.205 * Math.cos(a));
+      }
+    });
+  }
+  fold(p.model === "folded" ? 1 : 0);
+  animate(group, (time) => {
+    if (cycle) fold(0.5 - 0.7 * Math.cos(time * 1.5));
+  });
+  group.userData.altar = {
+    discCenter: new THREE11.Vector3(0, 1.05, 0),
+    setFold(t) {
+      cycle = false;
+      fold(t);
+    }
+  };
+  return group;
+}
+
+// src/assets/props/machines/glass-bell.js
+var glass_bell_exports = {};
+__export(glass_bell_exports, {
+  create: () => create8,
+  dispose: () => disposeObject,
+  meta: () => meta8,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE12 from "three";
+var params8 = {
+  seed: seedParam("Taille du renfort et position des frettes."),
+  model: choiceParam(
+    "Forme",
+    { closed: "Abaiss\xE9e", raised: "Lev\xE9e", cycle: "Levage en boucle" },
+    "Verre souffl\xE9 tram\xE9 et poign\xE9e en anneau sur potence de bronze. Plaque ajour\xE9e \xE0 poser sur l\u2019autel. E1-04."
+  )
+};
+var meta8 = {
+  id: "props/machines/glass-bell",
+  name: "Cloche de confinement",
+  nameEn: "Glass bell",
+  category: "props",
+  subcategory: "machines",
+  version: 1,
+  added: "2026-12-12",
+  description: "Verre souffl\xE9 tram\xE9 et poign\xE9e en anneau sur potence de bronze. Plaque ajour\xE9e \xE0 poser sur l\u2019autel. E1-04.",
+  tags: [
+    "cloche",
+    "verre",
+    "confinement",
+    "potence",
+    "levage",
+    "bell",
+    "glass",
+    "hoist",
+    "complexe",
+    "\xE9tude",
+    "int\xE9rieur",
+    "ancient complex",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 0.54, height: 1.22 },
+  animated: ["lift"],
+  params: params8,
+  variants: variantsOf("model", params8.model)
+};
+function create8(given = {}) {
+  const { p, group, rng, add, box: box3, finish: finish2 } = instrument(meta8, given);
+  add(brass, ring({ radius: 0.26, thickness: 0.09, height: 0.036, segments: 24 }), 0.23);
+  box3(dark, [0.18, 0.065, 0.16], [0, 0.0325, -0.37]);
+  box3(brass, [0.076, 1.16, 0.076], [0, 0.58, -0.38], 0.08);
+  box3(brass, [0.092, 0.078, 0.51], [0, 1.161, -0.18], 0.2);
+  const b = rng.range(0.12, 0.25);
+  add(dark, beam([0, 1.13 - b, -0.38], [0, 1.13, -0.38 + b], 0.045));
+  for (const y of [0.13, rng.range(0.4, 0.72), 1.12]) box3(dark, [0.1, 0.06, 0.105], [0, y, -0.38]);
+  add(brass, ring({ radius: 0.282, thickness: 0.032, height: 0.043, y: 0.036, segments: 24 }), 0.1, 0);
+  add(
+    brass,
+    ring({ radius: 0.05, thickness: 0.022, height: 0.034, segments: 14 }).rotateX(Math.PI / 2).translate(0, 0.69, -0.017),
+    0.26,
+    0
+  );
+  box3(brass, [0.115, 0.046, 0.09], [0, 0.63, 0], 0.22, 0);
+  box3(dark, [0.073, 0.08, 0.075], [0, 0.758, 0], 0, 0);
+  box3(dark, [0.035, 1, 0.035], [0, 0, 0], 0, 1);
+  const apply = finish2(2);
+  const glass = withTone(
+    buildLathe(
+      [
+        [0.3, 0.063],
+        [0.3, 0.39],
+        [0.282, 0.48],
+        [0.22, 0.56],
+        [0.115, 0.615],
+        [0, 0.63],
+        [0, 0.605],
+        [0.11, 0.59],
+        [0.205, 0.54],
+        [0.26, 0.47],
+        [0.278, 0.39],
+        [0.278, 0.063]
+      ],
+      { segments: 24, facets: true }
+    ),
+    0.12
+  );
+  const pos = glass.attributes.position, cover3 = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) cover3[i] = pos.getZ(i) > 0.2 && Math.abs(pos.getX(i) - 0.08) < 0.042 ? 0.98 : 0.36;
+  glass.setAttribute("aCover", new THREE12.BufferAttribute(cover3, 1));
+  const dome = new THREE12.Mesh(
+    glass,
+    createToonMaterial({
+      ramp: GLASSES.clear.ramp,
+      ink: GLASSES.clear.ink,
+      steps: [0.25, 0.5, 0.75],
+      tone: true,
+      dither: true,
+      outline: false,
+      id: 34
+    })
+  );
+  group.add(dome);
+  let cycle = p.model === "cycle";
+  function lift(t) {
+    const y = 0.315 * THREE12.MathUtils.clamp(t, 0, 1);
+    dome.position.y = y;
+    const length = 0.39 - y;
+    apply(([m, rod]) => {
+      m.makeTranslation(0, y, 0);
+      rod.makeScale(1, length, 1).setPosition(0, 1.15 - length / 2, 0);
+    });
+  }
+  lift(p.model === "raised" ? 1 : 0);
+  animate(group, (time) => {
+    if (cycle) lift(0.5 - 0.6 * Math.cos(time * 1.35));
+  });
+  group.userData.bell = {
+    setLift(t) {
+      cycle = false;
+      lift(t);
+    }
+  };
+  return group;
+}
+
+// src/assets/props/machines/sensor-crown.js
+var sensor_crown_exports = {};
+__export(sensor_crown_exports, {
+  create: () => create9,
+  dispose: () => disposeObject,
+  meta: () => meta9,
+  setWind: () => setWind,
+  tick: () => tick
+});
+var params9 = {
+  seed: seedParam("Courbure et profondeur des boucles de c\xE2ble."),
+  model: choiceParam(
+    "Forme",
+    { active: "Mesure", off: "En veille" },
+    "Six sondes de laiton sur quatre pieds. Les optiques convergent vers la Clef au centre de l\u2019autel. E1-03."
+  ),
+  target: numberParam("Hauteur de vis\xE9e", 1.05, 0.75, 1.5, "Hauteur de la cible au centre de la couronne.", {
+    step: 0.05,
+    unit: "m"
+  })
+};
+var meta9 = {
+  id: "props/machines/sensor-crown",
+  name: "Couronne de capteurs",
+  nameEn: "Sensor crown",
+  category: "props",
+  subcategory: "machines",
+  version: 1,
+  added: "2026-12-12",
+  description: "Six sondes de laiton sur quatre pieds. Les optiques convergent vers la Clef au centre de l\u2019autel. E1-03.",
+  tags: [
+    "couronne",
+    "sondes",
+    "capteurs",
+    "clef",
+    "lentilles",
+    "crown",
+    "sensor",
+    "probe",
+    "complexe",
+    "\xE9tude",
+    "int\xE9rieur",
+    "ancient complex",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 0.95, height: 0.85 },
+  animated: [],
+  params: params9,
+  variants: variantsOf("model", params9.model)
+};
+function create9(given = {}) {
+  const { p, group, rng, add, box: box3, finish: finish2 } = instrument(meta9, given);
+  add(brass, ring({ radius: 0.73, thickness: 0.07, height: 0.066, y: 0.47, segments: 36 }), 0.17);
+  for (const x of [-0.54, 0.54])
+    for (const z of [-0.54, 0.54]) {
+      box3(brass, [0.071, 0.5, 0.071], [x, 0.25, z], 0.05);
+      box3(dark, [0.145, 0.07, 0.145], [x, 0.035, z]);
+      box3(dark, [0.105, 0.1, 0.105], [x, 0.45, z]);
+    }
+  const angle = Math.atan2(p.target - 0.61, 0.765);
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3, x = 0.765 * Math.sin(a), z = 0.765 * Math.cos(a);
+    const point = (g) => g.rotateX(-angle).rotateY(a + Math.PI).translate(x, 0.61, z);
+    box3(dark, [0.105, 0.1, 0.105], [x, 0.565, z], 0, 255, [0, a, 0]);
+    add(
+      brass,
+      point(
+        barrel([
+          [0, -0.12],
+          [0.063, -0.12],
+          [0.063, 0.055],
+          [0.082, 0.055],
+          [0.082, 0.115],
+          [0, 0.115]
+        ])
+      ),
+      0.2
+    );
+    add(
+      dark,
+      point(
+        barrel([
+          [0.06, -0.075],
+          [0.072, -0.075],
+          [0.072, -0.03],
+          [0.06, -0.03]
+        ])
+      ),
+      -0.25
+    );
+    add(
+      p.model === "active" ? "cyan" : dark,
+      point(
+        barrel([
+          [0, 0.115],
+          [0.056, 0.115],
+          [0.041, 0.14],
+          [0, 0.14]
+        ])
+      )
+    );
+    const end = a + 0.72;
+    add(
+      dark,
+      cable(
+        [
+          [x * 1.1, 0.56, z * 1.1],
+          [0.85 * Math.sin(a + 0.3), rng.range(0.12, 0.34), 0.85 * Math.cos(a + 0.3)],
+          [0.77 * Math.sin(end), 0.49, 0.77 * Math.cos(end)]
+        ],
+        { segments: 10, radius: 0.024 }
+      ),
+      -0.22
+    );
+  }
+  finish2();
+  group.userData.targetHeight = p.target;
+  return group;
+}
+
+// src/assets/props/artifacts/key-disc.js
+var key_disc_exports = {};
+__export(key_disc_exports, {
   create: () => create10,
   dispose: () => disposeObject,
   meta: () => meta10,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE13 from "three";
-var MODELS3 = {
-  sas: "Sas (2,2 m, accoudoirs, dossier sangl\xE9)",
-  gallery: "Galerie (1,2 m, pieds de bronze)",
-  meditation: "M\xE9ditation (1,6 m, coussin de cuir)",
-  maintenance: "Maintenance (1,2 m, anneaux, huile)"
-};
-var SIZES = { sas: [2.2, 0.55, 0.45], gallery: [1.2, 0.4, 0.45], meditation: [1.6, 0.45, 0.4], maintenance: [1.2, 0.6, 0.45] };
+
+// src/assets/kit/study-relic.js
+function relic(meta65, given, number) {
+  const kit = instrument(meta65, given);
+  const { add, box: box3, p, group, finish: finish2 } = kit;
+  const disc = number === 1;
+  if (p.model === "study") {
+    const edge = disc ? 0.13 : 0.07;
+    for (let i = 0; i < 2 * number; i++) {
+      const x2 = (i - number + 0.5) * 0.045;
+      box3(brass, [0.014, 0.042, 0.022], [x2, 0.022, edge], 0.1);
+      add(
+        brass,
+        cable(
+          [
+            [x2, 0.03, edge],
+            [x2, 0.044, edge + 0.025],
+            [x2 * 1.4, 9e-3, edge + 0.055],
+            [x2 * 1.6, 5e-3, edge + 0.08]
+          ],
+          { radius: 3e-3, segments: 4 }
+        ),
+        -0.55
+      );
+    }
+    const x = disc ? -0.086 : -0.12;
+    add(brass, beam([x, 0.02, edge - 0.025], [x, 7e-3, edge + 0.04], 4e-3), -0.25);
+    box3(brass, [0.047, 8e-3, 0.038], [x, 6e-3, edge + 0.05], 0.18);
+    for (let i = 0; i < number; i++) box3(brass, [5e-3, 3e-3, 0.022], [x + i * 0.012 - 6e-3, 0.011, edge + 0.05], -0.6);
+  }
+  function assemble2() {
+    const apply = finish2(1);
+    const body = group.getObjectByName(brass);
+    body.material.dispose();
+    body.material = createToonMaterial({
+      ramp: disc ? ["#543620", "#af7134", "#edb94e", "#efe1b4", "#fff7db"] : ["#11121f", "#252840", "#526078", "#b6c3ce", "#f3f5ff"],
+      steps: [0.24, 0.47, 0.68, 0.88],
+      tone: true,
+      outline: false,
+      id: 34
+    });
+    return apply;
+  }
+  return { ...kit, assemble: assemble2 };
+}
+
+// src/assets/props/artifacts/key-disc.js
 var params10 = {
-  seed: seedParam("Change le d\xE9coupage de l'assise en blocs, l'angle \xE9corn\xE9, la place de l'usure, de la sangle et des taches."),
-  model: choiceParam("Mod\xE8le", MODELS3, "Banc du Sas, de galerie, de m\xE9ditation (Oracle) ou de maintenance (salle de l'\xC9veil)."),
-  stone: stoneParam("Pierre du banc.", { only: ["smoked", "blackBasalt"] })
+  seed: seedParam("\xC9clats de sel et usure de la c\xE9ramique."),
+  model: choiceParam(
+    "Forme",
+    { free: "Libre", study: "Avec \xE9lectrodes" },
+    "Disque d\u2019ivoire et de sel, anneau d\u2019or \xE0 24 encoches et opale pulsante. E1-A1."
+  )
 };
 var meta10 = {
-  id: "furniture/seating/stone-bench",
-  name: "Banc de pierre",
-  nameEn: "Stone bench",
-  category: "furniture",
-  subcategory: "seating",
-  description: "Banc du Complexe taill\xE9 dans la pierre fum\xE9e, ar\xEAtes us\xE9es et assise polie au centre. Quatre mod\xE8les : le banc du Sas (accoudoirs de bronze, dossier bas sangl\xE9 de cuir), le banc de galerie sur pieds de bronze, le banc de m\xE9ditation \xE0 coussin de cuir noir, le banc de maintenance \xE0 anneaux d'attache et taches d'huile. Fiches SAS-06, GAL-07, ORA-10, E5-02.",
+  id: "props/artifacts/key-disc",
+  name: "Clef-Disque",
+  nameEn: "Disc key",
+  category: "props",
+  subcategory: "artifacts",
+  version: 1,
+  added: "2026-12-12",
+  description: "Disque d\u2019ivoire et de sel, anneau d\u2019or \xE0 24 encoches et opale pulsante. E1-A1.",
   tags: [
-    "banc",
-    "assise",
-    "si\xE8ge",
-    "pierre fum\xE9e",
-    "bronze",
-    "cuir",
-    "accoudoirs",
-    "coussin",
-    "usure",
-    "le complexe",
+    "clef",
+    "disque",
+    "opale",
+    "ivoire",
+    "artefact",
+    "key",
+    "disc",
+    "opal",
+    "relic",
     "complexe",
-    "ancien-tech",
-    "mobilier",
-    "s'asseoir",
+    "\xE9tude",
     "int\xE9rieur",
-    "bench",
-    "seat",
-    "smoked stone",
-    "armrests",
-    "cushion",
-    "wear",
     "ancient complex",
-    "ancient-tech",
-    "furniture",
-    "sit",
     "indoor",
     "procedural"
   ],
   biomes: ["interior"],
-  version: 1,
-  added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; le banc est le long de x, on s'y assoit face \xE0 +z (dossier c\xF4t\xE9 \u2212z)",
-  footprint: { radius: 1.2, height: 0.72 },
-  animated: [],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 0.24, height: 0.065 },
+  animated: ["rotation"],
   params: params10,
   variants: variantsOf("model", params10.model)
 };
 function create10(given = {}) {
-  const p = resolveParams(meta10.params, given);
-  const stone = STONES[p.stone];
-  const rng = createRng(p.seed * 7919 + 31);
-  const noise = createNoise3(p.seed + 11);
-  const [L2, D2, H2] = SIZES[p.model];
-  const stoneParts = [];
-  const bronzeParts = [];
-  const leatherParts = [];
-  const seatThick = p.model === "gallery" ? 0.14 : p.model === "meditation" ? H2 - 0.04 - 0.07 : H2 - 0.06;
-  const seatTop = p.model === "meditation" ? H2 - 0.07 : H2;
-  const seatBottom = seatTop - seatThick;
-  const count = p.model === "sas" ? rng.int(1, 3) : p.model === "gallery" ? 1 : rng.int(1, 2);
-  const cuts = [-L2 / 2];
-  for (let i = 1; i < count; i++) cuts.push(-L2 / 2 + L2 * i / count + rng.range(-0.12, 0.12));
-  cuts.push(L2 / 2);
-  const wearX = rng.range(-0.2, 0.2) * L2;
-  const wearForce = p.model === "gallery" ? 0.55 : p.model === "meditation" ? 0 : 0.4;
-  const oily = p.model === "maintenance";
-  const chipCorner = rng.int(0, 3);
-  for (let i = 0; i < count; i++) {
-    const x0 = cuts[i] + (i ? PX / 2 : 0), x1 = cuts[i + 1] - (i < count - 1 ? PX / 2 : 0);
-    const lift = rng.int(-1, 1) * PX / 4;
-    const blockTone = rng.range(-0.07, 0.07);
-    const top = seatTop + lift;
-    const tone = (x, y, z) => {
-      let t = blockTone;
-      if (y > top - 0.01) {
-        t -= 0.17;
-        const u = (x - wearX) / (L2 * 0.32), v = (z - D2 * 0.05) / (D2 * 0.45);
-        t += wearForce * Math.max(0, 1 - Math.hypot(u, v)) ** 0.8;
-      } else if (y < seatBottom + 0.05) t -= 0.12;
-      if (oily) t -= 0.35 * THREE13.MathUtils.smoothstep(noise(x * 2.6, y * 2.6 + 4, z * 2.6), 0.64, 0.72);
-      return t;
-    };
-    stoneParts.push(withTone(gridBlock([x1 - x0, seatThick + lift, D2], [(x0 + x1) / 2, seatBottom + (seatThick + lift) / 2, 0], { cell: 0.11 }), tone));
+  const { group, add, box: box3, rng, assemble: assemble2 } = relic(meta10, given, 1);
+  add(brass, ring({ radius: 0.109, thickness: 0.031, height: 0.04, segments: 24 }), 0.26);
+  add(brass, ring({ radius: 0.079, thickness: 0.031, height: 0.041, segments: 24 }), -0.05, 0);
+  add(brass, ring({ radius: 0.021, thickness: 0.059, height: 0.04, segments: 12 }), 0.27);
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12;
+    box3(brass, [8e-3, 4e-3, 0.018], [0.095 * Math.sin(a), 0.042, 0.095 * Math.cos(a)], -0.48, 0, [0, a, 0]);
   }
-  if (count > 1) stoneParts.push(withTone(buildBlock([L2 - 0.04, seatThick - 0.03, D2 - 0.04], [0, seatBottom + (seatThick - 0.03) / 2, 0]), -0.55));
-  {
-    const sx = chipCorner === 1 || chipCorner === 2 ? 1 : -1;
-    const sz = chipCorner < 2 ? 1 : -1;
-    const w = rng.range(0.08, 0.16), d = rng.range(0.06, 0.12);
-    stoneParts.push(withTone(buildBlock([w, PX * 0.6, d], [sx * (L2 / 2 - w / 2 + 4e-3), seatTop + 2e-3, sz * (D2 / 2 - d / 2 + 4e-3)]), 0.35));
-  }
-  if (p.model !== "gallery") {
-    const plinth = p.model === "meditation" ? 0 : 0.06;
-    if (plinth > 0) stoneParts.push(withTone(buildBlock([L2 - 0.08, plinth, D2 - 0.08], [0, plinth / 2, 0]), -0.4));
-  }
-  if (p.model === "sas") {
-    const backD = 0.12;
-    const zb = -D2 / 2 + backD / 2;
-    stoneParts.push(withTone(gridBlock([L2 - 0.24, 0.25, backD], [0, seatTop + 0.125, zb], { cell: 0.12 }), (x, y) => y > seatTop + 0.24 ? 0.12 : -0.05));
-    const strapX = rng.range(-0.35, 0.35) * L2;
-    const strapW = 0.07;
-    leatherParts.push(buildBlock([strapW, 0.26, backD + 0.02], [strapX, seatTop + 0.125, zb]));
-    leatherParts.push(buildBlock([strapW, 0.02, backD + 0.02], [strapX, seatTop + 0.255, zb]));
-    bronzeParts.push(withTone(buildBlock([strapW + 0.02, 0.05, PX * 0.4], [strapX, seatTop + 0.15, zb + backD / 2 + 0.012]), 0.3));
-    for (const s of [-1, 1]) {
-      const x = s * (L2 / 2 - 0.06);
-      bronzeParts.push(withTone(buildBlock([0.08, 0.2, D2 - 0.08], [x, seatTop + 0.1, 0.02]), -0.05));
-      bronzeParts.push(withTone(buildBlock([0.1, 0.04, D2 - 0.04], [x, seatTop + 0.22, 0.02]), 0.15));
-      const scroll = plain(new THREE13.CylinderGeometry(0.06, 0.06, 0.1, 8));
-      bronzeParts.push(orient(scroll, [x, seatTop + 0.19, D2 / 2 - 0.02], [1, 0, 0]));
-      bronzeParts.push(withTone(buildBlock([0.1, PX, PX * 0.5], [x, seatTop + 0.1, D2 / 2 - 0.02]), -0.6));
-    }
-  } else if (p.model === "gallery") {
-    const legH = seatBottom;
-    for (const s of [-1, 1]) {
-      const x = s * (L2 / 2 - 0.2) + rng.range(-0.02, 0.02);
-      bronzeParts.push(buildBlock([0.08, legH, D2 - 0.12], [x, legH / 2, 0], [0, 0, 0], { taper: -0.25 }));
-      bronzeParts.push(withTone(buildBlock([0.14, 0.04, D2 - 0.06], [x, 0.02, 0]), -0.1));
-      bronzeParts.push(withTone(buildBlock([0.12, PX * 0.6, D2 - 0.04], [x, legH - PX * 0.3, 0]), 0.15));
-    }
-  } else if (p.model === "meditation") {
-    for (const s of [-1, 1]) {
-      bronzeParts.push(withTone(buildBlock([0.1, 0.04, D2 - 0.06], [s * (L2 / 2 - 0.12), 0.02, 0]), 0.05));
-    }
-    const cw = L2 - 0.16 - rng.range(0, 0.1), cd = D2 - 0.06;
-    const cx = rng.range(-0.04, 0.04);
-    leatherParts.push(withTone(gridBlock([cw, 0.05, cd], [cx, seatTop + 0.025, 0], { cell: 0.1 }), (x, y) => y > seatTop + 0.04 ? 0.15 : -0.1));
-    leatherParts.push(withTone(buildBlock([cw - PX * 2, 0.025, cd - PX * 2], [cx, seatTop + 0.06, 0]), 0.2));
-    const buttons = Math.round(cw / 0.3);
-    for (let i = 0; i < buttons; i++) {
-      const x = cx - cw / 2 + (i + 0.5) * cw / buttons;
-      leatherParts.push(withTone(buildBlock([PX * 0.7, 6e-3, PX * 0.7], [x, seatTop + 0.074, 0]), -0.9));
-    }
-  } else {
-    for (const s of [-1, 1]) {
-      const x = s * (L2 / 2 - 0.22) + rng.range(-0.04, 0.04);
-      const y = seatTop - 0.16;
-      bronzeParts.push(withTone(buildBlock([0.1, 0.08, PX * 0.4], [x, y, D2 / 2 + PX * 0.2]), -0.05));
-      const r = ring({ radius: 0.05, height: PX * 0.8, thickness: PX * 0.8, segments: 8 });
-      bronzeParts.push(withTone(orient(r, [x, y - 0.06, D2 / 2 + PX * 0.6], [0, 0, 1]), 0.15));
-    }
-    const ox = rng.range(-0.3, 0.3) * L2;
-    leatherParts.push(withTone(buildBlock([PX, seatTop * 0.6, 4e-3], [ox, seatTop * 0.62, D2 / 2 + 2e-3]), -0.2));
-    leatherParts.push(withTone(buildBlock([0.22, 3e-3, 0.1], [ox + 0.04, 15e-4, D2 / 2 + 0.06], [0, rng.range(-0.4, 0.4), 0]), -0.2));
-  }
-  const group = new THREE13.Group();
-  group.name = meta10.name;
-  const stoneMesh = new THREE13.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.07 }));
-  stoneMesh.name = "stone";
-  stoneMesh.castShadow = true;
-  stoneMesh.receiveShadow = true;
-  group.add(stoneMesh);
-  if (bronzeParts.length) {
-    const bronze = new THREE13.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
-    bronze.name = "bronze";
-    bronze.castShadow = true;
-    bronze.receiveShadow = true;
-    group.add(bronze);
-  }
-  if (leatherParts.length) {
-    const leather = new THREE13.Mesh(
-      mergeToned(leatherParts),
-      createToonMaterial({ ramp: FABRICS.tarredLeather.ramp, ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, crease: true, id: 31 })
+  for (let i = 0; i < 5; i++) {
+    const a = rng.range(0, 6.28);
+    box3(
+      brass,
+      [rng.range(4e-3, 0.012), 3e-3, 9e-3],
+      [0.123 * Math.sin(a), 0.041, 0.123 * Math.cos(a)],
+      rng.pick([-0.25, 0.46])
     );
-    leather.name = "leather";
-    leather.castShadow = true;
-    leather.receiveShadow = true;
-    group.add(leather);
   }
-  const seatY = p.model === "meditation" ? seatTop + 0.07 : seatTop;
-  const places = Math.max(1, Math.floor((L2 - 0.2) / 0.6));
-  group.userData.seats = Array.from({ length: places }, (_, i) => ({
-    position: new THREE13.Vector3(-L2 / 2 + (i + 0.5) * L2 / places, seatY, 0.05),
-    facing: new THREE13.Vector3(0, 0, 1)
-  }));
-  group.userData.asset = { id: meta10.id, params: p };
+  box3(brass, [0.018, 4e-3, 0.018], [0, 0.042, 0.13], -0.65, 255, [0, 0.785, 0]);
+  function spiral(i) {
+    const a = i * Math.PI / 5, r = 0.027 + 165e-5 * i;
+    return [r * Math.cos(a), 0.041, r * Math.sin(a)];
+  }
+  for (let i = 0; i < 30; i++) add(brass, beam(spiral(i), spiral(i + 1), 4e-3), -0.32);
+  for (let i = 0; i < 6; i++)
+    box3(brass, [9e-3, 0.014, 0.013], [0.025 * Math.cos(i * Math.PI / 3), 0.043, 0.025 * Math.sin(i * Math.PI / 3)], 0.02);
+  add(
+    "cyan",
+    buildLathe(
+      [
+        [0, 0],
+        [0.025, 0.028],
+        [0.024, 0.047],
+        [0.012, 0.059],
+        [0, 0.059]
+      ],
+      { segments: 8 }
+    )
+  );
+  const apply = assemble2(), core = group.getObjectByName("cyan");
+  animate(group, (t) => {
+    apply(([m]) => m.makeRotationY(t * Math.PI / 15));
+    const pulse = 0.8 + 0.2 * Math.sin(Math.PI * t);
+    for (const color of core.material.uniforms.uRamp.value) color.set(0.38 * pulse, 0.91 * pulse, pulse);
+  });
   return group;
 }
 
-// src/assets/furniture/storage/equipment-locker.js
-var equipment_locker_exports = {};
-__export(equipment_locker_exports, {
+// src/assets/props/machines/torsion-balance.js
+var torsion_balance_exports = {};
+__export(torsion_balance_exports, {
   create: () => create11,
   dispose: () => disposeObject,
   meta: () => meta11,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE14 from "three";
-var MODELS4 = { locker: "Casier (6 compartiments)", "fuse-box": "Armoire \xE0 fusibles (24 fusibles)" };
-var DOORS = { closed: "Ferm\xE9es", ajar: "Une entrouverte", open: "Toutes ouvertes" };
-var SWITCHES = { on: "Sous tension", off: "Coup\xE9e" };
-var SIZES2 = { locker: [1.8, 2.2, 0.4], "fuse-box": [0.8, 1.8, 0.3] };
-var OILCLOTH = { ramp: ["#2a2117", "#4f3f2a", "#77623f", "#a08756"], ink: "#140f0a" };
-var PORCELAIN = { ramp: ["#4f4a44", "#8a8274", "#c4baa6", "#ebe2cf"], ink: "#24201b" };
+import * as THREE13 from "three";
 var params11 = {
-  seed: seedParam("Change le mat\xE9riel rang\xE9 et les cases vides, les aiguilles, la patine, la porte entrouverte, les fusibles grill\xE9s."),
-  model: choiceParam("Mod\xE8le", MODELS4, "Casier d'\xE9quipement du Sas, ou armoire \xE0 fusibles de la salle du C\u0153ur."),
-  doors: choiceParam("Portes", DOORS, "Ferm\xE9es (par d\xE9faut), une entrouverte choisie par la graine, ou toutes ouvertes. Pilotable : group.userData.locker."),
-  power: choiceParam("Levier de coupure", SWITCHES, "Armoire \xE0 fusibles : levier lev\xE9 (sous tension) ou abaiss\xE9 (coup\xE9e).")
+  seed: seedParam("Phase du miroir et patine."),
+  model: choiceParam(
+    "Forme",
+    { swing: "Oscillation", fixed: "Au repos" },
+    "Miroir suspendu \xE0 un fil dans un bo\xEEtier de verre, sur socle gradu\xE9. E1-05."
+  )
 };
 var meta11 = {
-  id: "furniture/storage/equipment-locker",
-  name: "Casier d'\xE9quipement",
-  nameEn: "Equipment locker",
-  category: "furniture",
-  subcategory: "storage",
-  description: "Casier mural du Complexe : caisson de bronze \xE0 portes grillag\xE9es de laiton, cadran et molette sur chaque porte, mat\xE9riel devin\xE9 derri\xE8re la grille. Casier du Sas (6 compartiments) ou armoire \xE0 fusibles du C\u0153ur (24 fusibles de porcelaine, levier de coupure). Portes ferm\xE9es par d\xE9faut, ouvertes une \xE0 une par le sc\xE9nario. Fiches SAS-07, COE-10.",
+  id: "props/machines/torsion-balance",
+  name: "Balance de torsion",
+  nameEn: "Torsion balance",
+  category: "props",
+  subcategory: "machines",
+  version: 1,
+  added: "2026-12-12",
+  description: "Miroir suspendu \xE0 un fil dans un bo\xEEtier de verre, sur socle gradu\xE9. E1-05.",
   tags: [
-    "casier",
-    "armoire",
-    "vestiaire",
-    "fusibles",
-    "grillage",
-    "laiton",
-    "bronze",
-    "cadran",
-    "levier",
-    "porcelaine",
-    "le complexe",
+    "balance",
+    "torsion",
+    "miroir",
+    "verre",
+    "mirror",
+    "scale",
+    "glass",
     "complexe",
-    "ancien-tech",
-    "rangement",
-    "pilotable",
+    "\xE9tude",
     "int\xE9rieur",
-    "locker",
-    "cabinet",
-    "fuse box",
-    "mesh door",
-    "brass",
-    "gauge",
-    "switch lever",
-    "porcelain fuses",
     "ancient complex",
-    "ancient-tech",
-    "storage",
-    "scriptable",
     "indoor",
     "procedural"
   ],
   biomes: ["interior"],
-  version: 1,
-  added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du dos (le mur est en z = 0, les portes regardent +z)",
-  footprint: { radius: 1.45, height: 2.2 },
-  animated: ["locker"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 0.35, height: 0.8 },
+  animated: ["mirror"],
   params: params11,
   variants: variantsOf("model", params11.model)
 };
 function create11(given = {}) {
-  const p = resolveParams(meta11.params, given);
-  const fuse = p.model === "fuse-box";
-  const rng = createRng(p.seed * 7919 + 43);
-  const [W4, H2, D2] = SIZES2[p.model];
-  const bronzeParts = [];
-  const contentParts = [];
-  const t = 0.04;
-  const plinth = fuse ? 0.25 : 0.12;
-  const box2 = (size, pos, tone = 0) => bronzeParts.push(withTone(buildBlock(size, pos), tone));
-  box2([W4, H2 - plinth, t], [0, plinth + (H2 - plinth) / 2, t / 2], -0.55);
-  for (const s of [-1, 1]) box2([t, H2 - plinth, D2], [s * (W4 / 2 - t / 2), plinth + (H2 - plinth) / 2, D2 / 2], rng.range(-0.05, 0.05));
-  box2([W4 + 0.06, 0.06, D2 + 0.04], [0, H2 - 0.03, D2 / 2 + 0.01], 0.1);
-  box2([W4 - 0.08, plinth, D2 - 0.06], [0, plinth / 2, D2 / 2 - 0.02], -0.35);
-  box2([W4, t, D2], [0, plinth + t / 2, D2 / 2]);
-  bronzeParts.push(withTone(rivetRow([-W4 / 2 + 0.06, H2 - 0.03, D2 + 0.03], [W4 / 2 - 0.06, H2 - 0.03, D2 + 0.03], { spacing: 0.2, size: PX * 0.8 }), 0.25));
-  const cols = fuse ? 1 : 3;
-  const rows = fuse ? 1 : 2;
-  const innerW = W4 - 2 * t, innerH = H2 - plinth - 2 * t - 0.06;
-  const cellW = innerW / cols, cellH = innerH / rows;
-  const y0 = plinth + t;
-  for (let c = 1; c < cols; c++) box2([PX, innerH, D2 - 0.02], [-innerW / 2 + c * cellW, y0 + innerH / 2, D2 / 2], -0.1);
-  for (let r = 1; r < rows; r++) box2([innerW, PX * 1.2, D2 - 0.02], [0, y0 + r * cellH, D2 / 2], -0.1);
-  box2([innerW, 0.06, D2], [0, H2 - 0.09, D2 / 2], 0.05);
-  const zIn = t + 0.02;
-  const cells = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push({ x: -innerW / 2 + (c + 0.5) * cellW, y: y0 + r * cellH, w: cellW, h: cellH });
-  if (!fuse) {
-    for (const cell of cells) {
-      const kind = rng.pick(["empty", "coat", "coat", "boots", "coils"]);
-      const { x, y, w, h } = cell;
-      if (kind === "coat") {
-        contentParts.push(withTone(buildBlock([PX * 2, PX, PX], [x, y + h - 0.12, zIn + 0.1]), 0.3));
-        contentParts.push(withTone(buildBlock([w * 0.55, h * 0.62, 0.1], [x + rng.range(-0.04, 0.04), y + h - 0.16 - h * 0.31, zIn + 0.12], [0, 0, 0], { taper: -0.2 }), rng.range(-0.05, 0.15)));
-        contentParts.push(withTone(buildBlock([w * 0.6, PX * 0.6, 0.11], [x, y + h - 0.16 - h * 0.25, zIn + 0.12]), -0.4));
-      } else if (kind === "boots") {
-        for (const s of [-1, 1]) contentParts.push(withTone(buildBlock([0.1, 0.24, 0.16], [x + s * 0.08, y + 0.12, zIn + 0.12]), s > 0 ? 0.1 : -0.1));
-        contentParts.push(withTone(orient(plain(new THREE14.CylinderGeometry(0.05, 0.06, 0.16, 6)), [x, y + h * 0.55, zIn + 0.12], [0, 1, 0]), 0.4));
-      } else if (kind === "coils") {
-        const n = rng.int(2, 3);
-        for (let i = 0; i < n; i++) {
-          const g = plain(new THREE14.TorusGeometry(0.1, 0.035, 4, 8));
-          contentParts.push(withTone(orient(g, [x + (i - (n - 1) / 2) * 0.12, y + 0.1 + i * 0.05, zIn + 0.14], [0, 0, 1]), i % 2 ? -0.1 : 0.15));
-        }
-      }
+  const { group, p, rng, box: box3, finish: finish2 } = instrument(meta11, given);
+  const phase = rng.range(0, 6.28);
+  box3(dark, [0.5, 0.1, 0.3], [0, 0.05, 0]);
+  box3(brass, [0.49, 0.045, 0.29], [0, 0.7775, 0], 0.22);
+  for (const x of [-0.21, 0.21])
+    for (const z of [-0.11, 0.11]) {
+      box3(brass, [0.034, 0.67, 0.034], [x, 0.43, z], rng.range(-0.1, 0.24));
+      box3(dark, [0.06, rng.range(0.055, 0.15), 0.06], [x, 0.126, z]);
     }
-  } else {
-    const fx = 4, fy = 6;
-    for (let j = 0; j < fy; j++) {
-      const y = y0 + 0.18 + j * ((innerH - 0.36) / (fy - 1));
-      box2([innerW - 0.12, PX * 0.8, PX], [0, y, zIn + 0.03], 0.1);
-      for (let i = 0; i < fx; i++) {
-        const x = -innerW / 2 + 0.14 + i * ((innerW - 0.28) / (fx - 1));
-        const dead = rng.chance(0.12);
-        contentParts.push(withTone(buildBlock([PX * 2, PX * 1.2, 0.07], [x, y, zIn + 0.08]), dead ? -1.1 : rng.range(-0.05, 0.1)));
-      }
-    }
-  }
-  const brassParts = [];
-  const doorRanges = [];
-  let vertexCount = 0;
-  const zDoor = D2 + 0.012;
-  for (const cell of cells) {
-    const { x, y, w, h } = cell;
-    const dw = w - 0.02, dh = h - 0.02;
-    const left = x - dw / 2, cy = y + h / 2;
-    const parts = [];
-    const f = PX * 1.2;
-    parts.push(buildBlock([dw, f, 0.02], [x, cy - dh / 2 + f / 2, zDoor]));
-    parts.push(buildBlock([dw, f, 0.02], [x, cy + dh / 2 - f / 2, zDoor]));
-    parts.push(buildBlock([f, dh, 0.02], [left + f / 2, cy, zDoor]));
-    parts.push(buildBlock([f, dh, 0.02], [left + dw - f / 2, cy, zDoor]));
-    const step = PX * 2;
-    const nx = Math.floor((dw - 2 * f) / step), ny = Math.floor((dh - 2 * f) / step);
-    for (let i = 1; i < nx; i++) parts.push(withTone(buildBlock([PX * 0.5, dh - 2 * f, 8e-3], [left + f + i * ((dw - 2 * f) / nx), cy, zDoor]), -0.15));
-    for (let j = 1; j < ny; j++) parts.push(withTone(buildBlock([dw - 2 * f, PX * 0.5, 8e-3], [x, cy - dh / 2 + f + j * ((dh - 2 * f) / ny), zDoor + 6e-3]), -0.05));
-    const px = left + dw - f - 0.07;
-    const py = fuse ? cy + 0.1 : cy + dh * 0.12;
-    parts.push(withTone(buildBlock([0.13, 0.2, 0.012], [px, py, zDoor + 0.012]), 0.1));
-    const d = dial({ radius: PX * 1.1, position: [px, py + 0.04, zDoor + 0.018], normal: [0, 0, 1], ticks: 6, needle: rng.range(-2, 2), depth: PX * 0.3 });
-    parts.push(withTone(d.face, 0.6), withTone(d.marks, -1));
-    parts.push(withTone(orient(plain(new THREE14.CylinderGeometry(PX * 0.6, PX * 0.6, 0.03, 6)), [px, py - 0.05, zDoor + 0.02], [0, 0, 1]), 0.4));
-    for (const k of [-1, 1]) parts.push(withTone(buildBlock([PX, PX * 1.6, 0.03], [left, cy + k * dh * 0.36, zDoor]), -0.4));
-    const merged = mergeToned(parts.map((g) => g.attributes.aTone ? g : withTone(g, 0)));
-    const count = merged.attributes.position.count;
-    doorRanges.push({ start: vertexCount, count, hingeX: left, hingeZ: zDoor });
-    vertexCount += count;
-    brassParts.push(merged);
-  }
-  if (fuse) {
-    const l = lever({ length: 0.22, angle: p.power === "on" ? -0.5 : 2.2, position: [W4 / 2, H2 * 0.62, D2 * 0.55], normal: [1, 0, 0], width: PX });
-    bronzeParts.push(withTone(buildBlock([0.012, 0.32, 0.14], [W4 / 2 + 6e-3, H2 * 0.62, D2 * 0.55]), -0.15));
-    bronzeParts.push(withTone(l.rod, 0.15), withTone(l.knob, -0.5));
-    box2([0.24, 0.06, 0.01], [0, H2 - 0.12, D2 + 0.02], 0.3);
-  }
-  const group = new THREE14.Group();
-  group.name = meta11.name;
-  const body = new THREE14.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
-  body.name = "body";
-  body.castShadow = true;
-  body.receiveShadow = true;
-  group.add(body);
-  const brassGeometry = mergeToned(brassParts);
-  const doors = new THREE14.Mesh(brassGeometry, metalMaterial(METALS.blackenedBrass, { id: 31, tone: true }));
-  doors.name = "doors";
-  doors.castShadow = true;
-  group.add(doors);
-  if (contentParts.length) {
-    const entry = fuse ? PORCELAIN : OILCLOTH;
-    const content = new THREE14.Mesh(mergeToned(contentParts), createToonMaterial({ ramp: entry.ramp, ink: entry.ink, steps: [0.3, 0.55, 0.8], tone: true, crease: true, id: 32 }));
-    content.name = "content";
-    content.castShadow = true;
-    content.receiveShadow = true;
-    group.add(content);
-  }
-  const position = brassGeometry.attributes.position;
-  const normal = brassGeometry.attributes.normal;
-  const basePos = position.array.slice();
-  const baseNormal = normal.array.slice();
-  const MAX = THREE14.MathUtils.degToRad(105);
-  const open = doorRanges.map(() => 0);
-  const pose = (i) => {
-    const { start, count, hingeX, hingeZ } = doorRanges[i];
-    const a = -open[i] * MAX;
-    const c = Math.cos(a), s = Math.sin(a);
-    for (let k = start; k < start + count; k++) {
-      const x = basePos[k * 3] - hingeX, z = basePos[k * 3 + 2] - hingeZ;
-      position.setXYZ(k, hingeX + x * c + z * s, basePos[k * 3 + 1], hingeZ - x * s + z * c);
-      const nx = baseNormal[k * 3], nz = baseNormal[k * 3 + 2];
-      normal.setXYZ(k, nx * c + nz * s, baseNormal[k * 3 + 1], -nx * s + nz * c);
-    }
-    position.needsUpdate = true;
-    normal.needsUpdate = true;
-    brassGeometry.computeBoundingSphere();
-  };
-  const locker = {
-    count: doorRanges.length,
-    open,
-    setOpen(i, value) {
-      if (i < 0 || i >= open.length) return;
-      open[i] = THREE14.MathUtils.clamp(value, 0, 1);
-      pose(i);
-    },
-    setAll(value) {
-      for (let i = 0; i < open.length; i++) locker.setOpen(i, value);
-    }
-  };
-  if (p.doors === "open") locker.setAll(1);
-  else if (p.doors === "ajar") locker.setOpen(rng.int(0, open.length - 1), 0.35);
-  group.userData.locker = locker;
-  group.userData.asset = { id: meta11.id, params: p };
+  box3(brass, [0.44, 0.115, 0.045], [0, 0.18, 0.107], 0.32);
+  for (let i = -5; i <= 5; i++) box3(dark, [0.013, i % 5 ? 0.046 : 0.088, 0.012], [i * 0.038, 0.18, 0.132], -0.4);
+  box3(brass, [0.012, 0.29, 0.012], [0, 0.62, 0], 0.42);
+  box3(dark, [0.17, 0.19, 0.04], [0, 0.39, 0], 0, 0);
+  box3(brass, [0.14, 0.16, 0.018], [0, 0.39, 0.025], 0.65, 0);
+  box3(dark, [0.014, 0.14, 0.012], [0, 0.27, 0.02], 0, 0);
+  const apply = finish2(1);
+  const glass = buildBlock([0.446, 0.65, 0.23], [0, 0.43, 0]);
+  glass.setAttribute("aCover", new THREE13.BufferAttribute(new Float32Array(24).fill(0.24), 1));
+  group.add(
+    new THREE13.Mesh(
+      glass,
+      createToonMaterial({ ramp: GLASSES.clear.ramp, steps: [0.25, 0.5, 0.75], dither: true, outline: false, id: 38 })
+    )
+  );
+  animate(group, (t) => {
+    if (p.model === "swing") apply(([m]) => m.makeRotationY(Math.sin(t * 2 + phase) * 1.12));
+  });
   return group;
 }
 
-// src/assets/furniture/storage/travel-trunk.js
-var travel_trunk_exports = {};
-__export(travel_trunk_exports, {
+// src/assets/furniture/tables/stone-table.js
+var stone_table_exports = {};
+__export(stone_table_exports, {
   create: () => create12,
   dispose: () => disposeObject,
   meta: () => meta12,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE15 from "three";
-var SIZES3 = { standard: "Malle (0,80 m)", small: "Coffret (0,50 m)", large: "Grande malle (1,10 m)" };
-var DIMS = { small: [0.5, 0.32, 0.3], standard: [0.8, 0.5, 0.45], large: [1.1, 0.62, 0.6] };
-var STATES4 = { closed: "Ferm\xE9e", ajar: "Entrouverte", open: "Ouverte" };
-var OPENNESS = { closed: 0, ajar: 0.22, open: 1 };
-var CONTENTS = { cassettes: "Cassettes de verre", tools: "Outils (lampe, cl\xE9, toile)", empty: "Vide" };
-var OPEN_ANGLE2 = 110 * Math.PI / 180;
-var LID = 0;
-var FIXED2 = 255;
-var OILCLOTH2 = { ramp: ["#2a2117", "#4f3f2a", "#77623f", "#a08756"], ink: "#140f0a" };
+import * as THREE14 from "three";
+var KINDS = {
+  reading: "Lecture (Archives)",
+  observation: "Observation (salle d'\xE9tude)",
+  transcription: "Transcription (salle 2)",
+  dissection: "Dissection (salle 5)",
+  support: "Support (salle 6)"
+};
+var SIZES = {
+  reading: [2.4, 1, 0.85],
+  observation: [1.6, 0.8, 0.9],
+  transcription: [1.4, 0.7, 0.85],
+  dissection: [2, 0.8, 0.9],
+  support: [1.2, 0.6, 0.9]
+};
+var TOP = 0.08;
 var params12 = {
-  seed: seedParam("Change les planches et leurs tons, l'usure, l'\xE9tiquette (place et glyphe), une sangle d\xE9tach\xE9e, ce qui manque dans le contenu."),
-  state: choiceParam("Couvercle", STATES4, "Ferm\xE9, entrouvert ou ouvert \xE0 110\xB0. Pilotable : group.userData.trunk.setOpen(t)."),
-  size: choiceParam("Taille", SIZES3, "Coffret (0,50 \xD7 0,32 \xD7 0,30 m), malle (0,80 \xD7 0,50 \xD7 0,45 m) ou grande malle (1,10 \xD7 0,62 \xD7 0,60 m)."),
-  content: choiceParam("Contenu", CONTENTS, "Ce qu'on voit quand elle est ouverte : des cassettes de verre rang\xE9es, des outils (lampe portative, cl\xE9, rouleau de toile), ou rien.")
+  seed: seedParam("Change les dalles du plateau, l'angle \xE9corn\xE9, l'usure, le code des glyphes, la place des carnets et de l'encrier."),
+  kind: choiceParam("Mod\xE8le", KINDS, "Lecture (Archives), observation (feutre et rebord), transcription (bois, carnets, encrier), dissection (rigoles, feutre), support (nue)."),
+  glow: glowParam("Couleur du trait de glyphes de la tranche.", { only: ["amber", "cyan"] })
 };
 var meta12 = {
-  id: "furniture/storage/travel-trunk",
-  name: "Malle de transport",
-  nameEn: "Travel trunk",
+  id: "furniture/tables/stone-table",
+  name: "Table de pierre",
+  nameEn: "Stone table",
   category: "furniture",
-  subcategory: "storage",
-  description: "Malle du Complexe en bois noirci \xE0 couvercle bomb\xE9, corni\xE8res et sangles de laiton, serrure et \xE9tiquette grav\xE9e. Ferm\xE9e, entrouverte ou ouverte sur son feutre et son casier, avec des cassettes de verre ou des outils. Coffret, malle ou grande malle. Fiche SAS-13.",
+  subcategory: "tables",
+  description: "Table du Complexe : plateau \xE9pais de pierre fum\xE9e sur deux pieds de bronze en patte, tiroir au milieu, trait de glyphes lumineux sur la tranche. Table de lecture des Archives, table d'observation (feutre, rebord), de transcription (bois noirci, carnets, plume, encrier), de dissection (rigoles, feutre) ou simple support. Fiches ARC-05, ETU-10, E2-04, E5-05, E6-06.",
   tags: [
-    "malle",
-    "coffre",
-    "bagage",
-    "couvercle",
-    "bois noirci",
-    "laiton",
-    "sangles",
-    "serrure",
-    "\xE9tiquette",
-    "cassettes",
+    "table",
+    "table de lecture",
+    "\xE9tabli",
+    "plateau",
+    "pierre fum\xE9e",
+    "bronze",
+    "pattes",
+    "tiroir",
+    "glyphes",
+    "feutre",
+    "carnets",
+    "encrier",
     "le complexe",
     "complexe",
     "ancien-tech",
-    "rangement",
-    "pilotable",
+    "mobilier",
     "int\xE9rieur",
-    "trunk",
-    "chest",
-    "luggage",
-    "lid",
-    "blackened wood",
-    "brass",
-    "straps",
-    "lock",
-    "tag",
-    "data cassettes",
+    "reading table",
+    "desk",
+    "stone top",
+    "smoked stone",
+    "bronze legs",
+    "paw feet",
+    "drawer",
+    "glyphs",
+    "felt mat",
+    "notebooks",
+    "inkwell",
     "ancient complex",
     "ancient-tech",
-    "storage",
-    "scriptable",
+    "furniture",
     "indoor",
     "procedural"
   ],
   biomes: ["interior"],
   version: 1,
   added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; la serrure regarde +z, les charni\xE8res sont derri\xE8re (\u2212z)",
-  footprint: { radius: 0.6, height: 0.9 },
-  animated: ["trunk"],
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de la table (le tiroir et la tranche \xE0 glyphes regardent +z)",
+  footprint: { radius: 1.3, height: 0.95 },
+  animated: [],
   params: params12,
-  variants: variantsOf("state", params12.state)
+  variants: variantsOf("kind", params12.kind)
 };
 function create12(given = {}) {
   const p = resolveParams(meta12.params, given);
-  const rng = createRng(p.seed * 7919 + 59);
-  const [W4, D2, H2] = DIMS[p.size];
-  const bodyH = H2 * 0.7;
-  const lidH = H2 - bodyH;
-  const skirt = lidH * rng.range(0.4, 0.62);
-  const rise = lidH - skirt;
-  const t = 0.035;
-  const s = W4 / 0.8;
-  const wood = [];
-  const metal = [];
-  const content = [];
-  const hinge = new THREE15.Vector3(0, bodyH, -D2 / 2);
-  const planks = rng.int(3, 4);
-  const inward = (cx, cz) => (x, y, z, nx, ny, nz) => nx * (x - cx) + nz * (z - cz) < -0.01 ? -0.42 : 0;
-  const plankTone = () => rng.range(-0.09, 0.09);
-  for (let i = 0; i < planks; i++) {
-    const y0 = bodyH * i / planks, y1 = bodyH * (i + 1) / planks;
-    const h = y1 - y0 - 6e-3;
-    const y = (y0 + y1) / 2;
-    for (const side of [-1, 1]) {
-      const front = buildBlock([W4, h, t], [0, y, side * (D2 / 2 - t / 2)]);
-      const toneF = plankTone();
-      wood.push([withTone(front, (x, yy, z, nx, ny, nz) => toneF + inward(0, 0)(x, yy, z, nx, ny, nz)), FIXED2]);
-      const end = buildBlock([t, h, D2 - 2 * t], [side * (W4 / 2 - t / 2), y, 0]);
-      const toneE = plankTone();
-      wood.push([withTone(end, (x, yy, z, nx, ny, nz) => toneE + inward(0, 0)(x, yy, z, nx, ny, nz)), FIXED2]);
-    }
+  const rng = createRng(p.seed * 7919 + 131);
+  const [W4, D2, H2] = SIZES[p.kind];
+  const wooden = p.kind === "transcription";
+  const top = [], bronze = [], glow = [];
+  const y0 = H2 - TOP;
+  const slabs = wooden ? 1 : rng.int(1, p.kind === "reading" ? 3 : 2);
+  const joints = Array.from({ length: slabs - 1 }, (_, i) => -W4 / 2 + (i + 1) * W4 / slabs + rng.range(-0.08, 0.08));
+  const chip = { x: rng.chance(0.5) ? 1 : -1, z: rng.chance(0.6) ? 1 : -1, size: rng.range(0.05, 0.1) };
+  const wear = { x: rng.range(-0.25, 0.25) * W4, z: D2 * 0.18 };
+  const mat = { observation: [0.82, 0.7], dissection: [0.45, 0.72] }[p.kind];
+  const matX = p.kind === "dissection" ? (rng.chance(0.5) ? 1 : -1) * W4 * 0.22 : 0;
+  const slab = gridBlock([W4, TOP, D2], [0, y0 + TOP / 2, 0], { cell: 0.08 });
+  const pos = slab.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (x * chip.x > W4 / 2 - chip.size && z * chip.z > D2 / 2 - chip.size && y > y0 + TOP / 2) pos.setY(i, y - 0.035);
   }
-  wood.push([withTone(buildBlock([W4 - 2 * t, 0.03, D2 - 2 * t], [0, 0.03, 0]), -0.48), FIXED2]);
-  const wall = -W4 / 2 + t + (W4 - 2 * t) * 0.32;
-  wood.push([withTone(buildBlock([0.02, bodyH * 0.55, D2 - 2 * t], [wall, 0.03 + bodyH * 0.275, 0]), -0.2), FIXED2]);
-  const archY = (z) => bodyH + skirt + rise * (1 - (2 * z / D2) ** 2);
-  for (const side of [-1, 1]) {
-    wood.push([withTone(buildBlock([W4, skirt, t], [0, bodyH + skirt / 2, side * (D2 / 2 - t / 2)]), plankTone()), LID]);
-  }
-  const slats = p.size === "small" ? 4 : 6;
-  for (let i = 0; i < slats; i++) {
-    const z0 = -D2 / 2 + D2 * i / slats, z1 = -D2 / 2 + D2 * (i + 1) / slats;
-    const a = new THREE15.Vector3(0, archY(z0), z0), b = new THREE15.Vector3(0, archY(z1), z1);
-    const dir = b.clone().sub(a);
-    const len = dir.length();
-    const slat = buildBlock([W4, t, len + 4e-3], [0, 0, 0], [Math.atan2(-dir.y, dir.z), 0, 0]);
-    const mid = a.clone().add(b).multiplyScalar(0.5);
-    const n = new THREE15.Vector3(0, dir.z, -dir.y).normalize();
-    slat.translate(mid.x, mid.y - n.y * t / 2, mid.z - n.z * t / 2);
-    const tone = plankTone() + (Math.abs(z0 + z1) < D2 * 0.4 ? 0.05 : 0);
-    wood.push([withTone(slat, (x, y, z, nx, ny) => ny < -0.5 ? -0.45 : tone), LID]);
-  }
-  for (const side of [-1, 1]) {
-    const shape = new THREE15.Shape();
-    shape.moveTo(-D2 / 2 + t, 0);
-    shape.lineTo(D2 / 2 - t, 0);
-    for (let k = 0; k <= 8; k++) {
-      const z = D2 / 2 - t - (D2 - 2 * t) * k / 8;
-      shape.lineTo(z, archY(z) - bodyH - t * 0.8);
+  slab.computeVertexNormals();
+  const slabTone = Array.from({ length: slabs }, () => rng.range(-0.06, 0.06));
+  withTone(slab, (x, y, z, nx, ny) => {
+    let t = slabTone[joints.filter((j) => x > j).length];
+    if (joints.some((j) => Math.abs(x - j) < 0.03)) t -= 0.45;
+    if (ny > 0.5) {
+      t -= 0.12;
+      const d = Math.hypot((x - wear.x) / (W4 * 0.35), (z - wear.z) / (D2 * 0.4));
+      if (!wooden && d < 1) t += 0.1 * (1 - d);
+      if (mat && Math.abs(x - matX) < W4 * mat[0] / 2 && Math.abs(z) < D2 * mat[1] / 2) t = -0.75;
     }
-    shape.closePath();
-    const cap = plain(new THREE15.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 1 }));
-    cap.rotateY(-Math.PI / 2);
-    cap.translate(side > 0 ? W4 / 2 : -W4 / 2 + t, bodyH, 0);
-    wood.push([withTone(cap, plankTone()), LID]);
-  }
-  wood.push([withTone(buildBlock([W4 - 2 * t, 0.012, D2 - 2 * t], [0, bodyH + 8e-3, 0]), -0.45), LID]);
-  const c = 0.06 * s;
-  const brass = (g, tone, part = FIXED2) => metal.push([withTone(g, tone), part]);
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      brass(buildBlock([c + 0.012, c, c + 0.012], [sx * (W4 / 2 - c / 2 + 6e-3), c / 2, sz * (D2 / 2 - c / 2 + 6e-3)]), 0.12);
-      brass(buildBlock([c + 0.012, c, c + 0.012], [sx * (W4 / 2 - c / 2 + 6e-3), bodyH - c / 2, sz * (D2 / 2 - c / 2 + 6e-3)]), 0.12);
-      brass(buildBlock([c + 0.012, skirt + 6e-3, c + 0.012], [sx * (W4 / 2 - c / 2 + 6e-3), bodyH + skirt / 2, sz * (D2 / 2 - c / 2 + 6e-3)]), 0.18, LID);
-    }
-  }
-  const detached = rng.chance(0.3) ? rng.int(0, 1) : -1;
-  const strapW = 0.05 * s, strapT = 0.012;
-  const strapU = rng.range(0.2, 0.32);
-  [-strapU, strapU].forEach((u, i) => {
-    const x = u * W4;
-    brass(buildBlock([strapW, bodyH - 0.02, strapT], [x, bodyH / 2, -D2 / 2 - strapT / 2]), -0.05);
-    if (i !== detached) {
-      brass(buildBlock([strapW, bodyH - 0.02, strapT], [x, bodyH / 2, D2 / 2 + strapT / 2]), -0.05);
-      const buckle = ring({ radius: 0.025 * s, height: strapT * 1.5, thickness: PX * 0.6, segments: 4 });
-      buckle.rotateX(Math.PI / 2);
-      buckle.rotateZ(Math.PI / 4);
-      buckle.translate(x, bodyH - 0.07 * s, D2 / 2 + strapT * 1.2);
-      brass(buckle, 0.3);
-    }
-    const pts = [[-D2 / 2, bodyH], [-D2 / 2, bodyH + skirt]];
-    for (let k = 0; k <= 8; k++) {
-      const z = -D2 / 2 + D2 * k / 8;
-      pts.push([z, archY(z)]);
-    }
-    pts.push([D2 / 2, bodyH + skirt]);
-    if (i !== detached) pts.push([D2 / 2, bodyH]);
-    for (let k = 0; k < pts.length - 1; k++) {
-      const a = pts[k], b = pts[k + 1];
-      const dz = b[0] - a[0], dy = b[1] - a[1];
-      const l = Math.hypot(dz, dy) || 1;
-      const nz = -dy / l, ny = dz / l;
-      const off = (pt) => new THREE15.Vector3(x, pt[1] + ny * strapT / 2, pt[0] + nz * strapT / 2);
-      brass(beam(off(a), off(b), strapT, strapW, 0, new THREE15.Vector3(1, 0, 0)), -0.05, LID);
-    }
-    if (i === detached) {
-      brass(beam(new THREE15.Vector3(x, bodyH + 0.01, D2 / 2 + strapT), new THREE15.Vector3(x + 0.05, bodyH - 0.16 * s, D2 / 2 + 0.05), strapT, strapW, 0, new THREE15.Vector3(1, 0, 0)), -0.12, LID);
-    }
+    if (x * chip.x > W4 / 2 - chip.size - 0.02 && z * chip.z > D2 / 2 - chip.size - 0.02) t -= 0.25;
+    return t;
   });
-  brass(buildBlock([0.09 * s, 0.1 * s, 0.014], [0, bodyH - 0.06 * s, D2 / 2 + 7e-3]), 0.28);
-  brass(buildBlock([PX * 0.6, PX * 1.1, 6e-3], [0, bodyH - 0.07 * s, D2 / 2 + 0.016]), -0.9);
-  brass(buildBlock([0.045 * s, skirt * 0.9 + 0.03 * s, 0.014], [0, bodyH + skirt * 0.45 - 0.015 * s, D2 / 2 + 9e-3]), 0.22, LID);
-  const labelAt = rng.pick(["left", "right", "end"]);
-  const lw = 0.13 * s, lh = 0.075 * s;
-  const glyph = straightGlyphRuns(rng, 5, 2);
-  const label = (cx, cy, cz, rotY) => {
-    const m = new THREE15.Matrix4().makeRotationY(rotY).setPosition(cx, cy, cz);
-    brass(buildBlock([lw, lh, 8e-3], [0, 0, 0]).applyMatrix4(m), 0.32);
-    const cell = (lw - 0.02) / 5;
-    for (const [col, row, n] of glyph) {
-      brass(buildBlock([n * cell, cell * 0.8, 4e-3], [-lw / 2 + 0.01 + (col + n / 2) * cell, (0.5 - row) * cell, 5e-3]).applyMatrix4(m), -0.85);
-    }
-  };
-  if (labelAt === "end") label(W4 / 2 + 5e-3, bodyH * 0.5, 0, Math.PI / 2);
-  else label((labelAt === "left" ? -1 : 1) * W4 * 0.15, bodyH * 0.5, D2 / 2 + 5e-3, 0);
-  for (const sx of [-1, 1]) {
-    const x = sx * (W4 / 2 + 0.012);
-    if (labelAt === "end" && sx > 0) continue;
-    for (const sz of [-1, 1]) brass(buildBlock([0.025, 0.04, 0.025], [x, bodyH * 0.72, sz * 0.07 * s]), 0.1);
-    brass(beam(new THREE15.Vector3(x + sx * 0.02, bodyH * 0.72 - 0.02, -0.08 * s), new THREE15.Vector3(x + sx * 0.02, bodyH * 0.72 - 0.02, 0.08 * s), PX * 0.7, PX * 0.7), 0.25);
+  top.push(slab);
+  if (joints.length) {
+    top.push(buildQuads(joints.map((j) => ({ position: [j, H2 + 1e-3, 0], size: [PX * 0.5, D2 - 0.01], normal: [0, 1, 0], tone: -0.6 }))));
   }
-  if (rng.chance(0.5)) {
-    const y = bodyH * rng.range(0.38, 0.5);
-    for (const side of [-1, 1]) {
-      brass(buildBlock([W4 + 8e-3, 0.03 * s, 8e-3], [0, y, side * (D2 / 2 + 4e-3)]), 0.02);
-      brass(buildBlock([8e-3, 0.03 * s, D2 + 8e-3], [side * (W4 / 2 + 4e-3), y, 0]), 0.02);
-    }
+  if (p.kind === "dissection") {
+    const x0 = matX > 0 ? -W4 / 2 + 0.08 : -W4 / 2 + W4 * 0.5, x1 = matX > 0 ? W4 * 0 - 0.02 : W4 / 2 - 0.08;
+    const lines = [];
+    for (let k = 0; k < 4; k++) lines.push({ position: [(x0 + x1) / 2, H2 + 15e-4, -D2 * 0.3 + k * D2 * 0.2], size: [x1 - x0, PX * 0.5], normal: [0, 1, 0], tone: -0.7 });
+    lines.push({ position: [x0 + 0.03, H2 + 15e-4, 0], size: [PX * 0.6, D2 * 0.65], normal: [0, 1, 0], tone: -0.7 });
+    top.push(buildQuads(lines));
   }
-  for (const u of [-0.36, 0.36]) brass(buildBlock([0.07 * s, 0.06, 0.016], [u * W4, bodyH, -D2 / 2 - 9e-3]), 0.05);
-  let contentRamp = null;
-  if (p.content === "cassettes") {
-    contentRamp = GLASSES.cyan;
-    const x0 = wall + 0.02, x1 = W4 / 2 - t - 0.01;
-    const cw = 0.11 * Math.min(1, s), cd = 0.15 * Math.min(1, s);
-    const cols = Math.max(1, Math.floor((x1 - x0) / (cw + 0.012)));
-    const rows = Math.max(1, Math.floor((D2 - 2 * t - 0.02) / (cd + 0.012)));
-    for (let r = 0; r < rows; r++) {
-      for (let q = 0; q < cols; q++) {
-        if (rng.chance(0.15)) continue;
-        const x = x0 + (q + 0.5) * ((x1 - x0) / cols);
-        const z = -D2 / 2 + t + 0.01 + (r + 0.5) * ((D2 - 2 * t - 0.02) / rows);
-        const stack = rng.int(1, 2);
-        for (let k = 0; k < stack; k++) {
-          content.push([withTone(buildBlock([cw, 0.028, cd], [x, 0.045 + 0.014 + k * 0.03, z]), rng.range(-0.15, 0.15)), FIXED2]);
-          brass(buildBlock([cw * 0.4, 6e-3, PX * 0.8], [x, 0.045 + 0.03 + k * 0.03, z + cd / 2 - PX]), 0.2);
-        }
+  const legX = W4 / 2 - Math.min(0.28, W4 * 0.14);
+  const footD = D2 * 0.82;
+  for (const s of [-1, 1]) {
+    const x = s * legX;
+    bronze.push(withTone(buildBlock([0.11, y0 - 0.16, 0.15], [x, 0.08 + (y0 - 0.16) / 2 + 0.02, 0], [0, 0, 0], { taper: 0.3 }), -0.02));
+    bronze.push(withTone(buildBlock([0.12, 0.09, footD], [x, 0.065, 0]), (px, py, pz, nx, ny) => ny > 0.5 ? 0.12 : -0.05));
+    for (const e of [-1, 1]) {
+      const zEnd = e * footD / 2;
+      bronze.push(withTone(buildBlock([0.15, 0.08, 0.08], [x, 0.05, zEnd + e * 0.02]), 0.05));
+      for (const t of [-1, 0, 1]) {
+        bronze.push(withTone(buildBlock([0.035, 0.045, 0.07], [x + t * 0.05, 0.0225, zEnd + e * 0.08], [0, t * e * 0.25, 0]), t ? -0.1 : 0.2));
       }
     }
-    for (let k = 0; k < 2; k++) content.push([withTone(buildBlock([0.03, 0.12 * s, cd], [-W4 / 2 + t + 0.03 + k * 0.045, 0.045 + 0.06 * s, 0]), 0.1 - k * 0.2), FIXED2]);
-  } else if (p.content === "tools") {
-    contentRamp = OILCLOTH2;
-    const roll = plain(new THREE15.CylinderGeometry(0.05 * s, 0.05 * s, (W4 / 2 - wall) * 0.8, 6));
-    roll.rotateZ(Math.PI / 2);
-    roll.translate((wall + W4 / 2) / 2, 0.045 + 0.05 * s, -D2 * 0.22);
-    content.push([withTone(roll, (x) => Math.abs(x - (wall + W4 / 2) / 2) % 0.12 < 0.02 ? -0.4 : 0), FIXED2]);
-    const lamp = plain(new THREE15.CylinderGeometry(0.022, 0.022, 0.2 * s, 6));
-    lamp.rotateZ(Math.PI / 2);
-    lamp.rotateY(rng.range(-0.4, 0.4));
-    lamp.translate((wall + W4 / 2) / 2, 0.06, D2 * 0.12);
-    brass(lamp, -0.3);
-    const head = plain(new THREE15.CylinderGeometry(0.045, 0.035, 0.06, 8));
-    head.rotateZ(Math.PI / 2);
-    head.translate((wall + W4 / 2) / 2 + 0.12 * s, 0.07, D2 * 0.12);
-    brass(head, 0.3);
-    const wx = -W4 / 2 + t + 0.06;
-    brass(beam(new THREE15.Vector3(wx, 0.055, -D2 * 0.25), new THREE15.Vector3(wx + 0.02, 0.055, D2 * 0.2), PX * 0.8, PX * 0.6), 0.05);
-    const jaw = ring({ radius: 0.025, height: PX * 0.6, thickness: PX * 0.7, segments: 6 });
-    jaw.translate(wx + 0.02, 0.05, D2 * 0.22);
-    brass(jaw, 0.15);
+    bronze.push(withTone(buildBlock([0.14, 0.07, D2 * 0.72], [x, y0 - 0.035, 0]), -0.15));
+    bronze.push(withTone(buildBlock([0.14, 0.05, 0.05], [x, y0 - 0.1, 0]), 0.1));
   }
-  const group = new THREE15.Group();
+  bronze.push(withTone(beam([-legX, 0.24, 0], [legX, 0.24, 0], 0.05, 0.06), (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.12));
+  if (p.kind !== "support") {
+    const dw = Math.min(0.55, W4 * 0.3);
+    bronze.push(withTone(buildBlock([dw, 0.1, D2 * 0.62], [0, y0 - 0.05, D2 * 0.12]), -0.3));
+    bronze.push(withTone(buildBlock([dw - 0.02, 0.08, 0.015], [0, y0 - 0.05, D2 * 0.43 + 8e-3]), 0.08));
+    bronze.push(withTone(buildBlock([PX * 1.6, PX * 0.6, 0.02], [0, y0 - 0.055, D2 * 0.43 + 0.02]), 0.5));
+  }
+  if (p.kind === "observation") {
+    const b = PX * 0.6, h = 0.03;
+    bronze.push(withTone(buildBlock([W4 + 0.01, h, b], [0, H2 + h / 2, D2 / 2 - b / 2]), 0.15));
+    bronze.push(withTone(buildBlock([W4 + 0.01, h, b], [0, H2 + h / 2, -D2 / 2 + b / 2]), 0.05));
+    for (const s of [-1, 1]) bronze.push(withTone(buildBlock([b, h, D2 - 2 * b], [s * (W4 / 2 - b / 2), H2 + h / 2, 0]), 0.1));
+  }
+  if (wooden) {
+    const piles = rng.int(1, 2);
+    for (let k = 0; k < piles; k++) {
+      const px = -W4 * 0.32 + k * 0.24 + rng.range(-0.04, 0.04), pz = -D2 * 0.18 + rng.range(-0.05, 0.05);
+      const spin = rng.range(-0.3, 0.3);
+      const n = rng.int(1, 3);
+      for (let i = 0; i < n; i++) {
+        const y = H2 + 0.016 + i * 0.032;
+        const r = spin + rng.range(-0.12, 0.12);
+        bronze.push(withTone(buildBlock([0.17, 0.032, 0.23], [px, y, pz], [0, r, 0]), -0.62 + i % 2 * 0.08));
+        bronze.push(withTone(buildBlock([0.155, 0.022, 0.235], [px + 8e-3, y, pz], [0, r, 0]), 0.42));
+      }
+    }
+    const ox = rng.range(-0.05, 0.12), oz = D2 * 0.16;
+    bronze.push(withTone(buildBlock([0.36, 0.012, 0.24], [ox, H2 + 6e-3, oz], [0, rng.range(-0.15, 0.15), 0]), -0.62));
+    for (const s of [-1, 1]) bronze.push(withTone(buildBlock([0.165, 0.012, 0.22], [ox + s * 0.085, H2 + 0.018, oz], [0, 0, -s * 0.08]), 0.48));
+    const lines = [];
+    for (const s of [-1, 1]) for (let l = 0; l < 3; l++) lines.push({ position: [ox + s * 0.085, H2 + 0.0262 + s * 0, oz - 0.06 + l * 0.05], size: [0.11, PX * 0.35], normal: [0, 1, 0], tone: -0.55 });
+    bronze.push(buildQuads(lines));
+    const ix = W4 * 0.3 + rng.range(-0.05, 0.05), iz = -D2 * 0.12;
+    const well = plain(new THREE14.CylinderGeometry(0.035, 0.045, 0.06, 6));
+    well.translate(ix, H2 + 0.03, iz);
+    bronze.push(withTone(well, -0.7));
+    const cap = plain(new THREE14.CylinderGeometry(0.02, 0.02, 0.02, 6));
+    cap.translate(ix, H2 + 0.07, iz);
+    bronze.push(withTone(cap, 0.3));
+    bronze.push(withTone(beam([ix - 0.02, H2 + 0.075, iz + 0.01], [ix - 0.2, H2 + 0.012, iz + 0.12], PX * 0.5, PX * 0.35), 0.55));
+  }
+  const strip = glyphStrip(rng, { length: W4 - 0.16, rows: 1, depth: 6e-3 });
+  strip.translate(0, y0 + TOP / 2 - PX / 2, D2 / 2);
+  glow.push(strip);
+  const group = new THREE14.Group();
   group.name = meta12.name;
-  const woodMerged = mergeParts(wood);
-  const woodMat = createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, pattern: "speckle", patternParams: [16, 0.05, 0.12, 1], seed: rng.int(0, 96), id: 20 });
-  const woodMesh = new THREE15.Mesh(woodMerged.geometry, woodMat);
-  woodMesh.name = "wood";
-  const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE15.Mesh(metalMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 21, tone: true }));
-  metalMesh.name = "brass";
-  for (const mesh of [woodMesh, metalMesh]) {
+  const topMaterial = wooden ? createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, pattern: "speckle", patternParams: [16, 0.05, 0.12, 1], seed: p.seed % 97, id: 20 }) : stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 });
+  const topMesh = new THREE14.Mesh(mergeToned(top), topMaterial);
+  topMesh.name = "top";
+  const bronzeMesh = new THREE14.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  bronzeMesh.name = "bronze";
+  for (const mesh of [topMesh, bronzeMesh]) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  if (content.length) {
-    const ramp = contentRamp ?? FABRICS.felt;
-    const contentMesh = new THREE15.Mesh(mergeParts(content).geometry, createToonMaterial({ ramp: ramp.ramp, ink: ramp.ink, tone: true, crease: true, id: 22 }));
-    contentMesh.name = "content";
-    contentMesh.castShadow = true;
-    contentMesh.receiveShadow = true;
-    group.add(contentMesh);
-  }
-  const rigs = [createRigidParts(woodMerged.geometry, woodMerged.partOf, 1), createRigidParts(metalMerged.geometry, metalMerged.partOf, 1)];
-  const tmp = new THREE15.Matrix4();
-  let shown = -1;
-  const pose = (u) => {
-    if (Math.abs(u - shown) < 1e-4) return;
-    shown = u;
-    for (const rig of rigs) {
-      const m = rig.matrices[LID];
-      m.makeTranslation(0, hinge.y, hinge.z);
-      m.multiply(tmp.makeRotationX(-OPEN_ANGLE2 * u));
-      m.multiply(tmp.makeTranslation(0, -hinge.y, -hinge.z));
-      rig.apply();
-    }
-  };
-  const ease2 = (x) => x * x * (3 - 2 * x);
-  let tween = null;
-  const trunk = {
-    openness: OPENNESS[p.state],
-    setOpen(u) {
-      tween = null;
-      trunk.openness = THREE15.MathUtils.clamp(u, 0, 1);
-      pose(trunk.openness);
-    },
-    open() {
-      tween = { from: trunk.openness, to: 1, start: sharedUniforms.uTime.value };
-    },
-    close() {
-      tween = { from: trunk.openness, to: 0, start: sharedUniforms.uTime.value };
-    }
-  };
-  pose(trunk.openness);
-  const baseUpdate = group.updateMatrixWorld.bind(group);
-  group.updateMatrixWorld = (force) => {
-    if (tween) {
-      const k = Math.min(1, (sharedUniforms.uTime.value - tween.start) / (1.2 * Math.abs(tween.to - tween.from) || 1));
-      trunk.openness = tween.from + (tween.to - tween.from) * ease2(k);
-      if (k >= 1) tween = null;
-      pose(trunk.openness);
-    }
-    baseUpdate(force);
-  };
-  group.userData.trunk = trunk;
+  const glyphs = new THREE14.Mesh(mergeToned(glow), glowMaterial(p.glow, { level: 2, id: 40 }));
+  glyphs.name = "glyphs";
+  group.add(glyphs);
+  group.userData.surface = { y: H2, size: [W4, D2] };
   group.userData.asset = { id: meta12.id, params: p };
   return group;
 }
 
-// src/assets/props/decor/glyph-plaque.js
-var glyph_plaque_exports = {};
-__export(glyph_plaque_exports, {
+// src/assets/props/machines/sensor-tripod.js
+var sensor_tripod_exports = {};
+__export(sensor_tripod_exports, {
   create: () => create13,
   dispose: () => disposeObject,
   meta: () => meta13,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE16 from "three";
-var MODELS5 = {
-  inscription: "Inscription (1,2 \xD7 0,8 m)",
-  direction: "Direction (fl\xE8che et num\xE9ro de salle)",
-  dedication: "D\xE9dicace (inclin\xE9e, au sol)",
-  warning: "Avertissement (glyphe rouge)"
-};
-var SIZES4 = { inscription: [1.2, 0.8], direction: [0.6, 0.3], dedication: [1, 0.6], warning: [0.3, 0.2] };
-var ARROWS = { right: "Vers la droite", left: "Vers la gauche", none: "Sans fl\xE8che" };
+import * as THREE15 from "three";
 var params13 = {
-  seed: seedParam("Change le texte en glyphes et la longueur des lignes, l'usure, le plot qui manque."),
-  model: choiceParam("Mod\xE8le", MODELS5, "Plaque d'inscription du Sas, de direction (galerie), de d\xE9dicace (Oracle) ou d'avertissement (C\u0153ur)."),
-  room: numberParam("Salle", 1, 1, 10, "Plaque de direction : num\xE9ro de la salle d'\xE9tude (traits : couch\xE9 = 5, debout = 1).", { step: 1 }),
-  arrow: choiceParam("Fl\xE8che", ARROWS, "Plaque de direction : sens de la fl\xE8che."),
-  height: numberParam("Hauteur", 1.6, 0.3, 4, "Plaques murales : hauteur du centre de la plaque.", { step: 0.05, unit: "m" })
+  seed: seedParam("Disposition des pieds et mou du c\xE2ble."),
+  model: choiceParam(
+    "T\xEAte",
+    { probe: "Sonde", horn: "Cornet", mic: "Microphone", camera: "Cam\xE9ra", stand: "Pied seul" },
+    "Instrument \xE0 fixer sur la rotule."
+  ),
+  height: numberParam("Hauteur", 1.4, 1.2, 1.8, "Hauteur de la rotule, sauf pied court du cornet.", { step: 0.1, unit: "m" }),
+  pitch: numberParam("Inclinaison", 10, -35, 45, "Angle au-dessus de l\u2019horizontale.", { step: 5, unit: "\xB0" })
 };
 var meta13 = {
-  id: "props/decor/glyph-plaque",
-  name: "Plaque \xE0 glyphes",
-  nameEn: "Glyph plaque",
+  id: "props/machines/sensor-tripod",
+  name: "Tr\xE9pied de capteur",
+  nameEn: "Sensor tripod",
   category: "props",
-  subcategory: "decor",
-  description: "Plaque de m\xE9tal du Complexe tenue par quatre plots, grav\xE9e de glyphes en creux (vert-de-gris au fond des traits). Inscription de bronze du Sas (5 \xE0 7 lignes), plaque de direction en laiton (fl\xE8che et num\xE9ro de salle en traits), plaque de d\xE9dicace inclin\xE9e au pied de l'Oracle, ou plaque d'avertissement au glyphe rouge lumineux. Fiches SAS-14, GAL-06, ORA-12, COE-15.",
+  subcategory: "machines",
+  version: 1,
+  added: "2026-12-12",
+  description: "Pieds de laiton, sonde \xE0 lentille cyan, pavillon \xE0 bobine ou cam\xE9ra \xE0 soufflet. ETU-01 \xE0 03, E4-05, E7.",
   tags: [
-    "plaque",
-    "inscription",
-    "glyphes",
-    "gravure",
-    "signal\xE9tique",
-    "direction",
-    "fl\xE8che",
-    "d\xE9dicace",
-    "avertissement",
+    "tr\xE9pied",
+    "sonde",
+    "cornet",
+    "microphone",
+    "cam\xE9ra",
+    "capteur",
+    "tripod",
+    "sensor",
+    "horn",
+    "camera",
+    "complexe",
+    "\xE9tude",
+    "int\xE9rieur",
+    "ancient complex",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au sol au centre, face vers +z",
+  footprint: { radius: 0.8, height: 2.4 },
+  animated: [],
+  params: params13,
+  variants: variantsOf("model", params13.model)
+};
+function create13(given = {}) {
+  const kit = instrument(meta13, given);
+  const { p, rng, box: box3, add, finish: finish2, group } = kit;
+  const h = p.model === "horn" ? 0.6 : p.height;
+  tripod(kit, h);
+  box3(brass, [0.15, 0.15, 0.15], [0, h, 0], 0.24);
+  if (p.model === "probe") probe(kit, 0);
+  if (p.model === "camera") {
+    box3(dark, [0.4, 0.33, 0.25], [0, 0.1, -0.07], -0.2, 0);
+    for (let i = 0; i < 7; i++) {
+      const w = 0.36 - i * 0.02;
+      box3(i === 0 || i === 6 ? brass : dark, [w, w, 0.045], [0, 0.1, 0.065 + i * 0.043], i % 2 ? -0.55 : 0.14, 0);
+    }
+    add(
+      brass,
+      barrel(
+        [
+          [0, 0.34],
+          [0.09, 0.34],
+          [0.09, 0.45],
+          [0, 0.45]
+        ],
+        [0, 0.1, 0]
+      ),
+      0.2,
+      0
+    );
+    add(
+      "cyan",
+      barrel(
+        [
+          [0, 0.45],
+          [0.067, 0.45],
+          [0, 0.47]
+        ],
+        [0, 0.1, 0]
+      ),
+      0,
+      0
+    );
+  }
+  if (p.model === "horn" || p.model === "mic") {
+    const s = p.model === "horn" ? 1 : 0.7;
+    const shell = barrel([
+      [0.06, -0.1],
+      [0.12, 0.2],
+      [0.25, 0.46],
+      [0.26, 0.5],
+      [0.225, 0.5],
+      [0.08, 0.19],
+      [0.04, -0.1]
+    ]);
+    add(brass, shell.scale(s, s, s), (x, y, z, nx) => z > 0.45 * s ? 0.28 : 0.14 * Math.sign(nx * x), 0);
+    for (let i = 0; i < 4; i++)
+      add(
+        "copper",
+        barrel(
+          [
+            [0, 0],
+            [0.077, 0],
+            [0.077, 0.03],
+            [0, 0.03]
+          ],
+          [0, 0, i * 0.04]
+        ),
+        i % 2 ? 0.2 : -0.15,
+        0
+      );
+    box3(dark, [0.15, 0.15, 0.2], [0, 0, -0.09], -0.2, 0);
+  }
+  if (["camera", "mic", "horn"].includes(p.model)) {
+    add(
+      dark,
+      cable(
+        [
+          [0, 0, -0.16],
+          [0, -0.1, -0.32],
+          [0, -rng.range(0.23, 0.36), -0.18],
+          [0, 0, 0]
+        ],
+        { segments: 10 }
+      ),
+      -0.2,
+      0
+    );
+  }
+  const apply = finish2(1);
+  const angles = new THREE15.Euler(0, 0, 0, "YXZ");
+  function aim(yaw, pitch) {
+    angles.set(-pitch, yaw, 0);
+    apply(([head]) => head.makeRotationFromEuler(angles).setPosition(0, h, 0));
+  }
+  aim(0, THREE15.MathUtils.degToRad(p.pitch));
+  group.userData.sensor = { aim, height: h };
+  return group;
+}
+
+// src/assets/buildings/structure/bronze-railing.js
+var bronze_railing_exports = {};
+__export(bronze_railing_exports, {
+  create: () => create14,
+  dispose: () => disposeObject,
+  meta: () => meta14,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE16 from "three";
+var KINDS2 = {
+  chain: "Balisage (poteaux et cha\xEEne)",
+  rail: "Garde-corps (lisse et cha\xEEne lourde)",
+  barrier: "Barri\xE8re (bandes ambre)"
+};
+var LAYOUTS = { line: "En ligne", circle: "En cercle" };
+var OPENINGS = { closed: "Ferm\xE9", open: "Un passage ouvert (face \xE0 +z)" };
+var HEIGHTS = { chain: 0.9, rail: 1, barrier: 1 };
+var AMBER_PAINT = { ramp: ["#4a2412", "#8a4a1c", "#c8782c", "#eaa850"], ink: "#24120a" };
+var params14 = {
+  seed: seedParam("Change l'affaissement des cha\xEEnes, le poteau pench\xE9, l'usure des bandes et des lisses, les tons du bronze."),
+  kind: choiceParam("Sorte", KINDS2, "Balisage (poteaux de 0,9 m et cha\xEEne pendante), garde-corps de fosse (lisse de laiton et cha\xEEne lourde), ou barri\xE8re \xE0 bandes ambre."),
+  layout: choiceParam("Trac\xE9", LAYOUTS, "En ligne droite (centr\xE9e sur l'origine, le long de x), ou en cercle autour de l'origine."),
+  segments: { type: "int", default: 3, min: 1, max: 16, label: "Segments", description: "Nombre d'intervalles entre deux poteaux (en cercle : tout le tour, passage compris)." },
+  span: numberParam("\xC9cart des poteaux", 2, 0.8, 2.5, "En ligne : la distance entre deux poteaux.", { step: 0.05, unit: "m" }),
+  radius: numberParam("Rayon", 3.2, 1, 8, "En cercle : le rayon du cercle des poteaux (3,2 m autour de la fosse du C\u0153ur, 2,75 m pour un p\xE9rim\xE8tre d'\xE9tude).", { step: 0.05, unit: "m" }),
+  opening: choiceParam("Passage", OPENINGS, "En cercle : tout ferm\xE9, ou un intervalle laiss\xE9 ouvert face \xE0 +z.")
+};
+var meta14 = {
+  id: "buildings/structure/bronze-railing",
+  name: "Rambarde de bronze",
+  nameEn: "Bronze railing",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Poteaux de bronze du Complexe reli\xE9s en ligne ou en cercle : balisage \xE0 cha\xEEne pendante sur disques, garde-corps de fosse \xE0 lisse de laiton et cha\xEEne lourde, barri\xE8re \xE0 bandes ambre us\xE9es. Passage ouvert possible ; segments bloquants fournis au monde. Fiches SAS-15, ETU-15, COE-03, COE-15.",
+  tags: [
+    "rambarde",
+    "balisage",
+    "poteau",
+    "cha\xEEne",
+    "garde-corps",
+    "barri\xE8re",
+    "lisse",
+    "p\xE9rim\xE8tre",
     "bronze",
-    "laiton",
+    "bandes ambre",
     "le complexe",
     "complexe",
     "ancien-tech",
-    "d\xE9coration",
+    "modulaire",
+    "obstacle",
     "int\xE9rieur",
-    "plaque sign",
-    "engraved glyphs",
-    "signage",
-    "wayfinding",
-    "arrow",
-    "dedication",
-    "warning sign",
+    "railing",
+    "stanchion",
+    "post",
+    "chain",
+    "guard rail",
+    "barrier",
+    "handrail",
+    "perimeter",
     "brass",
+    "amber stripes",
     "ancient complex",
     "ancient-tech",
-    "decoration",
+    "modular",
+    "barricade",
     "indoor",
     "procedural"
   ],
   biomes: ["interior"],
   version: 1,
   added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; plaques murales : origine au sol au pied du mur (mur en z = 0, la plaque regarde +z), centre \xE0 `height` ; d\xE9dicace : origine au sol, au centre du socle, la plaque penche vers +z",
-  footprint: { radius: 0.75, height: 2 },
-  animated: [],
-  params: params13,
-  variants: variantsOf("model", params13.model)
-};
-function create13(given = {}) {
-  const p = resolveParams(meta13.params, given);
-  const rng = createRng(p.seed * 7919 + 83);
-  const [W4, H2] = SIZES4[p.model];
-  const T2 = p.model === "warning" || p.model === "direction" ? 0.02 : 0.03;
-  const parts = [];
-  const glowParts = [];
-  const engrave = -0.95;
-  parts.push(withTone(buildBlock([W4, H2, T2 - 6e-3], [0, 0, (T2 - 6e-3) / 2]), 0.15));
-  const face = plain(new THREE16.PlaneGeometry(W4 - PX, H2 - PX, Math.max(2, Math.round(W4 / 0.1)), Math.max(2, Math.round(H2 / 0.1))));
-  face.translate(0, 0, T2 - 3e-3);
-  const wearX = rng.range(-0.3, 0.3) * W4, wearY = rng.range(-0.3, 0.3) * H2;
-  parts.push(withTone(face, (x, y) => -0.15 + 0.3 * Math.max(0, 1 - Math.hypot((x - wearX) / (W4 * 0.4), (y - wearY) / (H2 * 0.5)))));
-  const zf = T2 + 1e-3;
-  const inset = Math.min(0.06, H2 * 0.15);
-  const missing = p.model !== "warning" && rng.chance(0.3) ? rng.int(0, 3) : -1;
-  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], k) => {
-    const x = sx * (W4 / 2 - inset), y = sy * (H2 / 2 - inset);
-    if (k === missing) parts.push(withTone(buildBlock([PX * 0.7, PX * 0.7, 3e-3], [x, y, zf]), -1));
-    else parts.push(withTone(orient(plain(new THREE16.CylinderGeometry(Math.min(PX * 0.6, H2 * 0.07), Math.min(PX * 0.7, H2 * 0.08), 0.02, 6)), [x, y, zf + 8e-3], [0, 0, 1]), 0.4));
-  });
-  const line = (length, y, pixel) => {
-    const strip = glyphStrip(rng, { length, rows: 2, pixel, depth: 2e-3 });
-    strip.translate(rng.range(-0.02, 0.02) * W4, y - pixel, zf - 1e-3);
-    parts.push(withTone(strip, engrave));
-  };
-  if (p.model === "inscription" || p.model === "dedication") {
-    const lines = p.model === "inscription" ? rng.int(5, 7) : rng.int(3, 4);
-    const pixel = PX * 0.5;
-    const usable = H2 - 2 * inset - 0.06;
-    const gap = Math.min(0.12, usable / lines);
-    for (let i = 0; i < lines; i++) {
-      const y = usable / 2 - gap * (i + 0.5);
-      const full = W4 - 2 * inset - 0.12;
-      const length = i === 0 ? full * rng.range(0.4, 0.6) : i === lines - 1 ? full * rng.range(0.3, 0.7) : full * rng.range(0.8, 1);
-      line(length, y, pixel);
-      if (i === 0) parts.push(
-        // filet gravé sous le titre
-        withTone(buildBlock([full, PX * 0.4, 2e-3], [0, y - gap * 0.5, zf - 1e-3]), engrave)
-      );
-    }
-  } else if (p.model === "direction") {
-    const sign = p.arrow === "left" ? -1 : 1;
-    const ax = p.arrow === "none" ? 0 : -sign * W4 * 0.18;
-    if (p.arrow !== "none") {
-      parts.push(withTone(buildBlock([PX * 5, PX, 2e-3], [ax, 0, zf]), engrave));
-      for (let k = 1; k <= 2; k++) {
-        for (const s of [-1, 1]) parts.push(withTone(buildBlock([PX, PX, 2e-3], [ax + sign * (PX * 2.5 - k * PX), s * k * PX, zf]), engrave));
-      }
-    }
-    const nx = p.arrow === "none" ? 0 : sign * W4 * 0.2;
-    const room = Math.round(p.room);
-    const fives = Math.floor(room / 5), ones = room % 5;
-    let y = PX * 1.5;
-    for (let i = 0; i < fives; i++, y -= PX * 1.5) parts.push(withTone(buildBlock([PX * 4, PX * 0.8, 2e-3], [nx, y, zf]), engrave));
-    if (ones) {
-      const top = fives ? y + PX * 0.5 : PX * 1.5;
-      const h = fives ? PX * 2 : PX * 4;
-      for (let i = 0; i < ones; i++) parts.push(withTone(buildBlock([PX * 0.8, h, 2e-3], [nx + (i - (ones - 1) / 2) * PX * 1.5, top - h / 2, zf]), engrave));
-    }
-    line(W4 * 0.5, -H2 / 2 + inset + PX * 0.6, PX * 0.35);
-  } else {
-    const g = [];
-    const s = H2 / 9;
-    g.push(buildBlock([s, s * 3.2, 4e-3], [-s * 0.5, s * 1.4, zf + 1e-3]));
-    g.push(buildBlock([s * 2, s, 4e-3], [0, 0, zf + 1e-3]));
-    g.push(buildBlock([s, s * 1.6, 4e-3], [s * 0.5, -s * 1.3, zf + 1e-3]));
-    g.push(buildBlock([s, s, 4e-3], [s * 2.2, -s * 2.6, zf + 1e-3]));
-    parts.push(withTone(buildBlock([W4 - inset * 2.4, PX * 0.3, 2e-3], [0, H2 / 2 - inset * 0.6, zf]), engrave));
-    parts.push(withTone(buildBlock([W4 - inset * 2.4, PX * 0.3, 2e-3], [0, -H2 / 2 + inset * 0.6, zf]), engrave));
-    glowParts.push(...g);
-  }
-  const group = new THREE16.Group();
-  group.name = meta13.name;
-  let frame;
-  if (p.model === "dedication") {
-    const tilt = THREE16.MathUtils.degToRad(35);
-    const base = 0.22;
-    const c = Math.cos(tilt), s = Math.sin(tilt);
-    frame = faceMatrix(new THREE16.Vector3(0, base + H2 / 2 * s, 0), new THREE16.Vector3(0, c, s));
-    for (const g of parts) g.applyMatrix4(frame);
-    const hx = W4 / 2 - 0.02, zf0 = H2 / 2 * c - 0.02, zb0 = -(H2 / 2) * c + 0.02;
-    const top = (x, z) => base + H2 / 2 * s - z * Math.tan(tilt) - 0.012 / c;
-    parts.push(withTone(plain(buildPrism([[-hx, zb0], [hx, zb0], [hx, zf0], [-hx, zf0]], 0.04, top)), -0.25));
-    parts.push(withTone(buildBlock([W4 + 0.1, 0.04, H2 * c + 0.1], [0, 0.02, 0]), -0.45));
-  } else {
-    frame = new THREE16.Matrix4().makeTranslation(0, p.height, 4e-3);
-    for (const g of parts) g.applyMatrix4(frame);
-  }
-  for (const g of glowParts) g.applyMatrix4(frame);
-  const metalEntry = p.model === "direction" || p.model === "warning" ? METALS.blackenedBrass : METALS.patinatedBronze;
-  const metal = new THREE16.Mesh(mergeToned(parts), metalMaterial(metalEntry, { id: 30, tone: true }));
-  metal.name = "plaque";
-  metal.castShadow = true;
-  metal.receiveShadow = true;
-  group.add(metal);
-  if (glowParts.length) {
-    const glow = new THREE16.Mesh(mergeToned(glowParts), glowMaterial("alarm", { level: 3, id: 40 }));
-    glow.name = "glyph";
-    group.add(glow);
-  }
-  group.userData.asset = { id: meta13.id, params: p };
-  return group;
-}
-
-// src/assets/props/machines/braided-cable.js
-var braided_cable_exports = {};
-__export(braided_cable_exports, {
-  create: () => create14,
-  createRoute: () => createRoute,
-  dispose: () => disposeObject,
-  meta: () => meta14,
-  setWind: () => setWind,
-  tick: () => tick
-});
-import * as THREE17 from "three";
-var GAUGES = {
-  fine: "Fin (\xD8 6 cm)",
-  study: "D'\xE9tude (\xD8 12 cm, \xE9tiquettes)",
-  umbilical: "Ombilical (\xD8 18 cm, manchons de laiton)",
-  main: "Principal (\xD8 25 cm, colliers de bronze)"
-};
-var SPEC = {
-  fine: { r: 0.03, sides: 4 },
-  study: { r: 0.06, sides: 5 },
-  umbilical: { r: 0.09, sides: 6 },
-  main: { r: 0.125, sides: 8 }
-};
-var LAYOUTS2 = { hanging: "Pendu en cha\xEEnette", floor: "Pos\xE9 au sol", bundle: "Faisceau au sol" };
-var params14 = {
-  seed: seedParam("Change le trac\xE9 (serpentin, fl\xE8che), le nombre de c\xE2bles du faisceau, la boucle de rangement, la place des \xE9tiquettes."),
-  gauge: choiceParam("Calibre", GAUGES, "C\xE2ble fin du Sas, c\xE2ble d'\xE9tude, c\xE2ble ombilical de l'Oracle ou c\xE2ble principal du C\u0153ur."),
-  layout: choiceParam("Trac\xE9", LAYOUTS2, "Pendu entre deux points d'accroche, pos\xE9 au sol, ou faisceau de 3 \xE0 5 c\xE2bles sangl\xE9s."),
-  length: numberParam("Longueur", 3, 1, 10, "Distance entre les deux bouts.", { step: 0.5, unit: "m" }),
-  height: numberParam("Accroche", 2.2, 0.6, 6, "C\xE2ble pendu : hauteur des deux points d'accroche.", { step: 0.1, unit: "m" })
-};
-var meta14 = {
-  id: "props/machines/braided-cable",
-  name: "C\xE2bles tress\xE9s",
-  nameEn: "Braided cables",
-  category: "props",
-  subcategory: "machines",
-  description: "C\xE2bles de tissu goudronn\xE9 du Complexe, \xE0 connecteurs de bronze : fin, d'\xE9tude (\xE9tiquettes claires), ombilical (manchons de laiton) ou principal (colliers de bronze) ; pendus en cha\xEEnette, pos\xE9s au sol ou en faisceau sangl\xE9 avec une boucle de rangement. Tra\xE7ables par points de passage (createRoute). Fiches SAS-11, ETU-07, COE-14, ORA-11.",
-  tags: [
-    "c\xE2ble",
-    "c\xE2bles",
-    "faisceau",
-    "gaine",
-    "tissu goudronn\xE9",
-    "connecteur",
-    "manchon",
-    "\xE9tiquette",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "r\xE9seau",
-    "instruments",
-    "int\xE9rieur",
-    "cable",
-    "cables",
-    "cable bundle",
-    "braided",
-    "tarred cloth",
-    "connector",
-    "sleeve",
-    "label",
-    "ancient complex",
-    "ancient-tech",
-    "network",
-    "wiring",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-17",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du trac\xE9 ; les bouts sont en x = \xB1longueur/2",
-  footprint: { radius: 1.9, height: 2.6 },
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu de la ligne ou au centre du cercle",
+  footprint: { radius: 3.1, height: 1 },
   animated: [],
   params: params14,
-  variants: variantsOf("layout", params14.layout)
+  variants: variantsOf("kind", params14.kind)
 };
-function buildCables(paths, p, rng, { coil = false } = {}) {
-  const { r, sides } = SPEC[p.gauge];
-  const fabricParts = [];
-  const bronzeParts = [];
-  paths.forEach((points, index) => {
-    let pts = points;
-    if (coil && index === 0) {
-      const end = pts[pts.length - 1];
-      const dir = new THREE17.Vector3().subVectors(end, pts[pts.length - 2]).setY(0).normalize();
-      const side = new THREE17.Vector3(-dir.z, 0, dir.x);
-      const R3 = 0.22 + r * 2;
-      const center = end.clone().addScaledVector(side, R3);
-      const a0 = Math.atan2(end.z - center.z, end.x - center.x);
-      pts = pts.slice(0, -1);
-      for (let k = 0; k <= 18; k++) {
-        const a = a0 + k / 18 * Math.PI * 3;
-        const rr = R3 * (1 - k * 0.012);
-        pts.push(new THREE17.Vector3(center.x + Math.cos(a) * rr, r + (k > 10 ? r * 1.6 : 0), center.z + Math.sin(a) * rr));
-      }
+function create14(given = {}) {
+  const p = resolveParams(meta14.params, given);
+  const rng = createRng(p.seed * 7919 + 61);
+  const H2 = HEIGHTS[p.kind];
+  const bronze = [];
+  const brass2 = [];
+  const paint = [];
+  const posts = [];
+  const links = [];
+  if (p.layout === "circle") {
+    const n = Math.max(3, p.segments);
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI / 2 + Math.PI / n + i * Math.PI * 2 / n;
+      posts.push(new THREE16.Vector3(Math.cos(a) * p.radius, 0, Math.sin(a) * p.radius));
     }
-    const curve = new THREE17.CatmullRomCurve3(pts, false, "centripetal");
-    const length = curve.getLength();
-    const samples = Math.max(8, Math.ceil(length / 0.12));
-    const along = curve.getSpacedPoints(samples);
-    fabricParts.push(withTone(cable(along, { radius: r, sides, segments: samples }), (x, y, z, nx, ny) => ny < -0.2 ? -0.08 : 0));
-    const ends = coil && index === 0 ? [0] : [0, 1];
-    for (const t of ends) {
-      const at = curve.getPointAt(t);
-      const tangent = curve.getTangentAt(t).multiplyScalar(t === 0 ? -1 : 1);
-      const L2 = Math.max(0.1, r * 2.5);
-      const body = buildBlock([r * 2 + PX, L2, r * 2 + PX], [0, L2 / 2, 0]);
-      bronzeParts.push(orient(body, at, tangent));
-      const pin = buildBlock([r, PX * 2, r], [0, L2 + PX, 0]);
-      bronzeParts.push(withTone(orient(pin, at, tangent), -0.2));
-      bronzeParts.push(withTone(orient(ring({ radius: r, height: PX * 1.2, y: -PX, thickness: PX * 0.7, segments: Math.max(6, sides) }), at, tangent), 0.15));
+    for (let i = 0; i < n; i++) if (!(p.opening === "open" && i === n - 1)) links.push([i, (i + 1) % n]);
+  } else {
+    const length = p.segments * p.span;
+    for (let i = 0; i <= p.segments; i++) posts.push(new THREE16.Vector3(-length / 2 + i * p.span, 0, 0));
+    for (let i = 0; i < p.segments; i++) links.push([i, i + 1]);
+  }
+  const leaning = rng.chance(0.6) ? rng.int(0, posts.length - 1) : -1;
+  const tops = posts.map((base, i) => {
+    const top = base.clone().setY(H2);
+    if (i === leaning) {
+      const lean = rng.range(0.04, 0.08);
+      const a = rng.range(0, Math.PI * 2);
+      top.x += Math.cos(a) * lean;
+      top.z += Math.sin(a) * lean;
     }
-    const every = p.gauge === "umbilical" ? 0.8 : p.gauge === "main" ? 0.6 : p.gauge === "study" ? 1.1 : 0;
-    if (every > 0) {
-      const offset = rng.range(0.2, every);
-      for (let s = offset; s < length - 0.25; s += every) {
-        const t = s / length;
-        const at = curve.getPointAt(t);
-        const tangent = curve.getTangentAt(t);
-        if (p.gauge === "study") {
-          const label = buildBlock([PX * 1.6, PX * 2, PX * 0.6], [0, 0, r + PX * 0.3]);
-          label.applyMatrix4(new THREE17.Matrix4().lookAt(new THREE17.Vector3(), tangent, new THREE17.Vector3(0, 1, 0)));
-          label.translate(at.x, at.y + r * 0.4, at.z);
-          bronzeParts.push(withTone(label, 0.7));
-        } else {
-          const brass = p.gauge === "umbilical";
-          const g = ring({ radius: r, height: brass ? 0.1 : PX * 2, y: brass ? -0.05 : -PX, thickness: brass ? PX * 0.9 : PX * 0.8, segments: Math.max(6, sides) });
-          bronzeParts.push(withTone(orient(g, at, tangent), brass ? 0.3 : 0));
-        }
-      }
+    return top;
+  });
+  const at = (i, y) => posts[i].clone().lerp(tops[i], y / H2);
+  posts.forEach((base, i) => {
+    const top = tops[i];
+    const tone = rng.range(-0.06, 0.06);
+    if (p.kind === "chain") {
+      const disc = buildLathe([[0, 0], [0.125, 0], [0.12, 0.025], [0.05, 0.05], [0, 0.05]], { segments: 10, facets: true });
+      disc.translate(base.x, 0, base.z);
+      bronze.push(withTone(disc, tone - 0.05));
+      bronze.push(withTone(beam(base.clone().setY(0.04), top, PX * 1.1, PX * 1.1), tone));
+      const knob = buildLathe([[0, 0], [0.04, 0], [0.05, 0.035], [0.03, 0.07], [0, 0.075]], { segments: 6, facets: true });
+      knob.translate(top.x, top.y - 0.01, top.z);
+      brass2.push(withTone(knob, 0.15));
+      const ringAt = at(i, H2 - 0.08);
+      brass2.push(withTone(buildBlock([PX * 1.6, PX * 0.8, PX * 1.6], [ringAt.x, ringAt.y, ringAt.z]), 0.05));
+    } else {
+      const w = p.kind === "rail" ? PX * 1.2 : PX * 1.4;
+      const foot = p.kind === "rail" ? [0.16, 0.02, 0.16] : [0.22, 0.05, 0.22];
+      brass2.push(withTone(buildBlock(foot, [base.x, foot[1] / 2, base.z], [0, rng.range(0, 0.3), 0]), -0.15));
+      bronze.push(withTone(beam(base.clone().setY(foot[1]), top, w, w), tone));
+      bronze.push(withTone(buildBlock([w + 0.03, 0.03, w + 0.03], [top.x, top.y + 0.01, top.z]), tone + 0.12));
+      const collar = at(i, 0.25);
+      bronze.push(withTone(buildBlock([w + 0.02, PX, w + 0.02], [collar.x, collar.y, collar.z]), tone + 0.05));
     }
   });
-  return { fabricParts, bronzeParts };
-}
-function assemble(fabricParts, bronzeParts, p) {
-  const group = new THREE17.Group();
-  group.name = meta14.name;
-  const fabric = new THREE17.Mesh(
-    mergeToned(fabricParts),
-    createToonMaterial({ ramp: FABRICS.tarredLeather.ramp, ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], pattern: "speckle", patternParams: [16, 0.06, 0.18, 0.5], tone: true, id: 30 })
-  );
-  fabric.name = "cables";
-  fabric.castShadow = true;
-  fabric.receiveShadow = true;
-  group.add(fabric);
-  if (bronzeParts.length) {
-    const bronze = new THREE17.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
-    bronze.name = "fittings";
-    bronze.castShadow = true;
-    group.add(bronze);
+  for (const [i, j] of links) {
+    const a = tops[i], b = tops[j];
+    const length = a.distanceTo(b);
+    if (p.kind === "chain") {
+      const sag = length * rng.range(0.07, 0.13);
+      bronze.push(withTone(chain(at(i, H2 - 0.08), at(j, H2 - 0.08), { sag, link: 0.075, width: PX * 0.85 }), 0.12));
+    } else if (p.kind === "rail") {
+      const lisse = beam(a.clone().setY(a.y + 0.04), b.clone().setY(b.y + 0.04), PX * 1.4, PX, 0);
+      brass2.push(withTone(lisse, (x, y, z, nx, ny) => (ny > 0.5 ? 0.18 : 0) + rng.range(-0.03, 0.03)));
+      const sag = 0.06 + length * rng.range(0.03, 0.06);
+      bronze.push(withTone(chain(at(i, 0.58), at(j, 0.58), { sag, link: 0.1, width: PX * 1.15 }), 0.05));
+    } else {
+      const y0 = H2 - 0.1;
+      const da = at(i, y0), db = at(j, y0);
+      const dir = db.clone().sub(da);
+      const len = dir.length();
+      dir.normalize();
+      bronze.push(withTone(beam(da, db, 0.035, 0.15), -0.3));
+      const bands = Math.max(2, Math.round(len / 0.12));
+      for (let k = 0; k < bands; k += 2) {
+        if (rng.chance(0.12)) continue;
+        const worn = rng.chance(0.25) ? rng.range(0.55, 0.85) : 1;
+        const c = da.clone().addScaledVector(dir, (k + 0.5) / bands * len);
+        const band = beam(c.clone().addScaledVector(dir, -len / bands / 2), c.clone().addScaledVector(dir, len / bands / 2), 0.042, 0.15 * worn);
+        band.translate(0, -0.075 * (1 - worn), 0);
+        paint.push(withTone(band, rng.range(-0.08, 0.06)));
+      }
+      bronze.push(withTone(beam(at(i, 0.42), at(j, 0.42), PX, PX * 1.2), 0));
+    }
   }
+  const group = new THREE16.Group();
+  group.name = meta14.name;
+  const add = (parts, material, name) => {
+    if (!parts.length) return;
+    const mesh = new THREE16.Mesh(mergeToned(parts), material);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  add(bronze, metalMaterial(METALS.patinatedBronze, { id: 21, tone: true }), "bronze");
+  add(brass2, metalMaterial(METALS.blackenedBrass, { id: 22, tone: true }), "brass");
+  add(paint, createToonMaterial({ ramp: AMBER_PAINT.ramp, ink: AMBER_PAINT.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, id: 23 }), "paint");
+  group.userData.blocking = links.map(([i, j]) => [posts[i].x, posts[i].z, posts[j].x, posts[j].z]);
+  group.userData.posts = posts.map((v) => [v.x, v.z]);
   group.userData.asset = { id: meta14.id, params: p };
   return group;
 }
-function createRoute(points, given = {}) {
-  const p = resolveParams(meta14.params, given);
-  const pts = points.map((v) => v.isVector3 ? v.clone() : new THREE17.Vector3(...v));
-  const { fabricParts, bronzeParts } = buildCables([pts], p, createRng(p.seed * 104729 + 71));
-  return assemble(fabricParts, bronzeParts, p);
-}
-function create14(given = {}) {
-  const p = resolveParams(meta14.params, given);
-  const shape = createRng(p.seed * 7919 + 17);
-  const fittings = createRng(p.seed * 104729 + 71);
-  const { r } = SPEC[p.gauge];
-  const L2 = p.length;
-  const paths = [];
-  let coil = false;
-  let straps = [];
-  if (p.layout === "hanging") {
-    const sag = L2 * shape.range(0.12, 0.22);
-    const lean = shape.range(-0.15, 0.15);
-    const pts = [];
-    for (let k = 0; k <= 12; k++) {
-      const t = k / 12;
-      pts.push(new THREE17.Vector3(-L2 / 2 + L2 * t, p.height + lean * (t - 0.5) - 4 * sag * t * (1 - t), 0));
-    }
-    paths.push(pts);
-  } else {
-    const a1 = shape.range(0.12, 0.3), f1 = shape.range(0.6, 1.4), ph1 = shape.range(0, 6.28);
-    const a2 = shape.range(0.03, 0.1), f2 = shape.range(2, 3.5), ph2 = shape.range(0, 6.28);
-    const wave = (x) => a1 * Math.sin(x * f1 + ph1) + a2 * Math.sin(x * f2 + ph2);
-    const count = p.layout === "bundle" ? shape.int(3, 5) : 1;
-    const gap = r * 2 + PX * 0.5;
-    const steps = Math.max(8, Math.ceil(L2 / 0.25));
-    for (let c = 0; c < count; c++) {
-      const offset = (c - (count - 1) / 2) * gap;
-      const jitter = shape.range(-1, 1) * 0.04;
-      const pts = [];
-      for (let k = 0; k <= steps; k++) {
-        const x = -L2 / 2 + L2 * k / steps;
-        const lift = c % 2 && count > 3 ? r * 0.8 : 0;
-        pts.push(new THREE17.Vector3(x, r + lift, wave(x) + offset + jitter * Math.sin(x * 3 + c)));
-      }
-      paths.push(pts);
-    }
-    if (p.layout === "bundle") {
-      coil = shape.chance(0.75);
-      straps = [];
-      for (let s = -L2 / 2 + 0.5; s < L2 / 2 - 0.4; s += 0.8) straps.push(s);
-      const width = count * gap + PX;
-      for (const x of straps) {
-        const z = wave(x);
-        const slope = Math.atan2(wave(x + 0.05) - wave(x - 0.05), 0.1);
-        const band = buildBlock([PX * 1.5, r * 2 + PX * 1.5 + (count > 3 ? r * 0.8 : 0), width], [0, 0, 0]);
-        band.rotateY(-slope);
-        band.translate(x, r + (count > 3 ? r * 0.4 : 0), z);
-        paths.straps = paths.straps ?? [];
-        paths.straps.push(band);
-      }
-    }
-  }
-  const { fabricParts, bronzeParts } = buildCables(paths, p, fittings, { coil });
-  for (const band of paths.straps ?? []) fabricParts.push(withTone(band, 0.12));
-  return assemble(fabricParts, bronzeParts, p);
-}
 
-// src/assets/props/machines/copper-pipe.js
-var copper_pipe_exports = {};
-__export(copper_pipe_exports, {
+// src/assets/props/machines/isolation-cage.js
+var isolation_cage_exports = {};
+__export(isolation_cage_exports, {
   create: () => create15,
   dispose: () => disposeObject,
   meta: () => meta15,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE18 from "three";
-var PIECES = { straight: "Droit (2 m)", elbow: "Coude \xE0 90\xB0", tee: "Raccord en T", cap: "Bout bouch\xE9" };
-var SIZES5 = { wall: "Tuyau mural (\xD8 0,12 m)", giant: "Tuyau g\xE9ant (\xD8 0,8 m)" };
-var MOUNTS2 = { wall: "Contre un mur", floor: "Sur des berceaux au sol" };
-var SPEC2 = {
-  wall: { r: 0.06, sides: 6, bend: 0.25, gap: 0.08 },
-  giant: { r: 0.4, sides: 14, bend: 0.9, gap: 0.12 }
-};
 var params15 = {
-  seed: seedParam("Change la place des coulures, un collier manquant, un manchon de r\xE9paration, les tons du cuivre."),
-  piece: choiceParam("Pi\xE8ce", PIECES, "Droit de 2 m, coude \xE0 90\xB0 (qui monte), raccord en T (branche vers le haut) ou bout bouch\xE9."),
-  size: choiceParam("Taille", SIZES5, "Tuyau mural du Sas (colliers de bronze) ou tuyau g\xE9ant de la salle du C\u0153ur (brides de laiton boulonn\xE9es)."),
-  mount: choiceParam("Pose", MOUNTS2, "Contre un mur (pattes de fixation vers z = 0) ou sur des berceaux au sol."),
-  height: numberParam("Hauteur", 1.8, 0.2, 6, "Hauteur de l'axe du tuyau.", { step: 0.1, unit: "m" })
+  seed: seedParam("C\xF4t\xE9 des passe-c\xE2bles et taille des renforts."),
+  model: choiceParam(
+    "Enceinte",
+    { mesh: "Treillis de cuivre", bars: "Confinement" },
+    "Cage de 2 m ou enceinte de 4 m pour l\u2019Automate."
+  ),
+  door: choiceParam("Porte", { closed: "Ferm\xE9e", open: "Ouverte", cycle: "En boucle" }, "Ouverture vers l\u2019ext\xE9rieur.")
 };
 var meta15 = {
-  id: "props/machines/copper-pipe",
-  name: "Tuyau de cuivre",
-  nameEn: "Copper pipe",
+  id: "props/machines/isolation-cage",
+  name: "Cage d\u2019isolation",
+  nameEn: "Isolation cage",
   category: "props",
   subcategory: "machines",
-  description: "Tuyau de cuivre oxyd\xE9 du Complexe, vert d'oxyde avec des coulures, en pi\xE8ces de 2 m qui s'assemblent : droit, coude, raccord en T, bout bouch\xE9. Tuyau mural \xE0 colliers de bronze, ou tuyau g\xE9ant \xE0 brides de laiton boulonn\xE9es ; contre un mur ou sur des berceaux. Fiches SAS-09, COE-07.",
+  version: 1,
+  added: "2026-12-12",
+  description: "Treillis ajour\xE9 \xE0 plaque de terre ou enceinte \xE0 barreaux et double verrou pour l\u2019Automate. ETU-09, E5-01.",
   tags: [
-    "tuyau",
-    "conduite",
-    "canalisation",
-    "cuivre",
-    "oxyde",
-    "coude",
-    "raccord",
-    "bride",
-    "collier",
-    "le complexe",
+    "cage",
+    "treillis",
+    "confinement",
+    "barreaux",
+    "automate",
+    "copper mesh",
+    "isolation",
+    "cage door",
+    "bars",
     "complexe",
-    "ancien-tech",
-    "r\xE9seau",
-    "modulaire",
+    "\xE9tude",
     "int\xE9rieur",
-    "pipe",
-    "pipeline",
-    "copper",
-    "verdigris",
-    "elbow",
-    "tee",
-    "flange",
-    "pipe clamp",
     "ancient complex",
-    "ancient-tech",
-    "network",
-    "modular",
     "indoor",
     "procedural"
   ],
   biomes: ["interior"],
-  version: 1,
-  added: "2026-11-17",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol (au pied du mur pour la pose murale : le mur est en z = 0) ; l'axe court selon x de \u22121 \xE0 +1 \xE0 la hauteur `height` ; le coude et le T montent vers +y en x = 0",
-  footprint: { radius: 1.4, height: 3.3 },
-  animated: [],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au sol au centre, face vers +z",
+  footprint: { radius: 3, height: 3.5 },
+  animated: ["door"],
   params: params15,
-  variants: variantsOf("piece", params15.piece)
+  variants: variantsOf("model", params15.model)
 };
 function create15(given = {}) {
-  const p = resolveParams(meta15.params, given);
-  const { r, sides, bend, gap } = SPEC2[p.size];
-  const giant = p.size === "giant";
-  const wear = createRng(p.seed * 7919 + 17);
-  const H2 = Math.max(p.height, r + 0.05);
-  const zc = p.mount === "wall" ? r + gap : 0;
-  const at = (x, y) => new THREE18.Vector3(x, H2 + y, zc);
-  const runs = [];
-  if (p.piece === "straight") runs.push([at(-1, 0), at(1, 0)]);
-  else if (p.piece === "cap") runs.push([at(-1, 0), at(0.2, 0)]);
-  else if (p.piece === "tee") runs.push([at(-1, 0), at(1, 0)], [at(0, 0), at(0, 1)]);
-  else {
-    const arc = [at(-1, 0)];
-    for (let k = 0; k <= 8; k++) {
-      const a = k / 8 * (Math.PI / 2);
-      arc.push(at(-bend + Math.sin(a) * bend, bend - Math.cos(a) * bend));
+  const { p, rng, box: box3, add, finish: finish2, group } = instrument(meta15, given);
+  const large = p.model === "bars";
+  const r = large ? 2 : 1, h = large ? 3.5 : 2.2;
+  const half = large ? 0.6 : 0.4, top = large ? 2.2 : 2;
+  const edge = r - 0.075, metal = large ? brass : "copper";
+  const brace = rng.range(0.24, 0.56);
+  box3(dark, [2 * r, 0.07, 2 * r], [0, 0.035, 0], large ? 0.29 : -0.15);
+  box3("copper", [0.45, 0.02, 0.45], [0, 0.08, 0], 0.2);
+  box3(dark, [0.09, 0.015, r], [0, 0.08, -r / 2], -0.8);
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1]) {
+      box3(brass, [0.15, h, 0.15], [s * edge, h / 2, t * edge]);
+      for (const y of [0.18, h - 0.18]) box3(dark, [0.19, 0.15, 0.19], [s * edge, y, t * edge], 0.12);
+      add(brass, beam([s * edge, h - brace, t * edge], [s * (edge - brace), h - 0.06, t * edge], 0.07), 0.18);
     }
-    arc.push(at(0, 1));
-    runs.push(arc);
-  }
-  const copperParts = [];
-  const streakSeed = wear.next() * 100;
-  for (const points of runs) {
-    const dense = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i], b = points[i + 1];
-      const n = Math.max(1, Math.round(a.distanceTo(b) / 0.25));
-      for (let k = 0; k < n; k++) dense.push(new THREE18.Vector3().lerpVectors(a, b, k / n));
+    for (const y of [0.12, h - 0.06]) {
+      box3(brass, [2 * edge, 0.12, 0.1], [0, y, s * edge], 0.11);
+      box3(brass, [0.1, 0.12, 2 * edge], [s * edge, y, 0], 0.11);
     }
-    dense.push(points[points.length - 1]);
-    let length = 0;
-    for (let i = 1; i < dense.length; i++) length += dense[i].distanceTo(dense[i - 1]);
-    const tube = buildTube(dense, () => r, { radialSegments: sides, lengthSegments: Math.ceil(length / (PX * 1.5)) });
-    const uv = tube.attributes.uv;
-    const normal = tube.attributes.normal;
-    const tone = new Float32Array(uv.count);
-    for (let i = 0; i < uv.count; i++) {
-      const band = Math.floor(uv.getY(i) / (PX * 1.5));
-      const s = Math.sin(band * 12.9898 + streakSeed) * 43758.5453;
-      const streak = s - Math.floor(s) < 0.22 && normal.getY(i) < 0.35;
-      tone[i] = streak ? -0.3 : 0;
-    }
-    plain(tube);
-    tube.setAttribute("aTone", new THREE18.BufferAttribute(tone, 1));
-    copperParts.push(tube);
+    box3(brass, [0.09, top, 0.11], [s * (half + 0.045), top / 2, edge], 0.15);
   }
-  const disc = (center, dir, tone) => {
-    const g = plain(new THREE18.CylinderGeometry(r * 0.98, r * 0.98, PX * 0.4, sides));
-    copperParts.push(withTone(orient(g, center, dir), tone));
-  };
-  if (p.piece === "cap") {
-    const dome = plain(new THREE18.SphereGeometry(r, sides, 4, 0, Math.PI * 2, 0, Math.PI / 2));
-    copperParts.push(withTone(orient(dome, at(0.2, 0), [1, 0, 0]), 0.05));
+  box3(brass, [2 * half + 0.15, 0.1, 0.11], [0, top + 0.05, edge]);
+  const n = large ? 32 : 12;
+  for (let i = 1; i < n; i++) {
+    const x = edge * (2 * i / n - 1);
+    const start = Math.abs(x) < half + 0.06 ? top : 0;
+    box3(metal, [0.04, h - start, 0.04], [x, (h + start) / 2, edge]);
+    box3(metal, [0.04, h, 0.04], [x, h / 2, -edge]);
+    for (const s of [-1, 1]) box3(metal, [0.04, h, 0.04], [s * edge, h / 2, x]);
+    if (large && i % 2) continue;
+    box3(metal, [0.035, 0.035, 2 * edge], [x, h - 0.045, 0]);
+    box3(metal, [2 * edge, 0.035, 0.035], [0, h - 0.08, x]);
   }
-  disc(at(-1 + PX * 0.3, 0), [1, 0, 0], -0.5);
-  if (p.piece === "straight" || p.piece === "tee") disc(at(1 - PX * 0.3, 0), [1, 0, 0], -0.5);
-  if (p.piece === "elbow" || p.piece === "tee") disc(at(0, 1 - PX * 0.3), [0, 1, 0], -0.5);
-  const bronzeParts = [];
-  const ends = [[at(-1, 0), [1, 0, 0]]];
-  if (p.piece === "straight" || p.piece === "tee") ends.push([at(1, 0), [1, 0, 0]]);
-  if (p.piece === "elbow" || p.piece === "tee") ends.push([at(0, 1), [0, 1, 0]]);
-  const collar = (center, dir, { width = PX * 2, thick = PX * 0.8, tone = 0 } = {}) => {
-    const g = ring({ radius: r, height: width, y: -width / 2, thickness: thick, segments: sides });
-    bronzeParts.push(withTone(orient(g, center, dir), tone));
-  };
-  const straightStations = [];
-  const xs = p.piece === "elbow" ? [-0.75, -0.25 - bend * 0.2] : p.piece === "cap" ? [-0.75, -0.25] : [-0.75, -0.25, 0.25, 0.75];
-  for (const x of xs) straightStations.push([at(x + wear.range(-0.08, 0.08), 0), [1, 0, 0]]);
-  if (p.piece === "elbow") straightStations.push([at(0, 0.75), [0, 1, 0]]);
-  if (p.piece === "tee") straightStations.push([at(0, 0.6), [0, 1, 0]]);
-  const missing = wear.chance(0.35) ? wear.int(0, straightStations.length - 1) : -1;
-  if (giant) {
-    const flange = (center, dir) => {
-      collar(center, dir, { width: 0.1, thick: 0.07, tone: 0.25 });
-      const d = new THREE18.Vector3(...dir);
-      const u = new THREE18.Vector3(0, 0, 1).cross(d).lengthSq() > 0.01 ? new THREE18.Vector3(0, 0, 1) : new THREE18.Vector3(1, 0, 0);
-      const v = new THREE18.Vector3().crossVectors(d, u);
-      for (let k = 0; k < 12; k++) {
-        const a = k / 12 * Math.PI * 2;
-        const pos = center.clone().addScaledVector(u, Math.cos(a) * (r + 0.05)).addScaledVector(v, Math.sin(a) * (r + 0.05));
-        bronzeParts.push(withTone(buildBlock([PX, PX, 0.14], [0, 0, 0]).applyMatrix4(new THREE18.Matrix4().makeBasis(u, v, d).setPosition(pos)), 0.4));
+  if (!large)
+    for (let y = 0.26; y < h - 0.12; y += 0.18) {
+      box3(metal, [2 * edge, 0.032, 0.032], [0, y, -edge + 0.025]);
+      for (const s of [-1, 1]) {
+        box3(metal, [0.032, 0.032, 2 * edge], [s * (edge - 0.025), y, 0]);
+        box3(metal, [edge - half, 0.032, 0.032], [s * (edge + half) / 2, y, edge - 0.025]);
       }
-    };
-    for (const [c, d] of ends) flange(c.clone().addScaledVector(new THREE18.Vector3(...d), d[0] && c.x < 0 ? 0.05 : -0.05), d);
-    if (p.piece === "tee") flange(at(0, r + 0.08), [0, 1, 0]);
-  } else {
-    straightStations.forEach(([c, d], i) => {
-      if (i !== missing) collar(c, d);
-    });
-  }
-  if (wear.chance(0.4)) {
-    const [c, d] = straightStations[wear.int(0, straightStations.length - 1)];
-    collar(c.clone().add(new THREE18.Vector3(d[1] ? 0 : 0.12, d[1] ? 0.12 : 0, 0)), d, { width: giant ? 0.3 : 0.18, thick: giant ? 0.04 : PX * 0.6, tone: 0.35 });
-  }
-  const supportXs = p.piece === "elbow" ? [-0.6] : p.piece === "cap" ? [-0.6] : [-0.6, 0.6];
-  for (const x of supportXs) {
-    if (p.mount === "wall") {
-      bronzeParts.push(beam([x, H2, 0], [x, H2, zc], giant ? 0.12 : PX * 1.2, giant ? 0.16 : PX * 1.4));
-      bronzeParts.push(withTone(buildBlock([giant ? 0.3 : 0.12, giant ? 0.4 : 0.16, PX], [x, H2, PX / 2]), 0.1));
-      if (giant) bronzeParts.push(beam([x, H2 - 0.5, 0], [x, H2 - r * 0.4, zc * 0.8], 0.08, 0.1));
-    } else {
-      const w = giant ? 0.22 : PX * 1.6;
-      const top = H2 - r * 0.7;
-      bronzeParts.push(withTone(buildBlock([w, top, giant ? r * 1.6 : r * 2.4], [x, top / 2, zc]), -0.15));
-      bronzeParts.push(withTone(buildBlock([w + PX, PX, giant ? r * 1.9 : r * 2.8], [x, PX / 2, zc]), -0.25));
+      box3(metal, [2 * half, 0.032, 0.032], [half, y, -0.025], 0, 0);
     }
+  const port = rng.pick([-1, 1]) * (half + 0.22);
+  box3(dark, [0.27, 0.22, 0.11], [port, 0.24, edge]);
+  for (const x of [-0.06, 0.06]) box3("copper", [0.075, 0.09, 0.04], [port + x, 0.24, edge + 0.06], 0.32);
+  for (const y of [0.19, top - 0.06]) box3(brass, [2 * half, 0.1, 0.09], [half, y, 0], 0.25, 0);
+  for (let i = 0; i <= 10; i++)
+    box3(
+      i === 0 || i === 10 ? brass : metal,
+      [i % 10 ? 0.037 : 0.07, top - 0.15, 0.05],
+      [0.035 + i * (2 * half - 0.07) / 10, (top + 0.13) / 2, 0],
+      0,
+      0
+    );
+  for (const y of large ? [0.78, 1.44] : [1]) {
+    box3(dark, [0.29, 0.16, 0.1], [half * 2 - 0.12, y, 0.04], -0.15, 0);
+    box3(brass, [0.24, 0.065, 0.07], [half * 2 - 0.08, y, 0.12], 0.35, 0);
   }
-  const group = new THREE18.Group();
-  group.name = meta15.name;
-  const copper = new THREE18.Mesh(mergeToned(copperParts), metalMaterial(METALS.oxidizedCopper, { id: 30, tone: true, steps: [0.28, 0.46, 0.68, 0.95] }));
-  copper.name = "pipe";
-  copper.castShadow = true;
-  copper.receiveShadow = true;
-  group.add(copper);
-  const bronze = new THREE18.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
-  bronze.name = "fittings";
-  bronze.castShadow = true;
-  group.add(bronze);
-  group.userData.asset = { id: meta15.id, params: p };
+  const apply = finish2(1);
+  function pose(t) {
+    apply(([door]) => door.makeRotationY(-Math.PI / 2 * t).setPosition(-half, 0, edge + 0.045));
+  }
+  let cycle = p.door === "cycle";
+  pose(p.door === "open" ? 1 : 0);
+  animate(group, (time) => {
+    if (cycle) pose(0.5 - 0.5 * Math.cos(time * 1.4));
+  });
+  group.userData.door = {
+    setOpen(t) {
+      cycle = false;
+      pose(Math.min(1, Math.max(0, t)));
+    }
+  };
   return group;
 }
 
 // src/assets/props/machines/lever-desk.js
-import * as THREE19 from "three";
-var MODELS6 = { check: "V\xE9rification (Sas)", guard: "Poste de garde (galerie)", reader: "Lecteur d'\xE9tude (salle 2)" };
+var lever_desk_exports = {};
+__export(lever_desk_exports, {
+  create: () => create16,
+  dispose: () => disposeObject,
+  meta: () => meta16,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE17 from "three";
+var MODELS = { check: "V\xE9rification (Sas)", guard: "Poste de garde (galerie)", reader: "Lecteur d'\xE9tude (salle 2)" };
 var CASSETTE = { empty: "Fente vide", loaded: "Cassette engag\xE9e (lueur cyan)" };
 var params16 = {
   seed: seedParam("Change les leviers abaiss\xE9s, les aiguilles, les glyphes de la plaque, la page du registre, l'usure."),
-  model: choiceParam("Mod\xE8le", MODELS6, "Pupitre de v\xE9rification du Sas, poste de garde de la galerie, ou lecteur de cassette de la salle 2."),
+  model: choiceParam("Mod\xE8le", MODELS, "Pupitre de v\xE9rification du Sas, poste de garde de la galerie, ou lecteur de cassette de la salle 2."),
   lights: numberParam("Salles ouvertes", 3, 0, 10, "Poste de garde : nombre de voyants ambre allum\xE9s (un par salle d'\xE9tude ouverte).", { step: 1 }),
   cassette: choiceParam("Cassette", CASSETTE, "Lecteur : fente vide, ou cassette engag\xE9e (la fente luit en cyan).")
 };
@@ -5469,7 +4852,7 @@ function create16(given = {}) {
   const model = p.model;
   const reader = model === "reader";
   const [W4, Dp, Ht] = reader ? [0.8, 0.5, 1] : model === "guard" ? [1, 0.5, 1.1] : [1, 0.5, 1.2];
-  const tilt = THREE19.MathUtils.degToRad(reader ? 25 : 20);
+  const tilt = THREE17.MathUtils.degToRad(reader ? 25 : 20);
   const baseParts = [];
   const metalParts = [];
   const glowParts = [];
@@ -5487,10 +4870,10 @@ function create16(given = {}) {
   }
   const deskDepth = Dp + 0.04;
   const backH = deskDepth * Math.sin(tilt) + 0.08;
-  const center = new THREE19.Vector3(0, footH + 0.04 + backH / 2, 0.02);
-  const n = new THREE19.Vector3(0, Math.cos(tilt), Math.sin(tilt));
-  const v = new THREE19.Vector3(0, Math.sin(tilt), -Math.cos(tilt));
-  const at = (u, w, lift = 0) => center.clone().add(new THREE19.Vector3(u, 0, 0)).addScaledVector(v, w).addScaledVector(n, lift);
+  const center = new THREE17.Vector3(0, footH + 0.04 + backH / 2, 0.02);
+  const n = new THREE17.Vector3(0, Math.cos(tilt), Math.sin(tilt));
+  const v = new THREE17.Vector3(0, Math.sin(tilt), -Math.cos(tilt));
+  const at = (u, w, lift = 0) => center.clone().add(new THREE17.Vector3(u, 0, 0)).addScaledVector(v, w).addScaledVector(n, lift);
   metalParts.push(withTone(buildBlock([W4, 0.08, deskDepth], [0, footH + 0.04, 0.02]), -0.2));
   const slab = buildBlock([W4, 0.04, deskDepth / Math.cos(tilt) * 0.98], [0, 0, 0]);
   slab.rotateX(tilt);
@@ -5579,10 +4962,10 @@ function create16(given = {}) {
       metalParts.push(withTone(beam(c.clone().addScaledVector(n, -0.02), c.clone().addScaledVector(n, 0.03), PX, PX), 0));
     }
     const lens = at(0, -halfV * 0.55, 0.02);
-    metalParts.push(withTone(orient(plain(new THREE19.CylinderGeometry(0.05, 0.06, 0.07, 10)), lens.clone().addScaledVector(n, 0.035), n), -0.1));
-    const lensGlass = orient(plain(new THREE19.CylinderGeometry(0.035, 0.035, 0.01, 10)), lens.clone().addScaledVector(n, 0.072), n);
+    metalParts.push(withTone(orient(plain(new THREE17.CylinderGeometry(0.05, 0.06, 0.07, 10)), lens.clone().addScaledVector(n, 0.035), n), -0.1));
+    const lensGlass = orient(plain(new THREE17.CylinderGeometry(0.035, 0.035, 0.01, 10)), lens.clone().addScaledVector(n, 0.072), n);
     glowParts.push(lensGlass);
-    const boxCenter = at(0, halfV - 0.04, 0).add(new THREE19.Vector3(0, 0.1, 0));
+    const boxCenter = at(0, halfV - 0.04, 0).add(new THREE17.Vector3(0, 0.1, 0));
     metalParts.push(withTone(buildBlock([W4 * 0.7, 0.22, 0.08], [boxCenter.x, boxCenter.y - 0.02, boxCenter.z - 0.02]), -0.45));
     for (let i = 0; i < 3; i++) {
       const d = dial({ radius: PX * 1.5, position: [boxCenter.x - 0.17 + i * 0.17, boxCenter.y + 0.01, boxCenter.z + 0.021], normal: [0, 0.25, 1], ticks: 5, needle: rng.range(-1.2, 1.2), depth: PX * 0.3 });
@@ -5607,22 +4990,22 @@ function create16(given = {}) {
     for (let k = r.start; k < r.start + r.count; k++) shade.setX(k, (value + 0.5) / glowColors.length);
     shade.needsUpdate = true;
   };
-  const group = new THREE19.Group();
+  const group = new THREE17.Group();
   group.name = meta16.name;
   const baseMaterial = reader ? createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.32, 0.55, 0.8], tone: true, crease: true, id: 20 }) : stoneMaterial(STONES.smoked, { seed: rng.int(0, 96), id: 20, grain: 0.07 });
-  const base = new THREE19.Mesh(mergeToned(baseParts), baseMaterial);
+  const base = new THREE17.Mesh(mergeToned(baseParts), baseMaterial);
   base.name = "base";
   base.castShadow = true;
   base.receiveShadow = true;
   group.add(base);
   const metalGeometry = mergeToned([...metalParts, ...leverParts]);
-  const metal = new THREE19.Mesh(metalGeometry, metalMaterial(reader ? METALS.patinatedBronze : METALS.blackenedBrass, { id: 30, tone: true }));
+  const metal = new THREE17.Mesh(metalGeometry, metalMaterial(reader ? METALS.patinatedBronze : METALS.blackenedBrass, { id: 30, tone: true }));
   metal.name = "desk";
   metal.castShadow = true;
   metal.receiveShadow = true;
   group.add(metal);
   if (glowGeometry) {
-    const glow = new THREE19.Mesh(glowGeometry, glowMixMaterial(glowColors, { id: 40 }));
+    const glow = new THREE17.Mesh(glowGeometry, glowMixMaterial(glowColors, { id: 40 }));
     glow.name = "lights";
     group.add(glow);
   }
@@ -5631,9 +5014,9 @@ function create16(given = {}) {
   let start = metalParts.reduce((sum, g) => sum + g.attributes.position.count, 0);
   const basePos = position.array.slice();
   const baseNormal = normal.array.slice();
-  const axis = new THREE19.Vector3(1, 0, 0);
-  const rot = new THREE19.Matrix4();
-  const tmp = new THREE19.Vector3();
+  const axis = new THREE17.Vector3(1, 0, 0);
+  const rot = new THREE17.Matrix4();
+  const tmp = new THREE17.Vector3();
   for (const l of levers) {
     l.start = start;
     l.count = l.geometry.attributes.position.count;
@@ -5678,973 +5061,846 @@ function create16(given = {}) {
   return group;
 }
 
-// src/assets/props/machines/wheel-valve.js
-var wheel_valve_exports = {};
-__export(wheel_valve_exports, {
+// src/assets/props/artifacts/master-cassette.js
+var master_cassette_exports = {};
+__export(master_cassette_exports, {
   create: () => create17,
   dispose: () => disposeObject,
   meta: () => meta17,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE20 from "three";
-var SIZES6 = { wall: "Murale (\xD8 0,22 m)", giant: "G\xE9ante (roue de \xD8 0,9 m)" };
-var STATES5 = { still: "Immobile", cycle: "Tourne en boucle" };
-var TURNS = 2;
-var NEEDLE = 2.2;
 var params17 = {
-  seed: seedParam("Change l'angle de repos du volant, l'aiguille, l'usure de la poign\xE9e, le num\xE9ro de la plaque, les tons."),
-  size: choiceParam("Taille", SIZES6, "Valve murale du Sas, ou valve g\xE9ante de la salle du C\u0153ur."),
-  turn: numberParam("Ouverture", 0, 0, 1, "0 = ferm\xE9e, 1 = ouverte (deux tours de volant) ; l'aiguille du cadran suit.", { step: 0.05 }),
-  state: choiceParam("Mouvement", STATES5, "Immobile, ou s'ouvre et se ferme en boucle (pour la regarder)."),
-  height: numberParam("Hauteur", 1.2, 0.6, 3, "Valve murale : hauteur de l'axe du tuyau (commandes \xE0 1,10\u20131,30 m).", { step: 0.05, unit: "m" })
+  seed: seedParam("\xC9clats de mica et argent terni."),
+  model: choiceParam(
+    "Forme",
+    { free: "Libre", study: "Avec \xE9lectrodes", reader: "Dans le lecteur" },
+    "Ardoise \xE0 plan filigran\xE9, tranche cyan et anneau rabattable. E2-A1."
+  )
 };
 var meta17 = {
-  id: "props/machines/wheel-valve",
-  name: "Valve \xE0 volant",
-  nameEn: "Wheel valve",
+  id: "props/artifacts/master-cassette",
+  name: "Cassette-Ma\xEEtre",
+  nameEn: "Master cassette",
   category: "props",
-  subcategory: "machines",
-  description: "Valve du Complexe : volant de fonte \xE0 rayons sur une tige filet\xE9e, corps de bronze travers\xE9 par un tuyau de cuivre, petit cadran \xE0 aiguille. Murale (volant de 0,22 m) ou g\xE9ante (roue de 0,9 m \xE0 jante de bronze, plaque num\xE9rot\xE9e). Le volant tourne et l'aiguille suit : r\xE9glage, boucle ou pilotage par le sc\xE9nario. Fiches SAS-10, COE-08.",
+  subcategory: "artifacts",
+  version: 1,
+  added: "2026-12-12",
+  description: "Ardoise \xE0 plan filigran\xE9, tranche cyan et anneau rabattable. E2-A1.",
   tags: [
-    "valve",
-    "vanne",
-    "volant",
-    "roue",
-    "tige filet\xE9e",
-    "cadran",
-    "aiguille",
-    "fonte",
-    "bronze",
-    "tuyau",
-    "le complexe",
+    "cassette",
+    "ardoise",
+    "argent",
+    "plan",
+    "artefact",
+    "slate",
+    "filigree",
+    "cassette master",
     "complexe",
-    "ancien-tech",
-    "machine",
-    "commande",
-    "anim\xE9",
-    "pilotable",
+    "\xE9tude",
     "int\xE9rieur",
-    "wheel valve",
-    "gate valve",
-    "handwheel",
-    "threaded stem",
-    "gauge",
-    "needle",
-    "cast iron",
-    "pipe",
     "ancient complex",
-    "ancient-tech",
-    "control",
-    "animated",
-    "scriptable",
     "indoor",
     "procedural"
   ],
   biomes: ["interior"],
-  version: 1,
-  added: "2026-11-17",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol ; murale : au pied du mur (le mur est en z = 0, le volant regarde +z) ; g\xE9ante : au centre du socle, le tuyau suit l'axe x",
-  footprint: { radius: 0.95, height: 1.85 },
-  animated: ["valve"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 0.23, height: 0.09 },
+  animated: ["handle"],
   params: params17,
-  variants: variantsOf("size", params17.size)
+  variants: variantsOf("model", params17.model)
 };
 function create17(given = {}) {
-  const p = resolveParams(meta17.params, given);
-  const giant = p.size === "giant";
-  const wear = createRng(p.seed * 7919 + 17);
-  const bronzeParts = [];
-  const ironParts = [];
-  const copperParts = [];
-  let wheelCenter, stemAxis, dialAt, dialNormal, dialRadius;
-  const wheelR = giant ? 0.45 : 0.11;
-  const spokes = giant ? 6 : 5;
-  if (!giant) {
-    const h = p.height;
-    const zc = 0.12;
-    const pipe = plain(new THREE20.CylinderGeometry(0.06, 0.06, 0.8, 6));
-    copperParts.push(orient(pipe, [0, h, zc], [1, 0, 0]));
-    for (const x of [-0.32, 0.32]) {
-      bronzeParts.push(beam([x, h, 0], [x, h, zc], PX * 1.2, PX * 1.4));
-      bronzeParts.push(orient(ring({ radius: 0.06, height: PX * 2, y: -PX, thickness: PX * 0.8, segments: 6 }), [x, h, zc], [1, 0, 0]));
-    }
-    bronzeParts.push(withTone(buildBlock([0.35, 0.3, 0.2], [0, h, zc]), wear.range(-0.06, 0.04)));
-    for (const s of [-1, 1]) bronzeParts.push(orient(ring({ radius: 0.06, height: 0.04, y: -0.02, thickness: 0.03, segments: 8 }), [s * 0.2, h, zc], [1, 0, 0]));
-    bronzeParts.push(orient(buildLathe([[0, 0], [0.07, 0], [0.07, 0.05], [0.04, 0.09], [0, 0.09]], { segments: 8, facets: true }), [0, h, zc + 0.1], [0, 0, 1]));
-    stemAxis = new THREE20.Vector3(0, 0, 1);
-    wheelCenter = new THREE20.Vector3(0, h, zc + 0.3);
-    for (let k = 0; k < 5; k++) {
-      const g = plain(new THREE20.CylinderGeometry(0.018, 0.018, 0.022, 6));
-      bronzeParts.push(withTone(orient(g, [0, h, zc + 0.19 + k * 0.022], [0, 0, 1]), k % 2 ? -0.35 : 0.1));
-    }
-    dialAt = new THREE20.Vector3(0.09, h + 0.15 + PX * 0.3, zc);
-    dialNormal = new THREE20.Vector3(0, 1, 0.55).normalize();
-    dialRadius = 0.055;
-    bronzeParts.push(withTone(orient(buildLathe([[0, 0], [0.065, 0], [0.065, 0.03], [0, 0.03]], { segments: 10, facets: true }), dialAt.clone().addScaledVector(dialNormal, -0.03), dialNormal), -0.1));
-  } else {
-    const yPipe = 0.55;
-    bronzeParts.push(withTone(buildBlock([0.95, 0.15, 0.75], [0, 0.075, 0]), -0.25));
-    bronzeParts.push(withTone(buildBlock([0.7, 0.8, 0.5], [0, 0.15 + 0.4, 0]), wear.range(-0.06, 0.04)));
-    const pipe = plain(new THREE20.CylinderGeometry(0.15, 0.15, 1.8, 12));
-    copperParts.push(orient(pipe, [0, yPipe, 0], [1, 0, 0]));
-    for (const s of [-1, 1]) {
-      bronzeParts.push(withTone(orient(ring({ radius: 0.15, height: 0.06, y: -0.03, thickness: 0.06, segments: 12 }), [s * 0.4, yPipe, 0], [1, 0, 0]), 0.2));
-      for (let k = 0; k < 8; k++) {
-        const a = k / 8 * Math.PI * 2;
-        bronzeParts.push(withTone(buildBlock([0.09, PX, PX], [s * 0.4, yPipe + Math.cos(a) * 0.19, Math.sin(a) * 0.19]), 0.4));
-      }
-    }
-    const top = 0.95;
-    bronzeParts.push(buildLathe([[0, top], [0.2, top], [0.2, top + 0.08], [0.1, top + 0.16], [0, top + 0.16]], { segments: 12, facets: true }));
-    for (const s of [-1, 1]) bronzeParts.push(beam([s * 0.14, top + 0.1, 0], [s * 0.14, 1.45, 0], 0.06, 0.08));
-    bronzeParts.push(withTone(buildBlock([0.4, 0.08, 0.1], [0, 1.45, 0]), 0.1));
-    for (let k = 0; k < 14; k++) {
-      const g = plain(new THREE20.CylinderGeometry(0.035, 0.035, 0.03, 8));
-      bronzeParts.push(withTone(orient(g, [0, top + 0.17 + k * 0.03, 0], [0, 1, 0]), k % 2 ? -0.35 : 0.12));
-    }
-    stemAxis = new THREE20.Vector3(0, 1, 0);
-    wheelCenter = new THREE20.Vector3(0, 1.62, 0);
-    bronzeParts.push(beam([0, 1.45, 0], [0, 1.6, 0], 0.05, 0.05));
-    bronzeParts.push(withTone(ring({ radius: wheelR - 0.04, y: wheelCenter.y - 0.035, height: 0.07, thickness: 0.06, segments: 24 }), 0.15));
-    bronzeParts.push(withTone(buildBlock([0.3, 0.16, PX * 0.4], [0, 0.35, 0.25 + PX * 0.2]), 0.3));
-    const number = wear.int(1, 6);
-    for (let i = 0; i < number; i++) bronzeParts.push(withTone(buildBlock([PX, 0.1, 4e-3], [(i - (number - 1) / 2) * PX * 2, 0.35, 0.25 + PX * 0.4]), -0.9));
-    dialAt = new THREE20.Vector3(0.36 + PX * 0.3, 0.75, 0);
-    dialNormal = new THREE20.Vector3(1, 0, 0);
-    dialRadius = 0.1;
-    bronzeParts.push(withTone(orient(buildLathe([[0, 0], [0.12, 0], [0.12, 0.03], [0, 0.03]], { segments: 12, facets: true }), dialAt.clone().addScaledVector(dialNormal, -0.03), dialNormal), -0.1));
+  const { group, p, add, box: box3, rng, assemble: assemble2 } = relic(meta17, given, 2);
+  add(
+    brass,
+    buildPrism(
+      [
+        [-0.15, -0.06],
+        [-0.14, -0.07],
+        [0.14, -0.07],
+        [0.15, -0.06],
+        [0.15, 0.048],
+        [0.128, 0.07],
+        [-0.14, 0.07],
+        [-0.15, 0.06]
+      ],
+      0,
+      () => 0.03
+    ),
+    -0.36
+  );
+  box3("cyan", [0.25, 9e-3, 5e-3], [0, 0.016, 0.07]);
+  for (const s of [-1, 1]) box3(brass, [0.014, 0.016, 0.032], [s * 0.15, 0.016, 0], 0.06);
+  for (let i = 0; i < 9; i++)
+    box3(brass, [rng.range(2e-3, 6e-3), 2e-3, 4e-3], [rng.range(-0.13, 0.13), 0.031, rng.range(-0.059, 0.059)], 0.19);
+  for (const [x, z, w, d] of [
+    [0, 0, 0.2, 4e-3],
+    [-0.06, 0.014, 4e-3, 0.056],
+    [0.065, -0.014, 4e-3, 0.065],
+    [0, -0.02, 4e-3, 0.04],
+    [0.03, -0.04, 0.063, 4e-3],
+    [-0.034, 0.041, 0.056, 4e-3]
+  ])
+    box3(brass, [w, 2e-3, d], [x, 0.032, z], 0.41);
+  for (let i = 0; i < 13; i++) {
+    const a = i * 0.83, b = a + 0.83, r = 2e-3 + i * 12e-4;
+    add(
+      brass,
+      beam(
+        [-0.117 + r * Math.cos(a), 0.033, -0.038 + r * Math.sin(a)],
+        [-0.117 + (r + 12e-4) * Math.cos(b), 0.033, -0.038 + (r + 12e-4) * Math.sin(b)],
+        3e-3
+      ),
+      0.43
+    );
   }
-  const d = dial({ radius: dialRadius, position: dialAt, normal: dialNormal, ticks: giant ? 10 : 6, needle: null, depth: PX * 0.3 });
-  bronzeParts.push(withTone(d.face, 0.55), withTone(d.marks, -0.9));
-  const needleLength = dialRadius * 0.8;
-  const needleLocal = withTone(buildBlock([PX * 0.5, needleLength, PX * 0.3], [0, needleLength / 2, PX * 0.6]), -1.1);
-  const needleCount = needleLocal.attributes.position.count;
-  const needleBase = needleLocal.attributes.position.array.slice();
-  const needleNormals = needleLocal.attributes.normal.array.slice();
-  bronzeParts.push(needleLocal);
-  const dialFrame = faceMatrix(dialAt, dialNormal);
-  const wheelLocal = [];
-  if (!giant) wheelLocal.push(ring({ radius: wheelR - PX * 0.5, y: -PX * 0.5, height: PX, thickness: PX, segments: 14 }));
-  wheelLocal.push(buildLathe([[0, -0.03], [giant ? 0.07 : 0.025, -0.03], [giant ? 0.07 : 0.025, 0.03], [0, 0.03]], { segments: 8, facets: true }));
-  const spokeStart = wear.range(0, Math.PI * 2);
-  for (let k = 0; k < spokes; k++) {
-    const a = spokeStart + k / spokes * Math.PI * 2;
-    const reach = giant ? wheelR - 0.06 : wheelR - PX * 0.5;
-    wheelLocal.push(beam([0, 0, 0], [Math.cos(a) * reach, 0, Math.sin(a) * reach], giant ? 0.045 : PX * 0.7, giant ? 0.035 : PX * 0.7));
+  box3(brass, [0.065, 0.016, 0.014], [0, 0.032, -0.062], 0.27);
+  add(brass, ring({ radius: 0.023, thickness: 6e-3, height: 6e-3, segments: 12 }).translate(0, 0, 0.027), 0.38, 0);
+  const apply = assemble2();
+  function setHandle(t) {
+    apply(([m]) => m.makeRotationX(-Math.min(1, Math.max(0, t)) * Math.PI / 2).setPosition(0, 0.035, -0.062));
   }
-  const knobA = spokeStart + Math.PI / spokes;
-  const knob = buildLathe([[0, 0], [giant ? 0.03 : 0.012, 0], [giant ? 0.03 : 0.012, giant ? 0.14 : 0.05], [0, giant ? 0.16 : 0.06]], { segments: 6, facets: true });
-  knob.translate(Math.cos(knobA) * (wheelR - 0.02), 0, Math.sin(knobA) * (wheelR - 0.02));
-  wheelLocal.push(withTone(knob, wear.chance(0.5) ? 0.35 : 0.15));
-  const wheelGeometry = mergeToned(wheelLocal.map((g) => g.attributes.aTone ? g : withTone(g, 0)));
-  const group = new THREE20.Group();
-  group.name = meta17.name;
-  const bronzeGeometry = mergeToned(bronzeParts);
-  const body = new THREE20.Mesh(bronzeGeometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
-  body.name = "body";
-  body.castShadow = true;
-  body.receiveShadow = true;
-  group.add(body);
-  const copper = new THREE20.Mesh(mergeToned(copperParts), metalMaterial(METALS.oxidizedCopper, { id: 31, steps: [0.28, 0.46, 0.68, 0.95] }));
-  copper.name = "pipe";
-  copper.castShadow = true;
-  group.add(copper);
-  const wheelPivot = new THREE20.Group();
-  wheelPivot.position.copy(wheelCenter);
-  wheelPivot.quaternion.setFromUnitVectors(new THREE20.Vector3(0, 1, 0), stemAxis);
-  const wheel = new THREE20.Mesh(wheelGeometry, metalMaterial(METALS.castIron, { id: 32, tone: true }));
-  wheel.name = "wheel";
-  wheel.castShadow = true;
-  wheelPivot.add(wheel);
-  group.add(wheelPivot);
-  const rest = wear.range(0, Math.PI * 2);
-  const position = bronzeGeometry.attributes.position;
-  const normal = bronzeGeometry.attributes.normal;
-  const first = position.count - needleCount;
-  const m = new THREE20.Matrix4();
-  const nm = new THREE20.Matrix3();
-  const v = new THREE20.Vector3();
-  let shown = -1;
-  const pose = (t) => {
-    if (Math.abs(t - shown) < 1e-4) return;
-    shown = t;
-    wheel.rotation.y = rest - t * TURNS * Math.PI * 2;
-    m.copy(dialFrame).multiply(new THREE20.Matrix4().makeRotationZ(-(-NEEDLE + 2 * NEEDLE * t)));
-    nm.getNormalMatrix(m);
-    for (let i = 0; i < needleCount; i++) {
-      v.fromArray(needleBase, i * 3).applyMatrix4(m);
-      position.setXYZ(first + i, v.x, v.y, v.z);
-      v.fromArray(needleNormals, i * 3).applyMatrix3(nm).normalize();
-      normal.setXYZ(first + i, v.x, v.y, v.z);
-    }
-    position.needsUpdate = true;
-    normal.needsUpdate = true;
-  };
-  const valve = {
-    turn: p.turn,
-    setTurn(t) {
-      tween = null;
-      cycling = false;
-      valve.turn = THREE20.MathUtils.clamp(t, 0, 1);
-      pose(valve.turn);
-    },
-    turnTo(t, seconds = 3) {
-      tween = { from: valve.turn, to: THREE20.MathUtils.clamp(t, 0, 1), start: sharedUniforms.uTime.value, seconds };
-    }
-  };
-  let tween = null;
-  let cycling = p.state === "cycle";
-  pose(valve.turn);
-  const baseUpdate = group.updateMatrixWorld.bind(group);
-  let lastTime = -1;
-  group.updateMatrixWorld = (force) => {
-    const time = sharedUniforms.uTime.value;
-    if (time !== lastTime) {
-      lastTime = time;
-      if (tween) {
-        cycling = false;
-        const k = Math.min(1, (time - tween.start) / Math.max(0.01, tween.seconds));
-        valve.turn = tween.from + (tween.to - tween.from) * k;
-        if (k >= 1) tween = null;
-      } else if (cycling) {
-        const u = time % 8 / 8;
-        valve.turn = u < 0.4 ? u / 0.4 : u < 0.5 ? 1 : u < 0.9 ? 1 - (u - 0.5) / 0.4 : 0;
-      }
-      pose(valve.turn);
-    }
-    baseUpdate(force);
-  };
-  group.userData.valve = valve;
-  group.userData.asset = { id: meta17.id, params: p };
+  setHandle(p.model === "reader" ? 0 : 0.7);
+  group.userData.cassette = { setHandle };
   return group;
 }
 
-// src/assets/props/tools/hand-lamp.js
-var hand_lamp_exports = {};
-__export(hand_lamp_exports, {
+// src/assets/props/machines/projection-screen.js
+var projection_screen_exports = {};
+__export(projection_screen_exports, {
   create: () => create18,
   dispose: () => disposeObject,
   meta: () => meta18,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE21 from "three";
-var POSES = { standing: "Debout (lentille en haut)", lying: "Couch\xE9e au sol", hand: "En main (origine au manche)" };
-var STATES6 = { lit: "Allum\xE9e", off: "\xC9teinte" };
-var BEAM_LENGTH = 2.6;
+import * as THREE18 from "three";
 var params18 = {
-  seed: seedParam("Change la longueur du manche, les bandes de cuir et leur usure, une bague de plus, le crochet du talon."),
-  pose: choiceParam("Pose", POSES, "Debout, couch\xE9e au sol, ou en main : origine au milieu du manche et faisceau vers +z (userData.grip, userData.beamDirection)."),
-  state: choiceParam("\xC9tat", STATES6, "Allum\xE9e (lentille vive) ou \xE9teinte (verre sombre)."),
-  glow: glowParam("Couleur de la lentille et de sa lumi\xE8re.", { only: ["amber", "cyan"] }),
-  halo: choiceParam("Halo", { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" }, "Allum\xE9e : \xE9claire le d\xE9cor devant elle dans le noir (une des lumi\xE8res de halo du moteur)."),
-  beam: choiceParam("Faisceau", { off: "Sans faisceau", on: "C\xF4ne tram\xE9" }, "Allum\xE9e : un c\xF4ne de lumi\xE8re tram\xE9 de 2,6 m, qui s'efface au loin.")
+  seed: seedParam("Taches au bas de la toile."),
+  model: choiceParam(
+    "Forme",
+    { map: "Plan du site", blank: "Toile vierge", analysis: "Analyse sur rails" },
+    "Toile tendue \xE0 douze \u0153illets avec plan ambre progressif ou \xE9cran d\u2019analyse mobile. E2-03 et E3-04."
+  )
 };
 var meta18 = {
-  id: "props/tools/hand-lamp",
-  name: "Lampe portative",
-  nameEn: "Hand lamp",
+  id: "props/machines/projection-screen",
+  name: "\xC9cran de projection",
+  nameEn: "Projection screen",
   category: "props",
-  subcategory: "tools",
-  description: "Lampe \xE0 main du Complexe : manche gain\xE9 de cuir, bague et t\xEAte de laiton, lentille qui luit en ambre ou en cyan, crochet au talon. Debout, couch\xE9e ou en main (point de prise fourni) ; halo qui \xE9claire le d\xE9cor dans le noir, faisceau tram\xE9 en option. Fiche SAS-16.",
+  subcategory: "machines",
+  version: 1,
+  added: "2026-12-12",
+  description: "Toile tendue \xE0 douze \u0153illets avec plan ambre progressif ou \xE9cran d\u2019analyse mobile. E2-03 et E3-04.",
   tags: [
-    "lampe portative",
-    "lampe torche",
-    "lampe",
-    "lanterne de main",
-    "lentille",
-    "faisceau",
-    "cuir",
-    "laiton",
-    "outil",
-    "le complexe",
+    "\xE9cran",
+    "projection",
+    "toile",
+    "plan",
+    "prisme",
+    "screen",
+    "canvas",
+    "spectrum",
     "complexe",
-    "ancien-tech",
-    "objet de main",
-    "lumi\xE8re",
+    "\xE9tude",
     "int\xE9rieur",
-    "hand lamp",
-    "flashlight",
-    "lamp",
-    "hand lantern",
-    "lens",
-    "light beam",
-    "leather",
-    "brass",
-    "tool",
     "ancient complex",
-    "ancient-tech",
-    "handheld",
-    "light source",
     "indoor",
     "procedural"
   ],
   biomes: ["interior"],
-  version: 1,
-  added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; debout et couch\xE9e : origine au sol ; en main : origine au milieu du manche, faisceau vers +z",
-  footprint: { radius: 0.14, height: 0.26 },
-  animated: ["glow"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
+  footprint: { radius: 1.57, height: 2.1 },
+  animated: ["projection"],
   params: params18,
-  variants: variantsOf("pose", params18.pose)
+  variants: variantsOf("model", params18.model)
 };
 function create18(given = {}) {
-  const p = resolveParams(meta18.params, given);
-  const rng = createRng(p.seed * 7919 + 67);
-  const lit4 = p.state === "lit";
-  const parts = [];
-  const handle = rng.range(0.14, 0.18);
-  const r = 0.02;
-  const tube = (r0, r1, z0, z1, tone, sides = 6) => {
-    const g = buildLathe([[0, z0], [r0, z0], [r1, z1], [0, z1]], { segments: sides, axis: "z", facets: true });
-    parts.push(withTone(g, tone));
-  };
-  tube(0.022, 0.022, 0, 0.016, 0.1);
-  const hook = ring({ radius: 0.012, height: PX * 0.5, thickness: PX * 0.4, segments: 6 });
-  hook.rotateZ(Math.PI / 2);
-  hook.rotateY(rng.range(-0.5, 0.5));
-  hook.translate(0, 0, -0.012);
-  parts.push(withTone(plain(hook), 0.2));
-  const bands = rng.int(5, 7);
-  const leather = -0.62;
-  for (let i = 0; i < bands; i++) {
-    const z0 = 0.016 + handle * i / bands, z1 = 0.016 + handle * (i + 1) / bands;
-    const wear = rng.chance(0.25) ? 0.12 : 0;
-    tube(r, r, z0, z1, leather + (i % 2 ? 0.1 : 0) + wear);
+  const { p, group, rng, box: box3, finish: finish2 } = instrument(meta18, given);
+  const mobile = p.model === "analysis", w = mobile ? 2 : 3, h = mobile ? 1.6 : 2, y = mobile ? 0.26 : 0;
+  box3(dark, [w - 0.08, h - 0.08, 0.045], [0, y + h / 2, 0], 0.09);
+  for (const s of [-1, 1]) {
+    box3(brass, [w, 0.06, 0.085], [0, y + h / 2 + s * (h / 2 - 0.03), 0]);
+    box3(brass, [0.06, h, 0.085], [s * (w / 2 - 0.03), y + h / 2, 0]);
+    for (let i = 0; i < 6; i++)
+      box3(brass, [0.05, 0.05, 0.028], [(i - 2.5) * w / 6, y + h / 2 + s * (h / 2 - 0.087), 0.022], -0.27);
+    if (mobile) {
+      box3(brass, [0.08, 0.06, 1.42], [s * 0.86, 0.03, 0]);
+      box3(brass, [0.12, 0.28, 0.18], [s * 0.86, 0.15, 0], -0.15);
+    }
   }
-  const z = 0.016 + handle;
-  tube(0.026, 0.026, z, z + 0.02, 0.25, 8);
-  if (rng.chance(0.5)) {
-    const zb = 0.016 + handle * rng.range(0.3, 0.6);
-    tube(0.024, 0.024, zb, zb + 0.012, 0.18, 8);
-  }
-  tube(0.028, 0.05, z + 0.02, z + 0.065, 0.05, 8);
-  tube(0.053, 0.053, z + 0.065, z + 0.08, 0.3, 8);
-  const lensZ = z + 0.078;
-  const total = lensZ + 6e-3;
-  const lens = buildLathe([[0, lensZ - 4e-3], [0.042, lensZ - 4e-3], [0.042, lensZ + 4e-3], [0, lensZ + 4e-3]], { segments: 8, axis: "z", facets: true });
-  let beamGeometry = null;
-  if (lit4 && p.beam === "on") {
-    const g = plain(new THREE21.CylinderGeometry(0.62, 0.045, BEAM_LENGTH, 10, 6, true));
-    g.rotateX(Math.PI / 2);
-    g.translate(0, 0, lensZ + BEAM_LENGTH / 2);
-    const pos = g.attributes.position;
-    const cover3 = new Float32Array(pos.count);
-    for (let i = 0; i < pos.count; i++) cover3[i] = 0.42 * Math.max(0, 1 - (pos.getZ(i) - lensZ) / BEAM_LENGTH) ** 1.4;
-    g.setAttribute("aCover", new THREE21.BufferAttribute(cover3, 1));
-    beamGeometry = g;
-  }
-  const place = new THREE21.Matrix4();
-  if (p.pose === "standing") {
-    place.makeRotationX(-Math.PI / 2);
-  } else if (p.pose === "lying") {
-    const tilt = Math.atan2(0.053 - 0.022, total);
-    place.makeRotationX(-tilt).premultiply(new THREE21.Matrix4().makeTranslation(0, 0.022, -total / 2));
+  for (let i = 0; i < 8; i++)
+    box3(dark, [rng.range(0.045, 0.15), rng.range(0.044, 0.17), 7e-3], [rng.range(-w * 0.4, w * 0.4), y + 0.14, 0.02], -0.24);
+  if (mobile) {
+    for (let i = 0; i < 6; i++) box3("amber", [0.24, 0.15, 0.02], [(i - 2.5) * 0.27, 0.55, 0.033]);
   } else {
-    place.makeTranslation(0, 0, -(0.016 + handle / 2));
+    const line = (x, y2, w2, h2) => box3("amber", [w2, h2, 0.015], [x, y2, 0.043]);
+    const room = (x, y2, w2, h2) => {
+      for (const s of [-1, 1]) {
+        line(x + s * w2 / 2, y2, 0.045, h2);
+        line(x, y2 + s * h2 / 2, w2, 0.045);
+      }
+    };
+    room(-0.89, 0.44, 0.52, 0.33);
+    line(-0.89, 0.71, 0.038, 0.2);
+    room(-0.89, 1.12, 0.63, 0.64);
+    line(-0.38, 1.12, 0.4, 0.04);
+    room(0.04, 1.12, 0.45, 0.46);
+    line(0.37, 1.12, 0.22, 0.04);
+    line(0.48, 1, 0.04, 1.43);
+    for (let i = 0; i < 5; i++) {
+      const s = i % 2 ? 1 : -1, v = 0.36 + i * 0.31;
+      line(0.48 + s * 0.18, v, 0.36, 0.04);
+      room(0.48 + s * 0.56, v, 0.4, 0.265);
+    }
   }
-  const group = new THREE21.Group();
-  group.name = meta18.name;
-  const bodyGeometry = mergeToned(parts);
-  bodyGeometry.applyMatrix4(place);
-  const body = new THREE21.Mesh(bodyGeometry, metalMaterial(METALS.blackenedBrass, { id: 21, tone: true }));
-  body.name = "body";
-  body.castShadow = true;
-  body.receiveShadow = true;
-  group.add(body);
-  lens.applyMatrix4(place);
-  const lensMaterial = glowMaterial(p.glow, { level: lit4 ? 3 : 0, id: 22 });
-  const lensMesh = new THREE21.Mesh(lens, lensMaterial);
-  lensMesh.name = "lens";
-  group.add(lensMesh);
-  if (beamGeometry) {
-    beamGeometry.applyMatrix4(place);
-    const color = GLOWS[p.glow].ramp[2];
-    const beamMesh = new THREE21.Mesh(beamGeometry, createToonMaterial({ ramp: [color, color], steps: [0.5], unlit: true, emissive: 0.01, glow: false, outline: false, dither: true, id: 23 }));
-    beamMesh.name = "beam";
-    group.add(beamMesh);
-  }
-  const toPlaced = (v) => v.applyMatrix4(place);
-  const lightPoint = toPlaced(new THREE21.Vector3(0, 0, lensZ));
-  const beamDirection = toPlaced(new THREE21.Vector3(0, 0, lensZ + 1)).sub(lightPoint).normalize();
-  group.userData.grip = toPlaced(new THREE21.Vector3(0, 0, 0.016 + handle / 2));
-  group.userData.beamDirection = beamDirection;
-  group.userData.lightPoint = lightPoint;
-  if (lit4 && p.halo === "on") {
-    const halo = createGlowLight();
-    lensMaterial.addEventListener("dispose", () => halo.release());
-    const color = rgb(GLOWS[p.glow].light);
-    const at = lightPoint.clone().addScaledVector(beamDirection, 0.6);
-    const world = new THREE21.Vector3();
-    const baseUpdate = group.updateMatrixWorld.bind(group);
-    group.updateMatrixWorld = (force) => {
-      baseUpdate(force);
-      halo.set(group.localToWorld(world.copy(at)), color, 2.4, 1.2);
+  finish2();
+  const surface = group.getObjectByName(dark);
+  surface.material.dispose();
+  surface.material = createToonMaterial({
+    ramp: mobile ? ["#584937", "#9f9072", "#d7c8a9", "#f6ebce"] : ["#392c26", "#554139", "#735a49", "#88755f"],
+    steps: [0.3, 0.52, 0.83],
+    tone: true,
+    outline: false,
+    id: 31
+  });
+  const image = group.getObjectByName("amber");
+  if (mobile) {
+    const colors = ["#dc5551", "#f19449", "#f5da56", "#68c878", "#60acdd", "#ab7acf"];
+    const attr = new Float32Array(144);
+    for (let i = 0; i < 6; i++) attr.fill((i + 0.5) / 6, 24 * i, 24 * (i + 1));
+    image.geometry.setAttribute("aShade", new THREE18.BufferAttribute(attr, 1));
+    image.material.dispose();
+    image.material = createToonMaterial({
+      ramp: colors,
+      steps: [1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6],
+      shade: true,
+      unlit: true,
+      outline: false,
+      id: 32
+    });
+  } else {
+    let project = function(t) {
+      image.geometry.setDrawRange(0, active ? Math.min(image.geometry.index.count, 36 * Math.max(0, Math.floor(t * 10))) : 0);
+    };
+    let active = p.model === "map", start = -5;
+    project(6);
+    animate(group, (t) => project((t - start) % 9));
+    group.userData.screen = {
+      setReading(on, time = 0) {
+        active = on;
+        start = time;
+        project(0);
+      }
     };
   }
-  group.userData.asset = { id: meta18.id, params: p };
   return group;
 }
 
-// src/fx/lamp-dust.js
-import * as THREE22 from "three";
-var COLORS = ["#7a3c16", "#c97a2e", "#f2b764"];
-var SHADES = [0.15, 0.5, 0.85];
-var SPECK = { points: [[-1, -1], [1, -1], [1, 1], [-1, 1]], triangles: [0, 1, 2, 0, 2, 3] };
-var TAU = Math.PI * 2;
-var SIZE3 = 0.032;
-function createLampDust(sources, { perLamp = 10, lamps = 6, spread = 0.85, depth = 1.7 } = {}) {
-  const rng = createRng(7331);
-  const slots = Math.min(lamps, sources.length);
-  const grains = [];
-  const sprites = [];
-  const origin = new THREE22.Vector3();
-  for (let s = 0; s < slots; s++) {
-    for (let i = 0; i < perLamp; i++) {
-      grains.push({
-        slot: s,
-        angle: rng.range(0, TAU),
-        distance: Math.sqrt(rng.next()) * spread,
-        height: rng.range(-depth, 0.25),
-        speed: rng.range(0.25, 0.6),
-        phase: rng.range(0, TAU),
-        drift: rng.range(0.08, 0.22)
-      });
-      sprites.push({ position: origin, ...SPECK, size: SIZE3, occlusion: SHADES[rng.int(0, 2)], phase: rng.next(), flex: 1 });
-    }
-  }
-  const geometry = buildSpriteGeometry(sprites.length ? sprites : [{ position: origin, ...SPECK, size: 0 }]);
-  const positions = geometry.attributes.position;
-  const corners = geometry.attributes.aCorner;
-  positions.setUsage(THREE22.DynamicDrawUsage);
-  corners.setUsage(THREE22.DynamicDrawUsage);
-  const rest = corners.array.slice();
-  const material = createToonMaterial({ ramp: COLORS, steps: [0.33, 0.66], foliage: true, unlit: true, leafShade: [0, 1], twinkle: 0.5, id: 43, outline: false });
-  const mesh = new THREE22.Mesh(geometry, material);
-  mesh.name = "lamp dust";
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  const order = sources.map((_, i) => i);
-  const served = new Array(slots).fill(-1);
-  const VERTICES = SPECK.points.length;
-  let lastBeat = -1;
-  let lastPick = -1;
-  return {
-    mesh,
-    /**
-     * @param {THREE.Vector3} focus point regardé
-     * @param {THREE.Camera} [camera] en perspective (3e personne), un grain proche garderait sa taille dans le monde
-     *   et deviendrait un gros carré : il est réduit pour rester d'un pixel d'art environ.
-     */
-    update(focus, camera) {
-      const beat = sharedUniforms.uTime.value;
-      if (beat === lastBeat && !camera?.isPerspectiveCamera) return;
-      lastBeat = beat;
-      const perspective = Boolean(camera?.isPerspectiveCamera);
-      const perMeter = perspective ? 2 * Math.tan(THREE22.MathUtils.degToRad(camera.fov) / 2) / 300 : 0;
-      if (Math.floor(beat * 2) !== lastPick) {
-        lastPick = Math.floor(beat * 2);
-        order.sort((a, b) => {
-          const da = sources[a].on === false ? Infinity : sources[a].position.distanceToSquared(focus);
-          const db = sources[b].on === false ? Infinity : sources[b].position.distanceToSquared(focus);
-          return da - db;
-        });
-        for (let s = 0; s < slots; s++) {
-          const source = sources[order[s]];
-          served[s] = source && source.on !== false && source.position.distanceTo(focus) < 16 ? order[s] : -1;
-        }
-      }
-      let vertex = 0;
-      for (let g = 0; g < grains.length; g++) {
-        const grain = grains[g];
-        const index = served[grain.slot];
-        const source = index >= 0 ? sources[index] : null;
-        const wanted = source ? source.dust ?? perLamp : 0;
-        const visible = source && g % perLamp < wanted;
-        const a = grain.angle + beat * grain.drift;
-        const r = grain.distance * (0.8 + 0.2 * Math.sin(beat * grain.speed + grain.phase));
-        const x = source ? source.position.x + Math.cos(a) * r : 0;
-        const z = source ? source.position.z + Math.sin(a) * r : 0;
-        const y = source ? source.position.y + grain.height + Math.sin(beat * grain.speed * 0.7 + grain.phase * 2) * 0.18 : 0;
-        let scale = visible ? 1 : 0;
-        if (perspective && visible) {
-          const d = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
-          scale = Math.min(1, d * perMeter * 0.8 / SIZE3);
-        }
-        for (let k = 0; k < VERTICES; k++, vertex++) {
-          positions.setXYZ(vertex, x, y, z);
-          corners.setXYZ(vertex, rest[vertex * 3] * scale, rest[vertex * 3 + 1] * scale, rest[vertex * 3 + 2]);
-        }
-      }
-      positions.needsUpdate = true;
-      corners.needsUpdate = true;
-    },
-    /** Une lampe s'est allumée ou éteinte : refaire le choix tout de suite. */
-    refresh() {
-      lastPick = -1;
-      lastBeat = -1;
-    },
-    dispose() {
-      geometry.dispose();
-      material.userData.depthMaterial?.dispose();
-      material.dispose();
-    }
-  };
-}
-
-// src/worlds/kit/sky.js
-import * as THREE24 from "three";
-
-// src/assets/nature/sky/cloud.js
-import * as THREE23 from "three";
-var KINDS2 = {
-  cumulus: {
-    label: "Cumulus",
-    ramp: ["#7f8fbf", "#b0bddd", "#e3e8f4", "#fffdf5"],
-    puffs: [4, 6],
-    radius: [0.2, 0.3],
-    squash: 0.9,
-    towers: [1, 3],
-    depth: 0.75
-  },
-  stratus: {
-    label: "Stratus",
-    ramp: ["#8c95bd", "#b9c1dc", "#e0e4ef", "#f8f7f2"],
-    puffs: [7, 10],
-    radius: [0.1, 0.15],
-    squash: 0.62,
-    towers: [0, 1],
-    depth: 0.45
-  },
-  storm: {
-    label: "Orage",
-    ramp: ["#2a2c48", "#43486a", "#646a8c", "#9498b2"],
-    puffs: [5, 7],
-    radius: [0.2, 0.28],
-    squash: 0.95,
-    towers: [3, 5],
-    depth: 0.85
-  }
-};
+// src/assets/props/machines/arc-projector.js
+var arc_projector_exports = {};
+__export(arc_projector_exports, {
+  create: () => create19,
+  dispose: () => disposeObject,
+  meta: () => meta19,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE19 from "three";
 var params19 = {
-  seed: seedParam("Change la silhouette : nombre, taille et place des boules, tours qui montent, longueur du nuage."),
-  kind: choiceParam("Type", KINDS2, "Cumulus blanc et bomb\xE9, stratus en long banc plat, ou nuage d'orage sombre et haut."),
-  size: numberParam("Longueur", 5, 2.5, 9, "Longueur du nuage ; toute la forme garde ses proportions.", { step: 0.5, unit: "m" })
+  seed: seedParam("Pieds, c\xE2ble et \xE9vents du carter."),
+  model: choiceParam(
+    "Montage",
+    { inspection: "Inspection", lantern: "Lanterne \xE0 soufflet", arc: "Lampe \xE0 arc", pole: "Perche \xE0 volets", mast: "M\xE2t lest\xE9" },
+    "Tr\xE9pied, perche de 3,5 m ou m\xE2t de 3 m."
+  ),
+  pitch: numberParam("Inclinaison", -10, -60, 60, "Angle du faisceau au-dessus de l\u2019horizontale.", { step: 5, unit: "\xB0" }),
+  beam: choiceParam(
+    "\xC9clairage",
+    { on: "Faisceau", lens: "Objectif seul", off: "\xC9teint" },
+    "C\xF4ne ambre tram\xE9, lentille ou lampe \xE9teinte."
+  )
 };
 var meta19 = {
-  id: "nature/sky/cloud",
-  name: "Nuage",
-  nameEn: "Cloud",
-  category: "nature",
-  subcategory: "sky",
-  description: "Nuage en boules lisses au dessous plat, \xE9clair\xE9 par le soleil et qui projette son ombre. Cumulus, stratus ou nuage d'orage ; la graine change le nombre et la place des boules et des tours.",
+  id: "props/machines/arc-projector",
+  name: "Projecteur \xE0 arc",
+  nameEn: "Arc projector",
+  category: "props",
+  subcategory: "machines",
+  version: 1,
+  added: "2026-12-12",
+  description: "Objectif de laiton orientable et c\xF4ne ambre tram\xE9. Inspection, projection, Prisme, Arbre et Porte. ETU-11, E2-02, E3-07, E6-08, E10-06.",
   tags: [
-    "nuage",
-    "ciel",
-    "m\xE9t\xE9o",
-    "cumulus",
-    "stratus",
-    "orage",
-    "blanc",
-    "ombre port\xE9e",
-    "ext\xE9rieur",
-    "cloud",
-    "sky",
-    "weather",
-    "storm",
-    "white",
-    "puffy",
-    "cast shadow",
-    "outdoor",
+    "projecteur",
+    "lampe",
+    "arc",
+    "lanterne",
+    "soufflet",
+    "perche",
+    "faisceau",
+    "projector",
+    "spotlight",
+    "beam",
+    "complexe",
+    "\xE9tude",
+    "int\xE9rieur",
+    "ancient complex",
+    "indoor",
     "procedural"
   ],
-  biomes: ["forest", "meadow", "garden", "village", "desert", "snow", "swamp", "beach", "mountain"],
-  version: 1,
-  added: "2026-11-16",
-  units: "1 unit\xE9 = 1 m\xE8tre (taille de pr\xE9sentation : un monde l'agrandit et le place haut) ; l'origine est au sol, le dessous du nuage flotte \xE0 1,2 m",
-  footprint: { radius: 3, height: 4 },
+  biomes: ["interior"],
+  units: "1 unit\xE9 = 1 m\xE8tre, origine au sol au centre, face vers +z",
+  footprint: { radius: 3.3, height: 4.2 },
   animated: [],
   params: params19,
-  variants: variantsOf("kind", params19.kind)
+  variants: variantsOf("model", params19.model)
 };
-
-// src/worlds/kit/sky.js
-var WORLD_UP = new THREE24.Vector3(0, 1, 0);
-function createDaylight({ azimuth = THREE24.MathUtils.degToRad(-17), elevation = THREE24.MathUtils.degToRad(44), mapSize = 1024 } = {}) {
-  const light = new THREE24.DirectionalLight(16777215, 1);
-  light.castShadow = true;
-  light.shadow.mapSize.set(mapSize, mapSize);
-  light.shadow.bias = -15e-4;
-  light.shadow.normalBias = 0.05;
-  const direction = new THREE24.Vector3();
-  const right = new THREE24.Vector3();
-  const up = new THREE24.Vector3();
-  const DISTANCE = 140;
-  let radius = 0;
-  const daylight = {
-    light,
-    /** Direction vers l'astre. */
-    direction,
-    azimuth,
-    elevation,
-    /** Change la position de l'astre (heure du jour). Angles en radians. */
-    setSun(nextAzimuth, nextElevation) {
-      daylight.azimuth = nextAzimuth;
-      daylight.elevation = nextElevation;
-      direction.set(
-        Math.sin(nextAzimuth) * Math.cos(nextElevation),
-        Math.sin(nextElevation),
-        Math.cos(nextAzimuth) * Math.cos(nextElevation)
-      );
-      right.crossVectors(WORLD_UP, direction).normalize();
-      up.crossVectors(direction, right).normalize();
-    },
-    /**
-     * Cadre la carte d'ombre sur un disque de `reach` mètres autour de `target`.
-     * @param {THREE.Vector3} target point regardé
-     * @param {number} reach rayon à couvrir (m)
-     */
-    update(target, reach) {
-      const wanted = Math.ceil(THREE24.MathUtils.clamp(reach, 16, 90) / 8) * 8;
-      const camera = light.shadow.camera;
-      if (wanted !== radius) {
-        radius = wanted;
-        camera.left = -radius;
-        camera.right = radius;
-        camera.top = radius;
-        camera.bottom = -radius;
-        camera.near = 1;
-        camera.far = DISTANCE * 2.5;
-        camera.updateProjectionMatrix();
-      }
-      const texel = radius * 2 / light.shadow.mapSize.x;
-      const x = Math.round(target.dot(right) / texel) * texel;
-      const y = Math.round(target.dot(up) / texel) * texel;
-      const z = target.dot(direction);
-      light.target.position.set(0, 0, 0).addScaledVector(right, x).addScaledVector(up, y).addScaledVector(direction, z);
-      light.position.copy(light.target.position).addScaledVector(direction, DISTANCE);
-      light.target.updateMatrixWorld();
-    },
-    dispose() {
-      light.shadow.map?.dispose();
-      light.dispose();
+function create19(given = {}) {
+  const kit = instrument(meta19, given);
+  const { p, rng, box: box3, add, finish: finish2, group } = kit;
+  const pole = p.model === "pole", mast = p.model === "mast", lantern = p.model === "lantern";
+  const h = pole ? 3.5 : mast ? 3 : lantern ? 1.2 : 1.5;
+  if (pole) {
+    box3(dark, [0.4, 0.18, 0.4], [0, 0.09, 0]);
+    box3(brass, [0.1, h, 0.1], [0, h / 2, 0], 0.1);
+    const turns = rng.int(6, 9);
+    const spiral = Array.from({ length: turns * 6 + 1 }, (_, i) => [
+      0.092 * Math.cos(i * Math.PI / 3),
+      0.15 + (h - 0.18) * i / (turns * 6),
+      0.092 * Math.sin(i * Math.PI / 3)
+    ]);
+    add(dark, cable(spiral, { segments: turns * 6, radius: 0.025 }), -0.3);
+  } else tripod(kit, h, mast);
+  const r = mast ? 0.25 : 0.15;
+  const front = lantern ? 0.38 : p.model === "arc" ? 0.3 : 0.2;
+  const vents = rng.int(3, 6);
+  if (lantern) {
+    box3(brass, [0.35, 0.34, 0.34], [0, 0, -0.05], 0.13, 0);
+    box3(dark, [0.13, 0.16, 0.13], [0, 0.23, -0.1], 0, 0);
+    box3(brass, [0.2, 0.05, 0.2], [0, 0.32, -0.1], 0.22, 0);
+    for (let i = 0; i < 6; i++) {
+      const w = i % 2 ? 0.22 : 0.28;
+      box3(dark, [w, w, 0.04], [0, 0, 0.14 + i * 0.04], i % 2 ? -0.5 : 0.13, 0);
     }
-  };
-  daylight.setSun(azimuth, elevation);
-  return daylight;
+  } else {
+    add(
+      brass,
+      barrel([
+        [0, -0.2],
+        [r * 0.7, -0.2],
+        [r, -0.14],
+        [r, front - 0.06],
+        [r * 0.88, front],
+        [0, front]
+      ]),
+      0.11,
+      0
+    );
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < vents; i++)
+        box3(dark, [0.025, r * 0.83, 0.023], [s * r * 0.96, 0, -0.115 + i * 0.22 / vents], -0.45, 0);
+      if (pole) box3(brass, [0.03, 0.32, 0.21], [s * 0.2, 0, 0.26], 0.05, 0, [0, s * 0.45, 0]);
+      if (p.model === "arc") {
+        box3(dark, [0.045, 0.19, 0.055], [0, s * 0.14, 0.17], -0.36, 0);
+        box3(brass, [0.17, 0.045, 0.28], [0, s * 0.22, 0.065], 0.15, 0);
+      }
+    }
+  }
+  add(
+    dark,
+    barrel([
+      [0, front - 0.04],
+      [r, front - 0.04],
+      [r, front + 0.03],
+      [0, front + 0.03]
+    ]),
+    0.16,
+    0
+  );
+  add(
+    brass,
+    barrel([
+      [0, front + 0.03],
+      [r * 0.8, front + 0.03],
+      [r * 0.62, front + 0.055],
+      [0, front + 0.056]
+    ]),
+    p.beam === "off" ? -0.8 : 0.34,
+    0
+  );
+  if (!pole)
+    add(
+      dark,
+      cable(
+        [
+          [0, 0, -0.17],
+          [0, -0.2, -rng.range(0.26, 0.45)],
+          [0, -0.39, 0],
+          [0, 0, 0]
+        ],
+        { segments: 12 }
+      ),
+      -0.25,
+      0
+    );
+  const apply = finish2(1);
+  const length = 2.4;
+  const lens = barrel([
+    [0, 0],
+    [r * 0.68, 0],
+    [r * 0.55, 0.026],
+    [0, 0.027]
+  ]);
+  const cone = plain(new THREE19.CylinderGeometry(0.49, r * 0.62, length, 10, 8, true)).rotateX(Math.PI / 2).translate(0, 0, length / 2);
+  for (const g of [lens, cone]) {
+    const pos = g.attributes.position;
+    const cover3 = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) cover3[i] = g === lens ? 1 : 0.48 * (1 - pos.getZ(i) / length) ** 2;
+    g.setAttribute("aCover", new THREE19.BufferAttribute(cover3, 1));
+  }
+  const light = new THREE19.Mesh(
+    mergeGeometries([lens, cone]),
+    createToonMaterial({
+      ramp: ["#ffae43", "#ffae43"],
+      steps: [0.5],
+      unlit: true,
+      emissive: 0.01,
+      glow: false,
+      outline: false,
+      dither: true,
+      id: 39
+    })
+  );
+  const lensCount = lens.index.count;
+  group.add(light);
+  function setBeam(mode) {
+    light.visible = mode !== "off";
+    light.geometry.setDrawRange(0, mode === "on" ? Infinity : lensCount);
+  }
+  function aim(yaw, pitch) {
+    light.rotation.set(-pitch, yaw, 0, "YXZ");
+    light.position.set(0, 0, front + 0.054).applyQuaternion(light.quaternion);
+    light.position.y += h;
+    apply(([head]) => head.makeRotationFromQuaternion(light.quaternion).setPosition(0, h, 0));
+  }
+  aim(0, THREE19.MathUtils.degToRad(p.pitch));
+  setBeam(p.beam);
+  group.userData.projector = { aim, setBeam };
+  return group;
 }
 
-// src/worlds/kit/interior.js
-import * as THREE25 from "three";
-var _matrix = new THREE25.Matrix4();
-var _q = new THREE25.Quaternion();
-var _s = new THREE25.Vector3(1, 1, 1);
-var _p = new THREE25.Vector3();
-var _up = new THREE25.Vector3(0, 1, 0);
-var IDENTITY = new THREE25.Matrix4();
-var InteriorKit = class {
-  constructor() {
-    this.group = new THREE25.Group();
-    this.group.name = "interior";
-    this.models = /* @__PURE__ */ new Map();
-    this.meshes = [];
-  }
-  /**
-   * Déclare un modèle (créé une seule fois).
-   * @param {string} key nom du modèle dans le monde
-   * @param {{create: (params: object) => THREE.Group}} asset module de l'asset
-   * @param {object} params réglages de l'asset
-   * @param {object} [options]
-   * @param {{rule: "wall"|"view", height: number}|null} [options.cut] vue en coupe
-   * @param {boolean} [options.castShadow] faux : la copie ne projette pas d'ombre (dalles) ; par défaut, ce qui se
-   *   cache avec la coupe (accroché aux murs, lampes) n'en projette pas : elle ne se verrait pas sur le mur
-   * @param {{mesh: string, uniform: {value: THREE.Vector4}, off: string}|null} [options.reveal] lueurs qui
-   *   s'allument en vague (`enableReveal`) : le maillage du modèle qui porte ce nom
-   * @returns {THREE.Group} le modèle (pour lire ses `userData`)
-   */
-  model(key, asset, params51, { cut = null, castShadow = !(cut && cut.height < 0), reveal = null } = {}) {
-    if (this.models.has(key)) return this.models.get(key).prototype;
-    const prototype = asset.create(params51);
-    this.models.set(key, { prototype, matrices: [], cut, castShadow, reveal, meshes: [] });
-    return prototype;
-  }
-  /** Pose une copie du modèle `key` en (x, y, z), tournée de `rotY` (radians). Rend son numéro (`setVisible`). */
-  place(key, x, z, rotY = 0, y = 0) {
-    const model = this.models.get(key);
-    if (!model) throw new Error(`mod\xE8le non d\xE9clar\xE9 : ${key}`);
-    _q.setFromAxisAngle(_up, rotY);
-    _matrix.compose(_p.set(x, y, z), _q, _s);
-    model.matrices.push(..._matrix.elements);
-    return model.matrices.length / 16 - 1;
-  }
-  /**
-   * Montre ou cache une copie déjà construite (une lampe éteinte remplacée par la même allumée, posée deux fois :
-   * une copie de chaque modèle, une seule visible). Cachée : réduite à un point, plus aucun triangle.
-   */
-  setVisible(key, index, visible) {
-    const model = this.models.get(key);
-    if (!model?.meshes.length) return;
-    for (const mesh of model.meshes) {
-      _matrix.fromArray(model.matrices, index * 16);
-      if (mesh.userData.offset) _matrix.multiply(mesh.userData.offset);
-      if (!visible) _matrix.scale(_p.set(0, 0, 0));
-      mesh.setMatrixAt(index, _matrix);
-      mesh.instanceMatrix.needsUpdate = true;
-    }
-  }
-  /** Construit les maillages instanciés. À appeler une fois tout posé. */
-  build() {
-    for (const [key, model] of this.models) {
-      const count = model.matrices.length / 16;
-      const parts = [];
-      model.prototype.updateMatrixWorld(true);
-      model.prototype.traverse((child) => {
-        if (child.isMesh) parts.push(child);
-      });
-      if (count === 0) {
-        disposeObject(model.prototype);
-        continue;
-      }
-      const matrices = new THREE25.InstancedBufferAttribute(new Float32Array(model.matrices), 16);
-      for (const part of parts) {
-        const material = part.material;
-        if (model.cut && material.isShaderMaterial && material.uniforms?.uRamp) enableCutaway(material, model.cut.rule, model.cut.height);
-        if (model.reveal && part.name === model.reveal.mesh) enableReveal(material, model.reveal.uniform, model.reveal.off);
-        const mesh = new THREE25.InstancedMesh(part.geometry, material, count);
-        mesh.name = `${key} / ${part.name}`;
-        mesh.instanceMatrix = matrices;
-        if (!part.matrixWorld.equals(IDENTITY)) {
-          const array = new Float32Array(count * 16);
-          for (let i = 0; i < count; i++) _matrix.fromArray(model.matrices, i * 16).multiply(part.matrixWorld).toArray(array, i * 16);
-          mesh.instanceMatrix = new THREE25.InstancedBufferAttribute(array, 16);
-          mesh.userData.offset = part.matrixWorld.clone();
-        }
-        mesh.customDepthMaterial = material.userData.depthMaterial ?? part.customDepthMaterial;
-        mesh.castShadow = model.castShadow && part.castShadow;
-        mesh.receiveShadow = part.receiveShadow;
-        mesh.matrixAutoUpdate = false;
-        mesh.computeBoundingSphere();
-        this.meshes.push(mesh);
-        model.meshes.push(mesh);
-        this.group.add(mesh);
-      }
-    }
-  }
-  /**
-   * Fait vivre les modèles animés sur le processeur (rouages, tiroirs, scintillement : leur `updateMatrixWorld` réécrit
-   * la géométrie quand le temps partagé change) : toutes leurs copies bougent ensemble. À appeler à chaque image.
-   */
-  update() {
-    for (const model of this.models.values()) {
-      if (model.meshes.length) model.prototype.updateMatrixWorld();
-    }
-  }
-  /** Draw calls et triangles si tout était dans le champ. */
-  stats() {
-    let triangles = 0;
-    for (const mesh of this.meshes) {
-      const g = mesh.geometry;
-      triangles += (g.index ? g.index.count : g.attributes.position.count) / 3 * mesh.count;
-    }
-    return { meshes: this.meshes.length, triangles, models: this.models.size };
-  }
-  dispose() {
-    for (const mesh of this.meshes) {
-      disposeObject(mesh);
-      mesh.dispose();
-    }
-    for (const model of this.models.values()) disposeObject(model.prototype);
-    this.group.clear();
-    this.meshes = [];
-    this.models.clear();
-  }
-};
-function createHaloPool(sources, slots = GLOW_LIGHT_COUNT - 1) {
-  const lights = Array.from({ length: Math.min(slots, sources.length) }, () => createGlowLight());
-  const colors = sources.map((source) => rgb(source.color));
-  const score = new Float32Array(sources.length);
-  const order = sources.map((_, i) => i);
-  const frustum = new THREE25.Frustum();
-  const viewProjection = new THREE25.Matrix4();
-  const sphere = new THREE25.Sphere();
-  let last = -1;
-  return {
-    /**
-     * Réattribue les places (4 fois par seconde) autour de `focus`.
-     * @param {THREE.Vector3} focus point regardé
-     * @param {number} time secondes
-     * @param {THREE.Camera} [camera] pour préférer les lampes dans le champ
-     */
-    update(focus, time, camera) {
-      if (Math.floor(time * 4) === last) return;
-      last = Math.floor(time * 4);
-      if (camera) {
-        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-        frustum.setFromProjectionMatrix(viewProjection);
-      }
-      for (let i = 0; i < sources.length; i++) {
-        const source = sources[i];
-        const seen = !camera || frustum.intersectsSphere(sphere.set(source.position, source.radius));
-        score[i] = source.on === false ? Infinity : source.position.distanceTo(focus) + (seen ? 0 : 30);
-      }
-      order.sort((a, b) => score[a] - score[b]);
-      lights.forEach((light, k) => {
-        const source = sources[order[k]];
-        light.set(source.position, colors[order[k]], source.radius, source.on === false ? 0 : source.strength ?? 1.1);
-      });
-    },
-    /** Une lampe s'est allumée ou éteinte : réattribuer dès la prochaine mise à jour. */
-    refresh() {
-      last = -1;
-    },
-    dispose() {
-      for (const light of lights) light.release();
-    }
-  };
-}
-var BoxColliders = class {
-  constructor() {
-    this.boxes = [];
-  }
-  /**
-   * Boîte de centre (x, z) et de demi-côtés (hx, hz) ; `active()` : la boîte ne bloque que si vrai ; `top` : hauteur
-   * de l'obstacle (un personnage sur une passerelle au-dessus passe).
-   */
-  add(x, z, hx, hz, active = null, top = Infinity) {
-    this.boxes.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, active, top });
-  }
-  /** Repousse un disque de rayon `radius`, dont les pieds sont à `y`, hors des boîtes. */
-  collide(position, radius, y = 0) {
-    for (let pass = 0; pass < 2; pass++) {
-      for (const box2 of this.boxes) {
-        if (box2.active && !box2.active()) continue;
-        if (y >= box2.top) continue;
-        const cx = THREE25.MathUtils.clamp(position.x, box2.minX, box2.maxX);
-        const cz = THREE25.MathUtils.clamp(position.z, box2.minZ, box2.maxZ);
-        const dx = position.x - cx;
-        const dz = position.z - cz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 >= radius * radius) continue;
-        if (d2 > 1e-8) {
-          const d = Math.sqrt(d2);
-          position.x = cx + dx / d * radius;
-          position.z = cz + dz / d * radius;
-        } else {
-          const exits = [position.x - box2.minX, box2.maxX - position.x, position.z - box2.minZ, box2.maxZ - position.z];
-          const k = exits.indexOf(Math.min(...exits));
-          if (k === 0) position.x = box2.minX - radius;
-          else if (k === 1) position.x = box2.maxX + radius;
-          else if (k === 2) position.z = box2.minZ - radius;
-          else position.z = box2.maxZ + radius;
-        }
-      }
-    }
-  }
-  /** Vrai si le point (x, z), avec une marge, touche une boîte active. */
-  blocked(x, z, margin = 0) {
-    return this.boxes.some((box2) => (!box2.active || box2.active()) && x > box2.minX - margin && x < box2.maxX + margin && z > box2.minZ - margin && z < box2.maxZ + margin);
-  }
-};
-var WalkSurfaces = class {
-  constructor({ stepUp = 0.4, headroom = 1.75, drop = 0.45 } = {}) {
-    this.stepUp = stepUp;
-    this.headroom = headroom;
-    this.drop = drop;
-    this.layers = [];
-    this._last = /* @__PURE__ */ new WeakMap();
-  }
-  /** Pose un asset praticable : son `userData.walk`, en (x, y, z), tourné de `rotY`. */
-  add(walk, x, z, rotY = 0, y = 0) {
-    this.layers.push({ walk, x, y, z, c: Math.cos(rotY), s: Math.sin(rotY) });
-  }
-  /** Coordonnées (x, z) du monde dans le repère d'un asset posé. */
-  _local(layer, x, z) {
-    const dx = x - layer.x, dz = z - layer.z;
-    return [layer.c * dx - layer.s * dz, layer.s * dx + layer.c * dz];
-  }
-  /** Hauteur du sol sous (x, z) pour des pieds à `y` : la plus haute surface atteinte d'un pas, au moins `base`. */
-  heightAt(x, z, y = 0, base = 0) {
-    let h = base;
-    for (const layer of this.layers) {
-      const [lx, lz] = this._local(layer, x, z);
-      const top = layer.walk.heightAt(lx, lz, y - layer.y, this.stepUp) + layer.y;
-      if (top > h) h = top;
-    }
-    return h;
-  }
-  /** Vrai si quelque chose occupe la tranche du corps d'un personnage de rayon `radius` aux pieds à `y`. */
-  blocked(x, z, radius, y = 0) {
-    for (const layer of this.layers) {
-      const [lx, lz] = this._local(layer, x, z);
-      const y0 = y - layer.y + this.stepUp, y1 = y - layer.y + this.headroom;
-      if (layer.walk.occupied(lx, lz, radius, y0, y1)) return true;
-    }
-    return false;
-  }
-  /**
-   * Refuse un pas bloqué ou qui ferait tomber : `position` revient le long de l'obstacle, ou à sa place d'avant.
-   * @param {THREE.Vector3} position position voulue (modifiée)
-   * @param {number} radius rayon du personnage
-   * @param {number} y hauteur des pieds avant le pas
-   * @param {(x: number, z: number, y: number) => number} floorAt sol du monde (étages compris)
-   */
-  collide(position, radius, y, floorAt) {
-    const last = this._last.get(position);
-    const ok = (x, z) => !this.blocked(x, z, radius, y) && floorAt(x, z, y) >= y - this.drop;
-    if (last && !ok(position.x, position.z)) {
-      if (ok(position.x, last.z)) position.z = last.z;
-      else if (ok(last.x, position.z)) position.x = last.x;
-      else {
-        position.x = last.x;
-        position.z = last.z;
-      }
-    }
-    if (last) {
-      last.x = position.x;
-      last.z = position.z;
-    } else this._last.set(position, { x: position.x, z: position.z });
-  }
-  /** Oublie la dernière place connue (le personnage a été reposé ailleurs). */
-  forget(position) {
-    this._last.delete(position);
-  }
-};
-
-// src/worlds/ancient-complex-archives.js
-import * as THREE40 from "three";
-
-// src/assets/furniture/tables/card-catalogue.js
-import * as THREE27 from "three";
-
-// src/assets/furniture/lighting/articulated-lamp.js
-var articulated_lamp_exports = {};
-__export(articulated_lamp_exports, {
+// src/assets/furniture/storage/parts-shelf.js
+var parts_shelf_exports = {};
+__export(parts_shelf_exports, {
   create: () => create20,
   dispose: () => disposeObject,
   meta: () => meta20,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE26 from "three";
-var KINDS3 = { reading: "Lecture (cloche ambre, 3 segments)", workshop: "Atelier (c\xF4ne noir, contrepoids)" };
-var MOUNTS3 = { desk: "Pos\xE9e sur un socle", clamp: "Serr\xE9e par un \xE9tau (bord de table)", hanging: "Suspendue sous une tige" };
-var STATES7 = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
-var HALOS2 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
-var BASE3 = { lit: 2, dim: 1, off: 0 };
-var FIXED3 = 255;
-var PALE = { ramp: ["#4a3f22", "#a08c4a", "#f2e2a0", "#fff8dc"], light: "#ffe9a8" };
+import * as THREE20 from "three";
+var MODELS2 = {
+  parts: "Pi\xE8ces d\xE9tach\xE9es (Atelier, 2 m)",
+  prints: "Tirages (salle 2, 0,9 m)",
+  standards: "Armoire d'\xE9talons (kit d'\xE9tude)"
+};
+var FILLS = { full: "Plein", some: "Entam\xE9", empty: "Presque vide" };
+var DOORS = { closed: "Ferm\xE9e", open: "Ouverte" };
+var PRINT = { ramp: ["#5a3418", "#b06a28", "#d8c9a0", "#f1e7c8"], ink: "#3a2412" };
+var GLASS = { ramp: ["#3a4a4e", "#6c8888", "#a9c8c4", "#dcf4f0"], ink: "#1c2628" };
 var params20 = {
+  seed: seedParam("Change les bacs tir\xE9s ou manquants et leur contenu, les piles de cadres, les rangs de poids et de diapasons, les tons du bois."),
+  model: choiceParam("Mod\xE8le", MODELS2, "Grande \xE9tag\xE8re \xE0 bacs de l'Atelier, \xE9tag\xE8re de tirages encadr\xE9s, ou armoire vitr\xE9e d'\xE9talons."),
+  fill: choiceParam("Garni", FILLS, "Tout est en place, une partie a servi, ou presque tout a \xE9t\xE9 pris."),
+  door: choiceParam("Porte", DOORS, "Armoire d'\xE9talons : porte vitr\xE9e ferm\xE9e ou ouverte (userData.shelf.setDoor).")
+};
+var meta20 = {
+  id: "furniture/storage/parts-shelf",
+  name: "\xC9tag\xE8re \xE0 pi\xE8ces",
+  nameEn: "Parts shelf",
+  category: "furniture",
+  subcategory: "storage",
+  description: "R\xE9serves du Complexe : grande \xE9tag\xE8re de l'Atelier \xE0 bacs de bois \xE9tiquet\xE9s (rouages, ressorts, bobines de cuivre, cristaux bruts) ; \xE9tag\xE8re de tirages en cadres de verre couch\xE9s en piles ; armoire vitr\xE9e d'\xE9talons (poids de laiton, diapasons, cristaux de r\xE9f\xE9rence). Plein, entam\xE9, presque vide. Fiches ATE-07, E2-05, ETU-14.",
+  tags: [
+    "\xE9tag\xE8re",
+    "bacs",
+    "pi\xE8ces d\xE9tach\xE9es",
+    "rouages",
+    "ressorts",
+    "bobines",
+    "cuivre",
+    "cristaux",
+    "\xE9tiquettes",
+    "tirages",
+    "cadres",
+    "verre",
+    "armoire",
+    "\xE9talons",
+    "poids",
+    "diapasons",
+    "porte vitr\xE9e",
+    "tiroir",
+    "bronze",
+    "ch\xEAne noirci",
+    "atelier",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "rangement",
+    "int\xE9rieur",
+    "shelf",
+    "bins",
+    "spare parts",
+    "gears",
+    "springs",
+    "coils",
+    "copper wire",
+    "crystals",
+    "labels",
+    "prints",
+    "picture frames",
+    "glass",
+    "cabinet",
+    "standards",
+    "brass weights",
+    "tuning forks",
+    "glass door",
+    "drawer",
+    "bronze fittings",
+    "blackened oak",
+    "workshop",
+    "ancient complex",
+    "ancient-tech",
+    "storage",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-20",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du dos (contre le mur, z = 0), la fa\xE7ade vers +z",
+  footprint: { radius: 1.1, height: 2.5 },
+  animated: [],
+  params: params20,
+  variants: [
+    { id: "parts", name: "Pi\xE8ces d\xE9tach\xE9es", params: {} },
+    { id: "parts-empty", name: "Pi\xE8ces, presque vide", params: { fill: "empty" } },
+    { id: "prints", name: "Tirages", params: { model: "prints" } },
+    { id: "standards", name: "\xC9talons", params: { model: "standards" } },
+    { id: "standards-open", name: "\xC9talons, porte ouverte", params: { model: "standards", door: "open", fill: "some" } }
+  ]
+};
+var lit = (t = 0, top = 0.14) => (x, y, z, nx, ny) => t + (ny > 0.5 ? top : ny < -0.5 ? -0.3 : 0);
+var box = (size, position, rotation) => buildBlock(size, position, rotation);
+var cylinder = (r, h, x, y, z, sides = 8) => plain(new THREE20.CylinderGeometry(r, r, h, sides)).translate(x, y + h / 2, z);
+var woodMaterial = (entry, seed) => createToonMaterial({
+  ramp: entry.ramp,
+  ink: entry.ink,
+  steps: [0.26, 0.48, 0.74],
+  tone: true,
+  crease: true,
+  pattern: "speckle",
+  patternParams: [16, 0.05, 0.12, 1],
+  seed: seed % 97,
+  id: 20
+});
+function create20(given = {}) {
+  const p = resolveParams(meta20.params, given);
+  const rng = createRng(p.seed * 6151 + 211);
+  const group = new THREE20.Group();
+  group.name = meta20.name;
+  if (p.model === "prints") buildPrints(group, p, rng);
+  else if (p.model === "standards") buildStandards(group, p, rng);
+  else buildParts(group, p, rng);
+  group.userData.asset = { id: meta20.id, params: p };
+  return group;
+}
+function addMeshes(group, entries) {
+  const meshes = [];
+  for (const [name, geometry, material, shadow] of entries) {
+    if (!geometry) continue;
+    const mesh = new THREE20.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    meshes.push(mesh);
+  }
+  return meshes;
+}
+function buildParts(group, p, rng) {
+  const W4 = 2, D2 = 0.5, H2 = 2.2;
+  const fixedWood = [], fixedMetal = [];
+  const tone = rng.range(-0.06, 0.06);
+  for (const x of [-W4 / 2 + 0.025, W4 / 2 - 0.025]) {
+    for (const z of [0.025, D2 - 0.025]) fixedMetal.push(withTone(box([0.05, H2, 0.05], [x, H2 / 2, z]), lit(0.05)));
+    fixedMetal.push(withTone(box([0.03, 0.05, D2 - 0.05], [x, H2 - 0.08, D2 / 2]), 0));
+    fixedMetal.push(withTone(box([0.03, 0.05, D2 - 0.05], [x, 0.12, D2 / 2]), 0));
+  }
+  fixedMetal.push(withTone(beam([-W4 / 2 + 0.05, 0.12, 0.015], [W4 / 2 - 0.05, H2 - 0.1, 0.015], 0.025, 0.025), -0.2));
+  fixedMetal.push(withTone(beam([-W4 / 2 + 0.05, H2 - 0.1, 0.012], [W4 / 2 - 0.05, 0.12, 0.012], 0.025, 0.025), -0.2));
+  const levels = [0.08, 0.5, 0.92, 1.34, 1.76];
+  for (const y of [...levels, H2 - 0.03]) {
+    fixedWood.push(withTone(box([W4 - 0.1, 0.03, D2 - 0.02], [0, y, D2 / 2]), lit(-0.78 + tone + rng.range(-0.04, 0.04), 0.1)));
+    fixedMetal.push(withTone(box([W4 - 0.1, 0.012, 0.01], [0, y - 4e-3, D2 - 5e-3]), 0.1));
+  }
+  const KINDS10 = ["gears", "springs", "coils", "crystals", "gears", "coils"];
+  const missChance = { full: 0.03, some: 0.22, empty: 0.7 }[p.fill];
+  const fullness = { full: 1, some: 0.6, empty: 0.25 }[p.fill];
+  const bins = [];
+  const binWood = [], binMetal = [], binGlow = [];
+  const BW = 0.25, BD = 0.35, BH = 0.15;
+  const gap = (W4 - 0.1 - 7 * BW) / 6;
+  levels.forEach((ly, level) => {
+    for (let i = 0; i < 7; i++) {
+      const k = bins.length;
+      const x = -W4 / 2 + 0.05 + BW / 2 + i * (BW + gap);
+      const y = ly + 0.015;
+      const present = !rng.chance(missChance);
+      const pulled = present && rng.chance(0.14) ? rng.range(0.08, 0.2) : 0;
+      const kind = rng.pick(KINDS10);
+      const z0 = 0.06;
+      bins.push({ kind, present, position: new THREE20.Vector3(x, y, z0 + BD / 2 + pulled), pulled });
+      if (!present) continue;
+      const t = tone + rng.range(-0.08, 0.08);
+      const zc = z0 + BD / 2;
+      binWood.push([withTone(box([BW, BH - 0.03, BD - 0.02], [x, y + (BH - 0.03) / 2, zc - 0.01]), (xx, yy, zz, nx, ny) => ny > 0.5 ? -0.7 : t + 0.05), k]);
+      binWood.push([withTone(box([BW, BH, 0.02], [x, y + BH / 2, z0 + BD - 0.01]), lit(t + 0.22, 0.2)), k]);
+      binMetal.push([withTone(box([0.07, 0.045, 8e-3], [x, y + BH * 0.6, z0 + BD + 4e-3]), 0.7), k]);
+      const top = y + BH - 0.03;
+      const count = Math.max(0, Math.round(rng.range(1.6, 3.4) * fullness));
+      for (let c = 0; c < count; c++) {
+        const cx = x + rng.range(-0.08, 0.08), cz = zc + rng.range(-0.11, 0.11);
+        if (kind === "gears") {
+          const g = plain(new THREE20.CylinderGeometry(0.055, 0.055, 0.016, 7));
+          g.rotateX(rng.range(-0.3, 0.3));
+          g.translate(cx, top + 0.012 + c * 6e-3, cz);
+          binMetal.push([withTone(g, lit(0.3, 0.15)), k]);
+        } else if (kind === "springs") {
+          binMetal.push([withTone(cylinder(0.02, rng.range(0.05, 0.08), cx, top - 0.02, cz, 5), (xx, yy) => Math.floor(yy / 0.012) % 2 ? -0.35 : -0.1), k]);
+        } else if (kind === "coils") {
+          const g = plain(new THREE20.CylinderGeometry(0.045, 0.045, 0.05, 7));
+          g.rotateZ(Math.PI / 2);
+          g.rotateY(rng.range(-0.6, 0.6));
+          g.translate(cx, top + 0.03, cz);
+          binWood.push([withTone(g, lit(0.32, 0.12)), k]);
+        } else {
+          const g = plain(buildGem({ length: rng.range(0.06, 0.1), radius: 0.022, sides: 5, waist: 0.3, position: new THREE20.Vector3(cx, top + 0.02, cz), direction: new THREE20.Vector3(rng.range(-0.5, 0.5), 1, rng.range(-0.5, 0.5)) }));
+          binGlow.push([g, k]);
+        }
+      }
+    }
+  });
+  if (rng.chance(0.6)) fixedWood.push(withTone(box([0.5, 0.3, 0.4], [rng.range(-0.6, 0.6), H2 + 0.15, D2 / 2]), lit(-0.15)));
+  else {
+    const g = plain(new THREE20.CylinderGeometry(0.16, 0.16, 0.22, 10));
+    g.rotateZ(Math.PI / 2);
+    g.translate(rng.range(-0.6, 0.6), H2 + 0.16, D2 / 2);
+    fixedWood.push(withTone(g, lit(0.3, 0.1)));
+  }
+  const n = bins.length;
+  const woodParts = mergeParts([...fixedWood.map((g) => [g, 255]), ...binWood]);
+  const metalParts = mergeParts([...fixedMetal.map((g) => [g, 255]), ...binMetal]);
+  const glowParts = binGlow.length ? mergeParts(binGlow) : null;
+  const [woodMesh, metalMesh, glowMesh] = addMeshes(group, [
+    ["wood", woodParts.geometry, woodMaterial(WOODS.oak, p.seed), true],
+    ["bronze", metalParts.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }), true],
+    ["crystals", glowParts?.geometry, glowMaterial("cyan", { level: 2, id: 40 }), false]
+  ]);
+  const rigs = [createRigidParts(woodMesh.geometry, woodParts.partOf, n), createRigidParts(metalMesh.geometry, metalParts.partOf, n)];
+  if (glowMesh) rigs.push(createRigidParts(glowMesh.geometry, glowParts.partOf, n));
+  const slide = (i, d) => {
+    const bin = bins[i];
+    if (!bin) return;
+    bin.pulled = THREE20.MathUtils.clamp(d, 0, 0.3);
+    bin.position.z = 0.06 + BD / 2 + bin.pulled;
+    for (const rig of rigs) {
+      rig.matrices[i].makeTranslation(0, 0, bin.pulled);
+      rig.apply();
+    }
+  };
+  bins.forEach((bin, i) => {
+    for (const rig of rigs) rig.matrices[i].makeTranslation(0, 0, bin.pulled);
+  });
+  for (const rig of rigs) rig.apply();
+  group.userData.shelf = { bins, slide };
+  group.userData.surface = { y: H2, size: [W4, D2] };
+}
+function buildPrints(group, p, rng) {
+  const W4 = 0.9, D2 = 0.3, H2 = 1.5;
+  const wood = [], metal = [], paper = [];
+  const tone = rng.range(-0.05, 0.08);
+  for (const s of [-1, 1]) wood.push(withTone(box([0.03, H2, D2], [s * (W4 / 2 - 0.015), H2 / 2, D2 / 2]), lit(tone)));
+  wood.push(withTone(box([W4 - 0.06, H2 - 0.04, 0.015], [0, H2 / 2, 75e-4]), -0.5));
+  const levels = [0.05, 0.34, 0.63, 0.92, 1.21];
+  for (const y of [...levels, H2 - 0.02]) wood.push(withTone(box([W4 - 0.06, 0.025, D2 - 0.01], [0, y, D2 / 2]), lit(tone + 0.05, 0.12)));
+  wood.push(withTone(box([W4 + 0.02, 0.03, D2 + 0.02], [0, H2 + 0.015, D2 / 2]), lit(tone + 0.1)));
+  const fullness = { full: [3, 6], some: [1, 4], empty: [0, 1] }[p.fill];
+  const stacks = [];
+  const frame = (x, y, z, ry, showPrint) => {
+    metal.push(withTone(box([0.4, 0.022, 0.26], [x, y + 0.011, z], [0, ry, 0]), lit(-0.05, 0.25)));
+    const label = box([0.05, 0.012, 4e-3], [0, 0, 0]);
+    label.rotateY(ry);
+    label.translate(x + Math.sin(ry) * 0.13, y + 0.011, z + Math.cos(ry) * 0.132);
+    paper.push(withTone(label, 0.3));
+    if (showPrint) printFace(paper, rng, new THREE20.Matrix4().makeRotationY(ry).setPosition(x, y + 0.023, z));
+  };
+  levels.forEach((ly) => {
+    for (const sx of [-0.215, 0.215]) {
+      const count = rng.int(fullness[0], fullness[1]);
+      stacks.push({ x: sx, y: ly + 0.0125, count });
+      for (let c = 0; c < count; c++) frame(sx + rng.range(-0.012, 0.012), ly + 0.0125 + c * 0.024, D2 / 2 + 5e-3, rng.range(-0.04, 0.04), c === count - 1);
+    }
+  });
+  for (let i = 0; i < rng.int(p.fill === "full" ? 0 : 1, 2); i++) {
+    const m = new THREE20.Matrix4().makeTranslation(rng.range(-0.3, 0.3), 0, D2 + 0.08 + i * 0.03).multiply(new THREE20.Matrix4().makeRotationY(rng.range(-0.15, 0.15))).multiply(new THREE20.Matrix4().makeRotationX(Math.PI / 2 - 0.22)).multiply(new THREE20.Matrix4().makeTranslation(0, 0, -0.15));
+    metal.push(withTone(box([0.4, 0.022, 0.3], [0, 0.011, 0]).applyMatrix4(m), lit(-0.05, 0.25)));
+    printFace(paper, rng, m.clone().multiply(new THREE20.Matrix4().makeTranslation(0, 0.023, 0)), 0.3);
+  }
+  addMeshes(group, [
+    ["wood", mergeToned2(wood), woodMaterial(WOODS.blackenedOak, p.seed), true],
+    ["frames", mergeToned2(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }), true],
+    ["prints", mergeToned2(paper), createToonMaterial({ ramp: PRINT.ramp, ink: PRINT.ink, steps: [0.2, 0.42, 0.7], tone: true, id: 21 }), false]
+  ]);
+  group.userData.shelf = { stacks };
+  group.userData.surface = { y: H2 + 0.03, size: [W4 + 0.02, D2 + 0.02] };
+}
+function printFace(paper, rng, m, depth = 0.22) {
+  paper.push(withTone(box([0.34, 4e-3, depth], [0, 2e-3, 0]).applyMatrix4(m), 0.15));
+  const n = rng.int(3, 5);
+  for (let i = 0; i < n; i++) {
+    const horizontal = rng.chance(0.6);
+    const len = rng.range(0.1, 0.26);
+    const size = horizontal ? [len, 3e-3, 0.016] : [0.016, 3e-3, Math.min(len, depth - 0.06)];
+    const pos = [rng.range(-0.15 + size[0] / 2, 0.15 - size[0] / 2), 5e-3, rng.range(-depth / 2 + 0.03 + size[2] / 2, depth / 2 - 0.03 - size[2] / 2)];
+    paper.push(withTone(box(size, pos).applyMatrix4(m), -0.75));
+  }
+}
+function buildStandards(group, p, rng) {
+  const W4 = 0.7, D2 = 0.4, H2 = 1.6;
+  const wood = [], metal = [], glass = [];
+  const doorWood = [], doorMetal = [], doorGlass = [];
+  const tone = rng.range(-0.05, 0.08);
+  for (const s of [-1, 1]) wood.push(withTone(box([0.03, H2 - 0.06, D2], [s * (W4 / 2 - 0.015), (H2 - 0.06) / 2 + 0.06, D2 / 2]), lit(tone)));
+  wood.push(withTone(box([W4 - 0.06, H2 - 0.1, 0.015], [0, H2 / 2, 75e-4]), -0.25));
+  wood.push(withTone(box([W4 + 0.02, 0.06, D2 + 0.01], [0, 0.03, D2 / 2]), lit(tone - 0.1)));
+  wood.push(withTone(box([W4 + 0.04, 0.04, D2 + 0.03], [0, H2 - 0.02, D2 / 2 + 0.01]), lit(tone + 0.1)));
+  wood.push(withTone(box([W4 - 0.06, 0.22, D2 - 0.02], [0, 0.17, D2 / 2 - 0.01]), lit(tone - 0.05)));
+  wood.push(withTone(box([W4 - 0.08, 0.18, 0.015], [0, 0.17, D2 - 0.012]), lit(tone + 0.14, 0.2)));
+  metal.push(withTone(box([0.12, 0.025, 0.02], [0, 0.18, D2 + 5e-3]), lit(0.3)));
+  const shelves = [0.28, 0.6, 0.92, 1.24];
+  for (const y of shelves) wood.push(withTone(box([W4 - 0.06, 0.02, D2 - 0.06], [0, y, D2 / 2 - 0.02]), lit(tone + 0.05, 0.12)));
+  const kinds = ["weights", "weights", "forks", "crystals"];
+  for (let i = kinds.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+  }
+  const keep = { full: 1, some: 0.65, empty: 0.2 }[p.fill];
+  shelves.forEach((sy, level) => {
+    const y = sy + 0.01;
+    const kind = kinds[level];
+    if (kind === "weights") {
+      const count = rng.int(5, 7);
+      let x = -W4 / 2 + 0.08;
+      for (let i = 0; i < count; i++) {
+        const r = 0.055 - i * 65e-4;
+        if (rng.chance(keep)) {
+          const h = r * 1.5;
+          metal.push(withTone(plain(buildLathe([[0, 0], [r, 0], [r, h * 0.8], [r * 0.45, h * 0.85], [r * 0.45, h], [0, h]], { segments: 8, facets: true })).translate(x + r, y, D2 / 2 - 0.02 + rng.range(-0.03, 0.03)), lit(0.2, 0.15)));
+        }
+        x += r * 2 + 0.018;
+      }
+    } else if (kind === "forks") {
+      for (let i = 0; i < 4; i++) {
+        if (!rng.chance(keep)) continue;
+        const x = -W4 / 2 + 0.11 + i * 0.155, z = D2 / 2 - 0.02;
+        const h = 0.22 - i * 0.03;
+        wood.push(withTone(box([0.1, 0.03, 0.08], [x, y + 0.015, z]), lit(tone + 0.2)));
+        metal.push(withTone(box([0.012, 0.05, 0.012], [x, y + 0.055, z]), 0.2));
+        metal.push(withTone(box([0.05, 0.012, 0.012], [x, y + 0.085, z]), 0.2));
+        for (const s of [-1, 1]) metal.push(withTone(box([0.012, h, 0.012], [x + s * 0.019, y + 0.09 + h / 2, z]), lit(0.25)));
+      }
+    } else {
+      wood.push(withTone(box([W4 - 0.16, 0.025, D2 - 0.14], [0, y + 0.0125, D2 / 2 - 0.02]), -0.85));
+      for (let i = 0; i < 6; i++) {
+        if (!rng.chance(keep)) continue;
+        const x = -W4 / 2 + 0.13 + i * 0.09;
+        const len = rng.range(0.06, 0.11);
+        const g = plain(buildGem({ length: len, radius: 0.022, sides: 6, waist: 0.4, position: new THREE20.Vector3(x, y + 0.025 + len * 0.4, D2 / 2 - 0.02 + rng.range(-0.04, 0.04)), direction: new THREE20.Vector3(rng.range(-0.2, 0.2), 1, 0) }));
+        glass.push(cover(withTone(g, 0.25), 1));
+      }
+    }
+  });
+  const y0 = 0.29, y1 = H2 - 0.045, dz = D2 + 0.012;
+  const dh = y1 - y0, dw = W4 - 0.04;
+  for (const [w, h, x, y] of [[0.05, dh, -dw / 2 + 0.025, y0 + dh / 2], [0.05, dh, dw / 2 - 0.025, y0 + dh / 2], [dw, 0.05, 0, y0 + 0.025], [dw, 0.05, 0, y1 - 0.025], [dw, 0.03, 0, y0 + dh * 0.5]]) {
+    doorWood.push(withTone(box([w, h, 0.025], [x, y, dz]), lit(tone + 0.08)));
+  }
+  doorMetal.push(withTone(plain(new THREE20.SphereGeometry(0.016, 6, 4)).translate(dw / 2 - 0.03, y0 + dh * 0.55, dz + 0.025), 0.3));
+  for (const y of [y0 + 0.12, y1 - 0.12]) metal.push(withTone(box([0.02, 0.06, 0.02], [-W4 / 2 + 0.01, y, dz]), 0.1));
+  doorGlass.push(cover(withTone(box([dw - 0.08, dh - 0.08, 6e-3], [0, y0 + dh / 2, dz]), -0.2), 0.24));
+  const woodParts = mergeParts([...wood.map((g) => [g, 255]), ...doorWood.map((g) => [g, 0])]);
+  const metalParts = mergeParts([...metal.map((g) => [g, 255]), ...doorMetal.map((g) => [g, 0])]);
+  const glassParts = mergeParts([...glass.map((g) => [g, 255]), ...doorGlass.map((g) => [g, 0])]);
+  const [woodMesh, metalMesh, glassMesh2] = addMeshes(group, [
+    ["wood", woodParts.geometry, woodMaterial(WOODS.walnut, p.seed), true],
+    ["brass", metalParts.geometry, metalMaterial(METALS.bronze, { id: 30, tone: true }), true],
+    ["glass", glassParts.geometry, createToonMaterial({ ramp: GLASS.ramp, ink: GLASS.ink, steps: [0.25, 0.5, 0.8], tone: true, dither: true, outline: false, id: 32 }), false]
+  ]);
+  const rigs = [
+    createRigidParts(woodMesh.geometry, woodParts.partOf, 1),
+    createRigidParts(metalMesh.geometry, metalParts.partOf, 1),
+    createRigidParts(glassMesh2.geometry, glassParts.partOf, 1)
+  ];
+  const hinge = new THREE20.Vector3(-W4 / 2 + 0.01, 0, dz);
+  const setDoor = (t) => {
+    const a = -THREE20.MathUtils.clamp(t, 0, 1) * 1.9;
+    const m = new THREE20.Matrix4().makeTranslation(hinge.x, 0, hinge.z).multiply(new THREE20.Matrix4().makeRotationY(a)).multiply(new THREE20.Matrix4().makeTranslation(-hinge.x, 0, -hinge.z));
+    for (const rig of rigs) {
+      rig.matrices[0].copy(m);
+      rig.apply();
+    }
+  };
+  setDoor(p.door === "open" ? 1 : 0);
+  group.userData.shelf = { setDoor };
+  group.userData.surface = { y: H2, size: [W4 + 0.04, D2 + 0.03] };
+}
+function cover(geometry, value) {
+  geometry.setAttribute("aCover", new THREE20.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(value), 1));
+  return geometry;
+}
+function mergeToned2(list) {
+  return mergeParts(list.map((g) => [g, 255])).geometry;
+}
+
+// src/assets/furniture/lighting/articulated-lamp.js
+var articulated_lamp_exports = {};
+__export(articulated_lamp_exports, {
+  create: () => create21,
+  dispose: () => disposeObject,
+  meta: () => meta21,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE21 from "three";
+var KINDS3 = { reading: "Lecture (cloche ambre, 3 segments)", workshop: "Atelier (c\xF4ne noir, contrepoids)" };
+var MOUNTS2 = { desk: "Pos\xE9e sur un socle", clamp: "Serr\xE9e par un \xE9tau (bord de table)", hanging: "Suspendue sous une tige" };
+var STATES2 = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
+var HALOS2 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
+var BASE2 = { lit: 2, dim: 1, off: 0 };
+var FIXED = 255;
+var PALE = { ramp: ["#4a3f22", "#a08c4a", "#f2e2a0", "#fff8dc"], light: "#ffe9a8" };
+var params21 = {
   seed: seedParam("Change la pose du bras (angles des articulations), son orientation, la patine, le rythme du scintillement."),
   kind: choiceParam("Mod\xE8le", KINDS3, "Lampe de lecture des Archives (3 segments, cloche ambre) ou lampe d'atelier (2 bras, contrepoids, c\xF4ne noir)."),
-  mount: choiceParam("Pose", MOUNTS3, "Sur un socle, serr\xE9e par un \xE9tau au bord d'une table (origine au ras du plateau), ou suspendue sous une tige (au-dessus du catalogue)."),
-  state: choiceParam("\xC9tat", STATES7, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte."),
+  mount: choiceParam("Pose", MOUNTS2, "Sur un socle, serr\xE9e par un \xE9tau au bord d'une table (origine au ras du plateau), ou suspendue sous une tige (au-dessus du catalogue)."),
+  state: choiceParam("\xC9tat", STATES2, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte."),
   halo: choiceParam("Halo", HALOS2, "\xC9claire le d\xE9cor autour d'elle dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne)."),
   height: numberParam("Hauteur", 1.8, 1, 4, "Lampe suspendue : hauteur du point d'attache du bras au-dessus du sol (la tige monte au-dessus).", { step: 0.1, unit: "m" }),
   chain: numberParam("Tige", 1, 0.2, 4, "Lampe suspendue : longueur de la tige jusqu'au plafond.", { step: 0.1, unit: "m" })
 };
-var meta20 = {
+var meta21 = {
   id: "furniture/lighting/articulated-lamp",
   name: "Lampe articul\xE9e",
   nameEn: "Articulated lamp",
@@ -6697,7 +5953,7 @@ var meta20 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine sous le socle (sur le plateau), au ras du bord de la table pour l'\xE9tau (le plateau est en y = 0, z < 0), ou au sol \xE0 l'aplomb de la tige pour la lampe suspendue",
   footprint: { radius: 0.9, height: 2.8 },
   animated: ["flicker", "arm"],
-  params: params20,
+  params: params21,
   variants: [
     { id: "reading", name: "Lecture, pos\xE9e", params: {} },
     { id: "workshop", name: "Atelier, \xE0 l'\xE9tau", params: { kind: "workshop", mount: "clamp" } },
@@ -6705,8 +5961,8 @@ var meta20 = {
     { id: "off", name: "Atelier \xE9teinte", params: { kind: "workshop", state: "off" } }
   ]
 };
-function create20(given = {}) {
-  const p = resolveParams(meta20.params, given);
+function create21(given = {}) {
+  const p = resolveParams(meta21.params, given);
   const rng = createRng(p.seed * 7919 + 151);
   const reading = p.kind === "reading";
   const hanging = p.mount === "hanging";
@@ -6715,22 +5971,22 @@ function create20(given = {}) {
   const rod = PX * (reading ? 0.6 : 0.75);
   let p0y;
   if (p.mount === "clamp") {
-    metal.push([withTone(buildBlock([0.07, 0.04, 0.1], [0, 0.02, -0.04]), 0.05), FIXED3]);
-    metal.push([withTone(buildBlock([0.07, 0.17, 0.04], [0, -0.045, 0.02]), -0.1), FIXED3]);
-    metal.push([withTone(buildBlock([0.07, 0.03, 0.08], [0, -0.115, -0.02]), -0.05), FIXED3]);
-    metal.push([withTone(beam([0, -0.17, -0.04], [0, -0.1, -0.04], PX * 0.5, PX * 0.5), 0.3), FIXED3]);
-    metal.push([withTone(beam([-0.04, -0.17, -0.04], [0.04, -0.17, -0.04], PX * 0.5, PX * 0.5), 0.2), FIXED3]);
+    metal.push([withTone(buildBlock([0.07, 0.04, 0.1], [0, 0.02, -0.04]), 0.05), FIXED]);
+    metal.push([withTone(buildBlock([0.07, 0.17, 0.04], [0, -0.045, 0.02]), -0.1), FIXED]);
+    metal.push([withTone(buildBlock([0.07, 0.03, 0.08], [0, -0.115, -0.02]), -0.05), FIXED]);
+    metal.push([withTone(beam([0, -0.17, -0.04], [0, -0.1, -0.04], PX * 0.5, PX * 0.5), 0.3), FIXED]);
+    metal.push([withTone(beam([-0.04, -0.17, -0.04], [0.04, -0.17, -0.04], PX * 0.5, PX * 0.5), 0.2), FIXED]);
     p0y = 0.07;
-    metal.push([withTone(buildBlock([0.05, 0.04, 0.05], [0, 0.055, -0.04]), 0.15), FIXED3]);
+    metal.push([withTone(buildBlock([0.05, 0.04, 0.05], [0, 0.055, -0.04]), 0.15), FIXED]);
   } else if (hanging) {
     p0y = 0;
   } else {
     const r = reading ? 0.075 : 0.11;
-    metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.022], [r * 0.6, 0.04], [0.02, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.1), FIXED3]);
+    metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.022], [r * 0.6, 0.04], [0.02, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.1), FIXED]);
     p0y = 0.06;
   }
-  const P = [new THREE26.Vector3(0, p0y, 0)];
-  for (const l of lengths) P.push(P[P.length - 1].clone().add(new THREE26.Vector3(0, l, 0)));
+  const P = [new THREE21.Vector3(0, p0y, 0)];
+  for (const l of lengths) P.push(P[P.length - 1].clone().add(new THREE21.Vector3(0, l, 0)));
   lengths.forEach((l, k) => {
     const a = P[k], b = P[k + 1];
     const tone = k % 2 ? 0.05 : -0.05;
@@ -6741,19 +5997,19 @@ function create20(given = {}) {
       if (k === 0) metal.push([withTone(beam([0, a.y + 0.12, 0.035], [0, b.y - 0.12, 0.035], PX * 0.45, PX * 0.45), 0.35), k]);
       if (k === 1) {
         for (const s of [-1, 1]) metal.push([withTone(beam([s * 0.025, a.y - 0.24, 0], [s * 0.025, a.y, 0], rod * 0.7, rod), tone), k]);
-        const weight = plain(new THREE26.CylinderGeometry(0.05, 0.05, 0.13, 8));
+        const weight = plain(new THREE21.CylinderGeometry(0.05, 0.05, 0.13, 8));
         weight.translate(0, a.y - 0.3, 0);
         metal.push([withTone(weight, -0.55), k]);
       }
     }
-    const knuckle = plain(new THREE26.CylinderGeometry(PX * 0.9, PX * 0.9, reading ? 0.05 : 0.08, 8));
+    const knuckle = plain(new THREE21.CylinderGeometry(PX * 0.9, PX * 0.9, reading ? 0.05 : 0.08, 8));
     knuckle.rotateZ(Math.PI / 2);
     knuckle.translate(0, a.y, 0);
     metal.push([withTone(knuckle, 0.25), k]);
   });
   const last = lengths.length - 1;
   const end = P[P.length - 1];
-  const lightLocal = new THREE26.Vector3();
+  const lightLocal = new THREE21.Vector3();
   if (reading) {
     const y = end.y;
     metal.push([withTone(buildLathe([[0, y - 0.02], [0.035, y - 0.02], [0.035, y + 0.02], [0, y + 0.02]], { segments: 8, facets: true }), 0.1), last]);
@@ -6772,42 +6028,42 @@ function create20(given = {}) {
     lightLocal.set(0, y + 0.18, 0);
   }
   if (hanging) {
-    metal.push([withTone(beam([0, 0.04, 0], [0, p.chain, 0], PX * 0.6, PX * 0.6), 0.05), FIXED3]);
-    metal.push([withTone(buildLathe([[0, p.chain], [0.08, p.chain], [0.08, p.chain + 0.03], [0, p.chain + 0.04]], { segments: 8, facets: true }), 0.1), FIXED3]);
-    metal.push([withTone(buildBlock([0.06, 0.05, 0.06], [0, 0.03, 0]), 0.15), FIXED3]);
+    metal.push([withTone(beam([0, 0.04, 0], [0, p.chain, 0], PX * 0.6, PX * 0.6), 0.05), FIXED]);
+    metal.push([withTone(buildLathe([[0, p.chain], [0.08, p.chain], [0.08, p.chain + 0.03], [0, p.chain + 0.04]], { segments: 8, facets: true }), 0.1), FIXED]);
+    metal.push([withTone(buildBlock([0.06, 0.05, 0.06], [0, 0.03, 0]), 0.15), FIXED]);
   }
-  const group = new THREE26.Group();
-  group.name = meta20.name;
+  const group = new THREE21.Group();
+  group.name = meta21.name;
   const metalMerged = mergeParts(metal);
   const entry = reading ? METALS.blackenedBrass : METALS.castIron;
-  const metalMesh = new THREE26.Mesh(metalMerged.geometry, metalMaterial(entry, { id: 30, tone: true }));
+  const metalMesh = new THREE21.Mesh(metalMerged.geometry, metalMaterial(entry, { id: 30, tone: true }));
   metalMesh.name = "arm";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
   const glowMerged = mergeParts(glow);
-  withShade(glowMerged.geometry, BASE3[p.state], 4);
+  withShade(glowMerged.geometry, BASE2[p.state], 4);
   const light = reading ? GLOWS.amber : PALE;
   const glowMat = glowMixMaterial(reading ? glowLevels("amber") : [0, 1, 2, 3].map((l) => [PALE, l]), { id: 31 });
-  const glowMesh = new THREE26.Mesh(glowMerged.geometry, glowMat);
+  const glowMesh = new THREE21.Mesh(glowMerged.geometry, glowMat);
   glowMesh.name = "shade";
-  const holder = new THREE26.Group();
+  const holder = new THREE21.Group();
   holder.add(metalMesh, glowMesh);
   if (hanging) {
     holder.position.y = p.height;
     holder.rotation.z = Math.PI;
   }
   group.add(holder);
-  const flicker = createFlicker(glowMerged.geometry, [{ start: 0, count: glowMerged.geometry.attributes.position.count, base: BASE3[p.state], phase: rng.next() }]);
+  const flicker = createFlicker(glowMerged.geometry, [{ start: 0, count: glowMerged.geometry.attributes.position.count, base: BASE2[p.state], phase: rng.next() }]);
   const rigs = [createRigidParts(metalMerged.geometry, metalMerged.partOf, lengths.length), createRigidParts(glowMerged.geometry, glowMerged.partOf, lengths.length)];
-  const tmp = new THREE26.Matrix4();
+  const tmp = new THREE21.Matrix4();
   const arm = {
     yaw: 0,
     angles: [],
-    lightPoint: new THREE26.Vector3(),
+    lightPoint: new THREE21.Vector3(),
     setPose({ yaw: yaw2 = arm.yaw, angles: angles2 = arm.angles } = {}) {
       arm.yaw = yaw2;
       arm.angles = angles2.slice(0, lengths.length);
-      const m = new THREE26.Matrix4().makeRotationY(yaw2);
+      const m = new THREE21.Matrix4().makeRotationY(yaw2);
       arm.angles.forEach((a, k) => {
         m.multiply(tmp.makeTranslation(0, P[k].y, 0)).multiply(tmp.makeRotationX(a)).multiply(tmp.makeTranslation(0, -P[k].y, 0));
         for (const rig of rigs) rig.matrices[k].copy(m);
@@ -6833,7 +6089,7 @@ function create20(given = {}) {
   const halo = p.halo === "on" && p.state !== "off" ? createGlowLight() : null;
   if (halo) glowMat.addEventListener("dispose", () => halo.release());
   const haloColor = rgb(light.light);
-  const haloAt = new THREE26.Vector3();
+  const haloAt = new THREE21.Vector3();
   const reach = (p.state === "lit" ? 2.2 : 1.3) * (reading ? 1 : 1.3);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
@@ -6851,11 +6107,4043 @@ function create20(given = {}) {
   };
   group.userData.arm = arm;
   group.userData.lightPoint = arm.lightPoint;
-  group.userData.asset = { id: meta20.id, params: p };
+  group.userData.asset = { id: meta21.id, params: p };
   return group;
 }
 
+// src/assets/props/machines/cable-tray.js
+var cable_tray_exports = {};
+__export(cable_tray_exports, {
+  create: () => create22,
+  createRun: () => createRun,
+  dispose: () => disposeObject,
+  meta: () => meta22,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE22 from "three";
+var MOUNTS3 = { wall: "Mural (goulotte ouverte)", floor: "Au sol (\xE0 couvercle)" };
+var PIECES = { straight: "Droit", elbow: "Coude", tee: "En T" };
+var SHEATH = { ramp: ["#b8621f", "#141016", "#2a2226", "#463a36", "#6a5848"], ink: "#0a0809" };
+var AMBER = -3;
+var W = 0.3;
+var GAP = 0.05;
+var RAMP = 0.12;
+var params22 = {
+  seed: seedParam("Change le nombre (2 \xE0 4) et la couleur des c\xE2bles, le collier ouvert, la plaque de couvercle manquante ou d\xE9cal\xE9e, les tons."),
+  mount: choiceParam("Pose", MOUNTS3, "Goulotte ouverte au mur sur des pattes (galerie, couloirs), ou goulotte basse \xE0 couvercle au sol (salles d'\xE9tude)."),
+  piece: choiceParam("Module", PIECES, "Droit ; coude (mural : angle rentrant de deux murs ; sol : virage \xE0 90\xB0) ; T (mural : descente de 1 m le long du mur ; sol : d\xE9part sur le c\xF4t\xE9)."),
+  length: numberParam("Longueur", 2, 1, 4, "Longueur du module droit et du tronc du T (les bras du coude font 1 m).", { step: 0.5, unit: "m" }),
+  height: numberParam("Hauteur", 2.4, 0.4, 6, "Mural : hauteur du fond de la goulotte (2,4 et 2,8 m dans la Galerie, 3,0 m dans les couloirs de liaison).", { step: 0.1, unit: "m" })
+};
+var meta22 = {
+  id: "props/machines/cable-tray",
+  name: "Chemin de c\xE2bles",
+  nameEn: "Cable tray",
+  category: "props",
+  subcategory: "machines",
+  description: "Chemin de c\xE2bles du Complexe en modules de 2 m : goulotte de bronze ouverte au mur sur des pattes, 2 \xE0 4 c\xE2bles d'un pixel serr\xE9s par des colliers de cuir ; ou goulotte basse au sol \xE0 couvercles \xE0 charni\xE8res et pentes d'acc\xE8s. Droit, coude, T ; parcours entier par points (createRun). Fiches GAL-04, ETU-06.",
+  tags: [
+    "chemin de c\xE2bles",
+    "goulotte",
+    "c\xE2bles",
+    "cuivre",
+    "gaine",
+    "collier",
+    "cuir",
+    "couvercle",
+    "charni\xE8res",
+    "pente d'acc\xE8s",
+    "patte",
+    "coude",
+    "module",
+    "galerie",
+    "salle d'\xE9tude",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "praticable",
+    "int\xE9rieur",
+    "cable tray",
+    "cable trunking",
+    "cables",
+    "copper wire",
+    "sheath",
+    "leather strap",
+    "lid plates",
+    "hinges",
+    "access ramp",
+    "wall bracket",
+    "elbow",
+    "modular",
+    "gallery",
+    "study room",
+    "ancient complex",
+    "ancient-tech",
+    "walkable",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-20",
+  units: "1 unit\xE9 = 1 m\xE8tre ; le module suit x, centr\xE9 sur l'origine au sol. Mural : le mur est le plan z = 0, la goulotte avance vers +z ; coude : le second mur est le plan x = 0 (c\xF4t\xE9 x < 0). Au sol : la goulotte est centr\xE9e sur son trac\xE9",
+  footprint: { radius: 1.2, height: 2.5 },
+  animated: [],
+  params: params22,
+  variants: [
+    { id: "wall", name: "Mural, droit", params: {} },
+    { id: "wall-elbow", name: "Mural, coude", params: { piece: "elbow" } },
+    { id: "wall-tee", name: "Mural, descente", params: { piece: "tee" } },
+    { id: "floor", name: "Au sol, droit", params: { mount: "floor" } },
+    { id: "floor-tee", name: "Au sol, en T", params: { mount: "floor", piece: "tee" } }
+  ]
+};
+function create22(given = {}) {
+  const p = resolveParams(meta22.params, given);
+  const rng = createRng(p.seed * 3373 + 59);
+  const L2 = p.length;
+  const out = { metal: [], sheath: [] };
+  const cables = pickCables(rng);
+  if (p.mount === "wall") {
+    const path = p.piece === "elbow" ? [[-1, 0], [0, 0], [0, 1]] : [[-L2 / 2, 0], [L2 / 2, 0]];
+    wallRun(out, rng, path, p.height, cables);
+    if (p.piece === "tee") wallDrop(out, rng, 0, p.height, cables);
+  } else {
+    const path = p.piece === "elbow" ? [[-1, 0], [0, 0], [0, 1]] : [[-L2 / 2, 0], [L2 / 2, 0]];
+    const openings = p.piece === "tee" ? [{ s0: L2 / 2 - W / 2 - RAMP, s1: L2 / 2 + W / 2 + RAMP, side: 1 }] : [];
+    floorRun(out, rng, path, cables, openings);
+    if (p.piece === "tee") floorRun(out, rng, [[0, W / 2 - 0.015], [0, 1]], cables, [], { startOpen: true });
+  }
+  return finish(out, p, { length: p.piece === "elbow" ? 2 : L2 + (p.piece === "tee" ? 1 : 0), mount: p.mount });
+}
+function createRun(points, given = {}) {
+  const p = resolveParams(meta22.params, given);
+  const rng = createRng(p.seed * 3373 + 59);
+  const out = { metal: [], sheath: [] };
+  const cables = pickCables(rng);
+  if (p.mount === "wall") wallRun(out, rng, points, p.height, cables);
+  else floorRun(out, rng, points, cables, []);
+  return finish(out, p, { length: measurePath(points).length, mount: p.mount });
+}
+function pickCables(rng) {
+  const n = rng.int(2, 4);
+  const amber = rng.next() < 0.5 ? rng.int(0, n - 1) : -1;
+  return Array.from({ length: n }, (_, i) => i === amber ? "amber" : rng.next() < 0.45 ? "copper" : "black");
+}
+function pushCable(out, kind, geometry) {
+  if (kind === "copper") out.metal.push(withTone(geometry, 0.35));
+  else out.sheath.push(withTone(geometry, kind === "amber" ? AMBER : (x, y, z, nx, ny) => ny > 0.5 ? 0.05 : -0.1));
+}
+function wallRun(out, rng, path, h, cables) {
+  const t = rng.range(-0.06, 0.06);
+  const sweep = (section, tone) => out.metal.push(withTone(buildSweep(path, section), tone));
+  sweep([[GAP, h], [GAP + W, h], [GAP + W, h + 0.012], [GAP, h + 0.012]], (x, y, z, nx, ny) => t + (ny > 0.5 ? -0.25 : 0));
+  sweep([[GAP, h], [GAP + 0.012, h], [GAP + 0.012, h + 0.08], [GAP, h + 0.08]], t - 0.05);
+  sweep([[GAP + W - 0.012, h], [GAP + W, h], [GAP + W, h + 0.08], [GAP + W - 0.012, h + 0.08]], (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.3 : 0.05));
+  cables.forEach((kind, i) => {
+    const u = GAP + 0.045 + i * 0.065;
+    pushCable(out, kind, buildSweep(path, [[u - 0.026, h + 0.012], [u + 0.026, h + 0.012], [u + 0.026, h + 0.062], [u - 0.026, h + 0.062]]));
+  });
+  const { length, pointAt } = measurePath(path);
+  const frame = (s) => {
+    const { point: [x, z], direction: [dx, dz] } = pointAt(s);
+    return { x, z, dx, dz, nx: -dz, nz: dx };
+  };
+  const stations = [];
+  let s0 = 0;
+  for (let j = 1; j < path.length; j++) {
+    const l = Math.hypot(path[j][0] - path[j - 1][0], path[j][1] - path[j - 1][1]);
+    const nb = Math.max(1, Math.round(l));
+    for (let i = 0; i < nb; i++) stations.push(s0 + (nb === 1 ? l / 2 : 0.3 + i * (l - 0.6) / (nb - 1)));
+    s0 += l;
+  }
+  for (const s of stations) {
+    const f = frame(s);
+    const P = (u, y) => [f.x + f.nx * u, y, f.z + f.nz * u];
+    out.metal.push(withTone(beam(P(6e-3, h - 0.13), P(6e-3, h + 0.01), 0.07, 0.012, 0, new THREE22.Vector3(f.nx, 0, f.nz)), t - 0.1));
+    out.metal.push(withTone(beam(P(0.012, h - 0.016), P(GAP + W, h - 0.016), 0.035, 0.03), t));
+    out.metal.push(withTone(beam(P(0.012, h - 0.2), P(GAP + W * 0.62, h - 0.03), 0.03, 0.025), t - 0.08));
+  }
+  const top = h + 0.062;
+  const open = rng.next() < 0.6 ? rng.int(0, Math.floor(length / 0.5) - 1) : -1;
+  const shift = rng.range(-0.08, 0.08);
+  for (let k = 0; k * 0.5 + 0.25 < length; k++) {
+    const f = frame(k * 0.5 + 0.25 + shift);
+    const P = (u, y) => [f.x + f.nx * u, y, f.z + f.nz * u];
+    const reach = GAP + 0.03 + cables.length * 0.065;
+    if (k === open) {
+      out.sheath.push(withTone(beam(P(GAP + W + 0.012, h + 0.07), P(GAP + W + 0.02, h - 0.12), 0.035, 0.012), 0.15));
+      continue;
+    }
+    out.sheath.push(withTone(beam(P(GAP + 0.02, top + 6e-3), P(reach, top + 6e-3), 0.035, 0.012), 0.2));
+    out.metal.push(withTone(buildBlock([0.02, 0.016, 0.02], P(reach - 0.01, top + 0.012)), 0.5));
+  }
+}
+function wallDrop(out, rng, x, h, cables) {
+  const t = rng.range(-0.06, 0.06);
+  const y0 = h - 1, y1 = h, cy = (y0 + y1) / 2;
+  out.metal.push(withTone(buildBlock([W, 1, 0.012], [x, cy, GAP + 6e-3]), t - 0.2));
+  for (const s of [-1, 1]) out.metal.push(withTone(buildBlock([0.012, 1, 0.08], [x + s * (W / 2 - 6e-3), cy, GAP + 0.04]), t + 0.05));
+  out.metal.push(withTone(buildBlock([W + 0.04, 0.03, 0.1], [x, y0 - 0.015, GAP + 0.05]), t));
+  cables.slice(0, 2).forEach((kind, i) => {
+    const g = buildBlock([0.05, 1.04, 0.05], [x - 0.05 + i * 0.1, cy + 0.04, GAP + 0.04]);
+    pushCable(out, kind, g);
+  });
+  for (const y of [h - 0.35, h - 0.75]) out.sheath.push(withTone(buildBlock([W - 0.04, 0.035, 0.012], [x, y, GAP + 0.072]), 0.2));
+}
+function floorRun(out, rng, path, cables, openings, { startOpen = false } = {}) {
+  const t = rng.range(-0.05, 0.05);
+  const h = 0.06;
+  const { length } = measurePath(path);
+  for (const side of [-1, 1]) {
+    const cuts = openings.filter((o) => o.side === side).sort((a, b) => a.s0 - b.s0);
+    let s = 0;
+    const spans = [];
+    for (const o of cuts) {
+      if (o.s0 > s) spans.push([s, o.s0]);
+      s = Math.max(s, o.s1);
+    }
+    if (s < length) spans.push([s, length]);
+    for (const [a, b] of spans) {
+      const sub = slicePath(path, a, b);
+      const u0 = side * (W / 2 - 0.015), u1 = side * (W / 2);
+      out.metal.push(withTone(buildSweep(sub, [[u0, 0], [u1, 0], [u1, h - 0.012], [u0, h - 0.012]]), t - 0.05));
+      out.metal.push(withTone(buildSweep(sub, [[u1, 0], [side * (W / 2 + RAMP), 0], [u1, h - 0.012]]), (x, y, z, nx, ny) => t + (ny > 0.5 ? -0.05 : -0.2)));
+    }
+  }
+  out.sheath.push(withTone(buildSweep(path, [[-W / 2 + 0.015, 0], [W / 2 - 0.015, 0], [W / 2 - 0.015, 4e-3], [-W / 2 + 0.015, 4e-3]]), -0.6));
+  const n = Math.max(3, cables.length + 1);
+  for (let i = 0; i < n; i++) {
+    const u = -W / 2 + 0.05 + i * ((W - 0.1) / (n - 1));
+    pushCable(out, cables[i % cables.length], buildSweep(path, [[u - 0.022, 4e-3], [u + 0.022, 4e-3], [u + 0.022, 0.044], [u - 0.022, 0.044]]));
+  }
+  const plates = Math.max(1, Math.round(length / 0.5));
+  const step = length / plates;
+  const odd = rng.next() < 0.8 ? rng.int(0, plates - 1) : -1;
+  const mode = rng.next() < 0.55 ? "missing" : "shifted";
+  const { pointAt } = measurePath(path);
+  const dots = [];
+  for (let k = 0; k < plates; k++) {
+    let a = k * step + 4e-3, b = (k + 1) * step - 4e-3;
+    if (k === 0 && startOpen) a = 0;
+    let lift = 0;
+    if (k === odd && mode === "missing") continue;
+    if (k === odd) a += 0.09, b = Math.min(length, b + 0.09), lift = 6e-3;
+    const pt = rng.range(-0.07, 0.07);
+    out.metal.push(withTone(buildSweep(slicePath(path, a, b), [[-W / 2, h - 0.012 + lift], [W / 2, h - 0.012 + lift], [W / 2, h + lift], [-W / 2, h + lift]]), (x, y, z, nx, ny) => t + pt + (ny > 0.5 ? -0.2 : 0)));
+    for (const f of [0.25, 0.75]) {
+      const { point: [x, z], direction: [dx, dz] } = pointAt(a + (b - a) * f);
+      dots.push({ position: [x - dz * (W / 2 - 0.035), h + lift + 2e-3, z + dx * (W / 2 - 0.035)], size: [PX * 0.8, PX * 0.8], normal: [0, 1, 0], tone: 0.35 });
+    }
+  }
+  if (dots.length) out.metal.push(buildQuads(dots));
+}
+function finish(out, p, tray) {
+  const group = new THREE22.Group();
+  group.name = meta22.name;
+  const add = (name, list, material) => {
+    if (!list.length) return;
+    const mesh = new THREE22.Mesh(mergeToned(list), material);
+    mesh.name = name;
+    mesh.castShadow = p.mount === "wall";
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  add("bronze", out.metal, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  add("sheath", out.sheath, createToonMaterial({ ramp: SHEATH.ramp, ink: SHEATH.ink, steps: [0.03, 0.3, 0.52, 0.76], tone: true, crease: true, id: 33 }));
+  group.userData.tray = tray;
+  if (p.mount === "floor") group.userData.walkable = { top: 0.06 };
+  group.userData.asset = { id: meta22.id, params: p };
+  return group;
+}
+
+// src/assets/props/machines/braided-cable.js
+var braided_cable_exports = {};
+__export(braided_cable_exports, {
+  create: () => create23,
+  createRoute: () => createRoute,
+  dispose: () => disposeObject,
+  meta: () => meta23,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE23 from "three";
+var GAUGES = {
+  fine: "Fin (\xD8 6 cm)",
+  study: "D'\xE9tude (\xD8 12 cm, \xE9tiquettes)",
+  umbilical: "Ombilical (\xD8 18 cm, manchons de laiton)",
+  main: "Principal (\xD8 25 cm, colliers de bronze)"
+};
+var SPEC = {
+  fine: { r: 0.03, sides: 4 },
+  study: { r: 0.06, sides: 5 },
+  umbilical: { r: 0.09, sides: 6 },
+  main: { r: 0.125, sides: 8 }
+};
+var LAYOUTS2 = { hanging: "Pendu en cha\xEEnette", floor: "Pos\xE9 au sol", bundle: "Faisceau au sol" };
+var params23 = {
+  seed: seedParam("Change le trac\xE9 (serpentin, fl\xE8che), le nombre de c\xE2bles du faisceau, la boucle de rangement, la place des \xE9tiquettes."),
+  gauge: choiceParam("Calibre", GAUGES, "C\xE2ble fin du Sas, c\xE2ble d'\xE9tude, c\xE2ble ombilical de l'Oracle ou c\xE2ble principal du C\u0153ur."),
+  layout: choiceParam("Trac\xE9", LAYOUTS2, "Pendu entre deux points d'accroche, pos\xE9 au sol, ou faisceau de 3 \xE0 5 c\xE2bles sangl\xE9s."),
+  length: numberParam("Longueur", 3, 1, 10, "Distance entre les deux bouts.", { step: 0.5, unit: "m" }),
+  height: numberParam("Accroche", 2.2, 0.6, 6, "C\xE2ble pendu : hauteur des deux points d'accroche.", { step: 0.1, unit: "m" })
+};
+var meta23 = {
+  id: "props/machines/braided-cable",
+  name: "C\xE2bles tress\xE9s",
+  nameEn: "Braided cables",
+  category: "props",
+  subcategory: "machines",
+  description: "C\xE2bles de tissu goudronn\xE9 du Complexe, \xE0 connecteurs de bronze : fin, d'\xE9tude (\xE9tiquettes claires), ombilical (manchons de laiton) ou principal (colliers de bronze) ; pendus en cha\xEEnette, pos\xE9s au sol ou en faisceau sangl\xE9 avec une boucle de rangement. Tra\xE7ables par points de passage (createRoute). Fiches SAS-11, ETU-07, COE-14, ORA-11.",
+  tags: [
+    "c\xE2ble",
+    "c\xE2bles",
+    "faisceau",
+    "gaine",
+    "tissu goudronn\xE9",
+    "connecteur",
+    "manchon",
+    "\xE9tiquette",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "r\xE9seau",
+    "instruments",
+    "int\xE9rieur",
+    "cable",
+    "cables",
+    "cable bundle",
+    "braided",
+    "tarred cloth",
+    "connector",
+    "sleeve",
+    "label",
+    "ancient complex",
+    "ancient-tech",
+    "network",
+    "wiring",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-17",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du trac\xE9 ; les bouts sont en x = \xB1longueur/2",
+  footprint: { radius: 1.9, height: 2.6 },
+  animated: [],
+  params: params23,
+  variants: variantsOf("layout", params23.layout)
+};
+function buildCables(paths, p, rng, { coil = false } = {}) {
+  const { r, sides } = SPEC[p.gauge];
+  const fabricParts = [];
+  const bronzeParts = [];
+  paths.forEach((points, index) => {
+    let pts = points;
+    if (coil && index === 0) {
+      const end = pts[pts.length - 1];
+      const dir = new THREE23.Vector3().subVectors(end, pts[pts.length - 2]).setY(0).normalize();
+      const side = new THREE23.Vector3(-dir.z, 0, dir.x);
+      const R3 = 0.22 + r * 2;
+      const center = end.clone().addScaledVector(side, R3);
+      const a0 = Math.atan2(end.z - center.z, end.x - center.x);
+      pts = pts.slice(0, -1);
+      for (let k = 0; k <= 18; k++) {
+        const a = a0 + k / 18 * Math.PI * 3;
+        const rr = R3 * (1 - k * 0.012);
+        pts.push(new THREE23.Vector3(center.x + Math.cos(a) * rr, r + (k > 10 ? r * 1.6 : 0), center.z + Math.sin(a) * rr));
+      }
+    }
+    const curve = new THREE23.CatmullRomCurve3(pts, false, "centripetal");
+    const length = curve.getLength();
+    const samples = Math.max(8, Math.ceil(length / 0.12));
+    const along = curve.getSpacedPoints(samples);
+    fabricParts.push(withTone(cable(along, { radius: r, sides, segments: samples }), (x, y, z, nx, ny) => ny < -0.2 ? -0.08 : 0));
+    const ends = coil && index === 0 ? [0] : [0, 1];
+    for (const t of ends) {
+      const at = curve.getPointAt(t);
+      const tangent = curve.getTangentAt(t).multiplyScalar(t === 0 ? -1 : 1);
+      const L2 = Math.max(0.1, r * 2.5);
+      const body = buildBlock([r * 2 + PX, L2, r * 2 + PX], [0, L2 / 2, 0]);
+      bronzeParts.push(orient(body, at, tangent));
+      const pin = buildBlock([r, PX * 2, r], [0, L2 + PX, 0]);
+      bronzeParts.push(withTone(orient(pin, at, tangent), -0.2));
+      bronzeParts.push(withTone(orient(ring({ radius: r, height: PX * 1.2, y: -PX, thickness: PX * 0.7, segments: Math.max(6, sides) }), at, tangent), 0.15));
+    }
+    const every = p.gauge === "umbilical" ? 0.8 : p.gauge === "main" ? 0.6 : p.gauge === "study" ? 1.1 : 0;
+    if (every > 0) {
+      const offset = rng.range(0.2, every);
+      for (let s = offset; s < length - 0.25; s += every) {
+        const t = s / length;
+        const at = curve.getPointAt(t);
+        const tangent = curve.getTangentAt(t);
+        if (p.gauge === "study") {
+          const label = buildBlock([PX * 1.6, PX * 2, PX * 0.6], [0, 0, r + PX * 0.3]);
+          label.applyMatrix4(new THREE23.Matrix4().lookAt(new THREE23.Vector3(), tangent, new THREE23.Vector3(0, 1, 0)));
+          label.translate(at.x, at.y + r * 0.4, at.z);
+          bronzeParts.push(withTone(label, 0.7));
+        } else {
+          const brass2 = p.gauge === "umbilical";
+          const g = ring({ radius: r, height: brass2 ? 0.1 : PX * 2, y: brass2 ? -0.05 : -PX, thickness: brass2 ? PX * 0.9 : PX * 0.8, segments: Math.max(6, sides) });
+          bronzeParts.push(withTone(orient(g, at, tangent), brass2 ? 0.3 : 0));
+        }
+      }
+    }
+  });
+  return { fabricParts, bronzeParts };
+}
+function assemble(fabricParts, bronzeParts, p) {
+  const group = new THREE23.Group();
+  group.name = meta23.name;
+  const fabric = new THREE23.Mesh(
+    mergeToned(fabricParts),
+    createToonMaterial({ ramp: FABRICS.tarredLeather.ramp, ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], pattern: "speckle", patternParams: [16, 0.06, 0.18, 0.5], tone: true, id: 30 })
+  );
+  fabric.name = "cables";
+  fabric.castShadow = true;
+  fabric.receiveShadow = true;
+  group.add(fabric);
+  if (bronzeParts.length) {
+    const bronze = new THREE23.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
+    bronze.name = "fittings";
+    bronze.castShadow = true;
+    group.add(bronze);
+  }
+  group.userData.asset = { id: meta23.id, params: p };
+  return group;
+}
+function createRoute(points, given = {}) {
+  const p = resolveParams(meta23.params, given);
+  const pts = points.map((v) => v.isVector3 ? v.clone() : new THREE23.Vector3(...v));
+  const { fabricParts, bronzeParts } = buildCables([pts], p, createRng(p.seed * 104729 + 71));
+  return assemble(fabricParts, bronzeParts, p);
+}
+function create23(given = {}) {
+  const p = resolveParams(meta23.params, given);
+  const shape = createRng(p.seed * 7919 + 17);
+  const fittings = createRng(p.seed * 104729 + 71);
+  const { r } = SPEC[p.gauge];
+  const L2 = p.length;
+  const paths = [];
+  let coil = false;
+  let straps = [];
+  if (p.layout === "hanging") {
+    const sag = L2 * shape.range(0.12, 0.22);
+    const lean = shape.range(-0.15, 0.15);
+    const pts = [];
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12;
+      pts.push(new THREE23.Vector3(-L2 / 2 + L2 * t, p.height + lean * (t - 0.5) - 4 * sag * t * (1 - t), 0));
+    }
+    paths.push(pts);
+  } else {
+    const a1 = shape.range(0.12, 0.3), f1 = shape.range(0.6, 1.4), ph1 = shape.range(0, 6.28);
+    const a2 = shape.range(0.03, 0.1), f2 = shape.range(2, 3.5), ph2 = shape.range(0, 6.28);
+    const wave = (x) => a1 * Math.sin(x * f1 + ph1) + a2 * Math.sin(x * f2 + ph2);
+    const count = p.layout === "bundle" ? shape.int(3, 5) : 1;
+    const gap = r * 2 + PX * 0.5;
+    const steps = Math.max(8, Math.ceil(L2 / 0.25));
+    for (let c = 0; c < count; c++) {
+      const offset = (c - (count - 1) / 2) * gap;
+      const jitter = shape.range(-1, 1) * 0.04;
+      const pts = [];
+      for (let k = 0; k <= steps; k++) {
+        const x = -L2 / 2 + L2 * k / steps;
+        const lift = c % 2 && count > 3 ? r * 0.8 : 0;
+        pts.push(new THREE23.Vector3(x, r + lift, wave(x) + offset + jitter * Math.sin(x * 3 + c)));
+      }
+      paths.push(pts);
+    }
+    if (p.layout === "bundle") {
+      coil = shape.chance(0.75);
+      straps = [];
+      for (let s = -L2 / 2 + 0.5; s < L2 / 2 - 0.4; s += 0.8) straps.push(s);
+      const width = count * gap + PX;
+      for (const x of straps) {
+        const z = wave(x);
+        const slope = Math.atan2(wave(x + 0.05) - wave(x - 0.05), 0.1);
+        const band = buildBlock([PX * 1.5, r * 2 + PX * 1.5 + (count > 3 ? r * 0.8 : 0), width], [0, 0, 0]);
+        band.rotateY(-slope);
+        band.translate(x, r + (count > 3 ? r * 0.4 : 0), z);
+        paths.straps = paths.straps ?? [];
+        paths.straps.push(band);
+      }
+    }
+  }
+  const { fabricParts, bronzeParts } = buildCables(paths, p, fittings, { coil });
+  for (const band of paths.straps ?? []) fabricParts.push(withTone(band, 0.12));
+  return assemble(fabricParts, bronzeParts, p);
+}
+
+// src/assets/props/tools/artisan-tools.js
+var artisan_tools_exports = {};
+__export(artisan_tools_exports, {
+  create: () => create24,
+  dispose: () => disposeObject,
+  meta: () => meta24,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE24 from "three";
+var TOOLS = {
+  kit: "Trousse de cuir (les 12 outils)",
+  "chasing-hammer": "Marteau de ciselage",
+  "side-cutters": "Pince coupante",
+  screwdriver: "Tournevis",
+  "adjustable-wrench": "Cl\xE9 \xE0 molette",
+  "soldering-iron": "Fer \xE0 souder",
+  chisel: "Burin",
+  file: "Lime",
+  "folding-rule": "M\xE8tre pliant",
+  compass: "Compas",
+  "feeler-gauge": "Calibre \xE0 lames",
+  hacksaw: "Scie \xE0 m\xE9taux",
+  "wire-stripper": "Pince \xE0 d\xE9nuder",
+  "survey-staff": "Mire de 2 m (kit d'\xE9tude)",
+  "brass-rule": "R\xE8gle de laiton (kit d'\xE9tude)",
+  "listening-rod": "Sonde d'\xE9coute \xE0 tige (salle 6)"
+};
+var KIT = ["chasing-hammer", "side-cutters", "screwdriver", "adjustable-wrench", "soldering-iron", "chisel", "file", "folding-rule", "compass", "feeler-gauge", "hacksaw", "wire-stripper"];
+var LONG = /* @__PURE__ */ new Set(["survey-staff", "brass-rule", "listening-rod"]);
+var POSES = {
+  lying: "Couch\xE9 (sur une surface)",
+  upright: "Debout (mire sur tr\xE9pied ; r\xE8gle et sonde appuy\xE9es au mur)",
+  hand: "En main (origine au point de prise)"
+};
+var PAINT = { ramp: ["#121117", "#3a3640", "#b9b3a2", "#e6dfc8"], ink: "#0b0a0e" };
+var params24 = {
+  seed: seedParam("Change l'usure et les tons, l'ouverture des pinces, du compas et du calibre, les plis du m\xE8tre, l'angle de pose ; dans la trousse, l'ordre des outils et ceux qui manquent."),
+  tool: choiceParam("Outil", TOOLS, "Un des 12 outils de l'Atelier, la mire, la r\xE8gle ou la sonde d'\xE9coute, ou la trousse qui range les 12 outils."),
+  pose: choiceParam("Pose", POSES, "Couch\xE9, debout (mire, r\xE8gle et sonde ; les petits outils restent couch\xE9s) ou en main : origine au point de prise, outil vers +y (userData.grip, userData.tip).")
+};
+var meta24 = {
+  id: "props/tools/artisan-tools",
+  name: "Outils d'artisan",
+  nameEn: "Artisan tools",
+  category: "props",
+  subcategory: "tools",
+  description: "Outils \xE0 main de l'Atelier du Complexe : marteau de ciselage, pinces, tournevis, cl\xE9 \xE0 molette, fer \xE0 souder, burin, lime, m\xE8tre pliant, compas, calibre \xE0 lames, scie \xE0 m\xE9taux, un par un ou rang\xE9s dans une trousse de cuir ; et la mire \xE0 bandes, la r\xE8gle de laiton, la sonde d'\xE9coute \xE0 pavillon. Couch\xE9s, debout ou en main. Fiches ATE-06, ETU-12, E6-07.",
+  tags: [
+    "outils",
+    "outil \xE0 main",
+    "trousse",
+    "marteau",
+    "pince",
+    "tournevis",
+    "cl\xE9 \xE0 molette",
+    "fer \xE0 souder",
+    "burin",
+    "lime",
+    "m\xE8tre pliant",
+    "compas",
+    "calibre",
+    "scie \xE0 m\xE9taux",
+    "pince \xE0 d\xE9nuder",
+    "mire",
+    "r\xE8gle",
+    "sonde d'\xE9coute",
+    "pavillon",
+    "acier",
+    "laiton",
+    "cuir",
+    "objet de main",
+    "atelier",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "int\xE9rieur",
+    "tools",
+    "hand tool",
+    "tool roll",
+    "hammer",
+    "pliers",
+    "screwdriver",
+    "adjustable wrench",
+    "soldering iron",
+    "cold chisel",
+    "metal file",
+    "folding rule",
+    "drafting compass",
+    "feeler gauge",
+    "hacksaw",
+    "wire stripper",
+    "survey staff",
+    "ruler",
+    "listening rod",
+    "ear trumpet",
+    "steel",
+    "brass",
+    "leather",
+    "handheld",
+    "workshop",
+    "ancient complex",
+    "ancient-tech",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-20",
+  units: "1 unit\xE9 = 1 m\xE8tre ; couch\xE9 : origine au sol, au milieu de l'outil (ou de la trousse) ; debout : origine au pied ; en main : origine au point de prise, l'outil vers +y, sa face vers +z",
+  footprint: { radius: 1, height: 0.2 },
+  animated: [],
+  params: params24,
+  variants: variantsOf("tool", params24.tool)
+};
+var lit2 = (t = 0) => (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.14 : ny < -0.5 ? -0.3 : 0);
+function rodX(r0, x0, x1, y = r0, z = 0, sides = 6, r1 = r0) {
+  const g = plain(new THREE24.CylinderGeometry(r1, r0, x1 - x0, sides));
+  g.rotateZ(-Math.PI / 2);
+  g.translate((x0 + x1) / 2, y, z);
+  return g;
+}
+function post(r, h, x, y, z, sides = 8) {
+  return plain(new THREE24.CylinderGeometry(r, r, h, sides)).translate(x, y, z);
+}
+var box2 = (size, position, ry = 0) => buildBlock(size, position, [0, ry, 0]);
+var DRAW = {
+  "chasing-hammer"(add, rng) {
+    add.wood(withTone(rodX(0.016, 0, 0.29, 0.02), lit2(0.35 + rng.range(-0.05, 0.05))));
+    add.wood(withTone(rodX(0.022, 0, 0.075, 0.022, 0, 6, 0.018), lit2(0.3)));
+    add.steel(withTone(box2([0.042, 0.042, 0.11], [0.305, 0.021, 0]), lit2(0.05)));
+    add.steel(withTone(plain(new THREE24.CylinderGeometry(0.026, 0.024, 0.03, 8)).rotateX(Math.PI / 2).translate(0.305, 0.024, 0.065), lit2(0.2)));
+    add.steel(withTone(plain(new THREE24.SphereGeometry(0.024, 6, 4)).translate(0.305, 0.024, -0.065), lit2(0.1)));
+    return { length: 0.33, grip: 0.07, tip: 0.305 };
+  },
+  "side-cutters"(add, rng, o) {
+    pliers(add, rng, { jaw: 0.065, pointed: true, sleeve: -0.55, stowed: o.stowed });
+    return { length: 0.23, grip: 0.06, tip: 0.225 };
+  },
+  "wire-stripper"(add, rng, o) {
+    pliers(add, rng, { jaw: 0.08, pointed: false, sleeve: 0.15, stowed: o.stowed });
+    return { length: 0.24, grip: 0.06, tip: 0.235 };
+  },
+  screwdriver(add, rng) {
+    add.wood(withTone(rodX(0.026, 0, 0.12, 0.026, 0, 6, 0.022), lit2(0.3 + rng.range(-0.08, 0.05))));
+    add.brass(withTone(rodX(0.019, 0.12, 0.138, 0.026), lit2(0.1)));
+    add.steel(withTone(rodX(0.012, 0.138, 0.29, 0.026, 0, 6), lit2(0.15)));
+    add.steel(withTone(box2([0.022, 8e-3, 0.03], [0.298, 0.026, 0]), lit2(0.25)));
+    return { length: 0.31, grip: 0.06, tip: 0.305 };
+  },
+  "adjustable-wrench"(add, rng) {
+    const open = rng.range(0.012, 0.03);
+    add.steel(withTone(box2([0.22, 0.016, 0.038], [0.11, 8e-3, 0]), lit2(0)));
+    add.steel(withTone(box2([0.016, 5e-3, 0.016], [0.03, 0.017, 0]), lit2(-0.7)));
+    add.steel(withTone(box2([0.07, 0.02, 0.07], [0.245, 0.01, 0.01]), lit2(0.05)));
+    add.steel(withTone(box2([0.055, 0.02, 0.02], [0.3, 0.01, 0.034]), lit2(0.15)));
+    add.steel(withTone(box2([0.05, 0.02, 0.02], [0.298, 0.01, 0.024 - open - 0.02]), lit2(0.15)));
+    add.brass(withTone(rodX(0.013, 0.225, 0.262, 0.012, -0.03, 6), lit2(0.2)));
+    return { length: 0.33, grip: 0.08, tip: 0.31 };
+  },
+  "soldering-iron"(add, rng) {
+    add.wood(withTone(rodX(0.022, 0, 0.13, 0.024, 0, 6, 0.024), lit2(0.25 + rng.range(-0.05, 0.08))));
+    add.brass(withTone(rodX(0.017, 0.13, 0.145, 0.024), lit2(0.15)));
+    add.steel(withTone(rodX(0.01, 0.145, 0.27, 0.024, 0, 5), lit2(0.1)));
+    add.brass(withTone(box2([0.075, 0.03, 0.03], [0.3, 0.024, 0]), lit2(-0.2)));
+    add.brass(withTone(box2([0.02, 0.016, 0.03], [0.345, 0.024, 0]), lit2(-0.05)));
+    return { length: 0.36, grip: 0.065, tip: 0.35 };
+  },
+  chisel(add, rng) {
+    add.steel(withTone(plain(new THREE24.CylinderGeometry(0.022, 0.018, 0.02, 8)).rotateZ(-Math.PI / 2).translate(0.01, 0.019, 0), lit2(-0.25 + rng.range(-0.05, 0.05))));
+    add.steel(withTone(rodX(0.017, 0.02, 0.2, 0.019, 0, 8), lit2(0.05)));
+    add.steel(withTone(box2([0.055, 0.012, 0.034], [0.225, 0.019, 0]), lit2(0.25)));
+    return { length: 0.25, grip: 0.1, tip: 0.25 };
+  },
+  file(add, rng) {
+    add.wood(withTone(rodX(0.022, 0, 0.1, 0.022, 0, 6, 0.019), lit2(0.3 + rng.range(-0.05, 0.05))));
+    add.brass(withTone(rodX(0.017, 0.1, 0.114, 0.022), lit2(0.1)));
+    const n = 10;
+    for (let i = 0; i < n; i++) {
+      const w = 0.036 - i / n * 0.014;
+      add.steel(withTone(box2([0.02, 0.012, w], [0.124 + i * 0.02, 0.022, 0]), lit2(i % 2 ? 0.12 : -0.15)));
+    }
+    return { length: 0.32, grip: 0.05, tip: 0.31 };
+  },
+  "folding-rule"(add, rng, { stowed }) {
+    const n = rng.int(4, 6);
+    const L2 = 0.15;
+    let x = 0, z = 0, a = rng.range(-0.2, 0.2);
+    const points = [[x, z]];
+    for (let i = 0; i < n; i++) {
+      const x1 = x + Math.cos(a) * L2, z1 = z + Math.sin(a) * L2;
+      const y = 6e-3 + (stowed ? i : i % 2) * 9e-3;
+      const seg = box2([L2 + 0.012, 0.01, 0.032], [0, 0, 0]);
+      seg.rotateY(-a);
+      seg.translate((x + x1) / 2, y, (z + z1) / 2);
+      add.wood(withTone(seg, lit2(0.55)));
+      for (let k = 1; k < 4; k++) {
+        const t = k / 4;
+        const tick2 = box2([8e-3, 4e-3, 0.012], [0, 0, 0]);
+        tick2.rotateY(-a);
+        tick2.translate(x + (x1 - x) * t + Math.sin(a) * 9e-3, y + 6e-3, z + (z1 - z) * t - Math.cos(a) * 9e-3);
+        add.wood(withTone(tick2, -0.7));
+      }
+      if (i > 0) add.brass(withTone(post(0.012, 0.026, x, 0.013, z, 6), lit2(0.2)));
+      x = x1;
+      z = z1;
+      points.push([x, z]);
+      a += stowed ? (i % 2 ? -1 : 1) * (Math.PI - 0.06) : (i % 2 ? 1 : -1) * rng.range(0.4, 2.4) * (rng.chance(0.5) ? 1 : -1);
+    }
+    const cx = points.reduce((s, q) => s + q[0], 0) / points.length;
+    const cz = points.reduce((s, q) => s + q[1], 0) / points.length;
+    add.shift(-cx + 0, -cz);
+    return { length: L2 * n, grip: 0.07 - cx, tip: points[points.length - 1][0] - cx };
+  },
+  compass(add, rng, { stowed }) {
+    const half = stowed ? 0.07 : rng.range(0.08, 0.32);
+    add.brass(withTone(post(0.024, 0.022, 0, 0.011, 0, 8), lit2(0.2)));
+    add.brass(withTone(post(9e-3, 0.03, -0.025, 0.012, 0, 6), lit2(0.1)));
+    const L2 = 0.2;
+    for (const s of [-1, 1]) {
+      const end = [Math.cos(half) * L2, 0.01, s * Math.sin(half) * L2];
+      const mid = [end[0] * 0.85, 0.01, end[2] * 0.85];
+      add.brass(withTone(beam([0.01, 0.01, s * 8e-3], mid, 0.016, 0.014), lit2(0.1)));
+      add.steel(withTone(beam(mid, [end[0] + 0.02, 8e-3, end[2] + s * 3e-3], 9e-3, 9e-3), lit2(0.2)));
+    }
+    const r = L2 * 0.55;
+    add.brass(withTone(beam([Math.cos(half) * r, 0.016, Math.sin(half) * r], [Math.cos(-half) * r, 0.016, Math.sin(-half) * r], 8e-3, 6e-3), lit2(0)));
+    return { length: L2 + 0.03, grip: 0, tip: L2 };
+  },
+  "feeler-gauge"(add, rng, { stowed }) {
+    const spread = stowed ? 0.08 : rng.range(0, 1.1);
+    add.brass(withTone(box2([0.13, 0.014, 0.034], [0.06, 7e-3, 0]), lit2(0)));
+    add.brass(withTone(post(0.011, 0.04, 8e-3, 0.02, 0, 6), lit2(0.25)));
+    const n = 7;
+    for (let k = 0; k < n; k++) {
+      const a = (k / (n - 1) - 0.5) * spread + spread * 0.25;
+      const leaf = box2([0.13, 3e-3, 0.02 - k * 15e-4], [0.075, 0, 0]);
+      leaf.rotateY(a);
+      leaf.translate(8e-3, 0.016 + k * 32e-4, 0);
+      add.steel(withTone(leaf, lit2(k % 2 ? 0.18 : 0)));
+    }
+    return { length: 0.16, grip: 0.05, tip: 0.14 };
+  },
+  hacksaw(add, rng) {
+    const y = 0.012;
+    add.steel(withTone(box2([0.36, 0.018, 0.018], [0.24, y, 0.06]), lit2(0.05)));
+    for (const x of [0.065, 0.415]) add.steel(withTone(box2([0.018, 0.018, 0.11], [x, y, 0.014]), lit2(0.05)));
+    add.steel(withTone(box2([0.34, 6e-3, 0.024], [0.24, 6e-3, -0.036]), lit2(0.3)));
+    add.brass(withTone(box2([0.03, 0.016, 0.03], [0.44, y, -0.036]), lit2(0.2)));
+    add.wood(withTone(beam([0.065, 0.016, -0.03], [0, 0.016, -0.085], 0.04, 0.032), lit2(0.3 + rng.range(-0.05, 0.05))));
+    return { length: 0.46, grip: 0.03, tip: 0.24 };
+  },
+  "survey-staff"(add, rng, { upright = false }) {
+    add.brass(withTone(rodX(0.018, 0, 2, 0.018, -0.05, 6), lit2(0.05)));
+    add.brass(withTone(rodX(0.024, 0, 0.06, 0.024, -0.05, 6), lit2(0.2)));
+    add.brass(withTone(box2([0.05, 0.03, 0.11], [1.975, 0.022, -0.01]), lit2(0.15)));
+    const start = 0.3;
+    const worn = rng.range(-0.08, 0.04);
+    for (let i = 0; i < 13; i++) {
+      const dark2 = i % 2 === 1;
+      add.paint(withTone(box2([0.125, 0.022, 0.09], [start + 0.0625 + i * 0.125, 0.022, 0]), dark2 ? -1.2 : lit2(worn + (rng.chance(0.15) ? -0.12 : 0))));
+    }
+    for (let k = 0; k < 3; k++) {
+      if (upright) {
+        const a = k / 3 * Math.PI * 2 + 0.4;
+        add.brass(withTone(beam([0.55, 0.018, -0.05], [0, 0.018 + Math.cos(a) * 0.32, -0.05 + Math.sin(a) * 0.32], 0.014, 0.014), 0.05));
+      } else {
+        add.brass(withTone(rodX(7e-3, 0.05, 0.55, 8e-3 + k * 0.012, -0.08 - k * 6e-3, 4), 0));
+      }
+    }
+    return { length: 2, grip: 1.15, tip: 2 };
+  },
+  "brass-rule"(add, rng) {
+    add.brass(withTone(box2([1, 0.012, 0.1], [0.5, 6e-3, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0.08 + rng.range(-0.02, 0.02) : -0.2));
+    for (let i = 1; i < 20; i++) {
+      const long = i % 2 === 0;
+      add.brass(withTone(box2([0.012, 4e-3, long ? 0.034 : 0.018], [i * 0.05, 0.013, 0.05 - (long ? 0.017 : 9e-3) - 4e-3]), -0.85));
+      if (long && i % 4 === 0) add.brass(withTone(box2([0.014, 4e-3, 0.014], [i * 0.05, 0.013, -0.02]), -0.7));
+    }
+    return { length: 1, grip: 0.5, tip: 1 };
+  },
+  "listening-rod"(add, rng) {
+    add.steel(withTone(rodX(4e-3, 0, 0.06, 0.018, 0, 5, 0.016), lit2(0.2)));
+    add.brass(withTone(rodX(0.016, 0.06, 1.88, 0.018, 0, 6), lit2(0.05 + rng.range(-0.04, 0.04))));
+    add.wood(withTone(rodX(0.026, 0.92, 1.18, 0.026, 0, 6), lit2(-0.5)));
+    for (const x of [0.92, 1.18]) add.brass(withTone(rodX(0.03, x - 8e-3, x + 8e-3, 0.026, 0, 6), lit2(0.2)));
+    const horn = plain(buildLathe([[0.016, 0], [0.024, 0.06], [0.045, 0.12], [0.075, 0.16], [0.075, 0.17], [0.012, 0.17]], { segments: 8, facets: true }));
+    horn.rotateZ(-Math.PI / 2);
+    horn.translate(1.84, 0.075, 0);
+    add.brass(withTone(horn, (x, y, z, nx, ny, nz) => nx > 0.6 ? -0.7 : ny > 0.4 ? 0.2 : 0));
+    return { length: 2.01, grip: 1.05, tip: 2 };
+  }
+};
+function pliers(add, rng, { jaw, pointed, sleeve, stowed }) {
+  const pivot = 0.15;
+  const open = stowed ? 8e-3 : rng.range(0.02, 0.06);
+  const y = 0.01;
+  for (const s of [-1, 1]) {
+    const end = [0, y, s * (0.022 + open)];
+    add.steel(withTone(beam([pivot, y, 0], end, 0.014, 0.016), lit2(0.05)));
+    add.wood(withTone(beam([0.115, y + 2e-3, s * (0.022 + open) * (0.115 / pivot) * 0.75 + s * 6e-3], [0, y + 2e-3, s * (0.025 + open)], 0.024, 0.022), lit2(sleeve)));
+    if (pointed) add.steel(withTone(beam([pivot, y, s * 6e-3], [pivot + jaw, y, s * 2e-3], 0.016, 0.016), lit2(0.15)));
+    else {
+      add.steel(withTone(box2([jaw, 0.016, 0.014], [pivot + jaw / 2, y, s * 8e-3]), lit2(0.15)));
+    }
+  }
+  if (!pointed) add.steel(withTone(box2([0.012, 4e-3, 0.03], [pivot + jaw * 0.45, y + 9e-3, 0]), -0.8));
+  if (!pointed) add.brass(withTone(beam([0.09, y, 0.03 + open * 0.5], [0.09, y, -0.03 - open * 0.5], 8e-3, 8e-3), 0.1));
+  add.brass(withTone(post(0.013, 0.03, pivot, y, 0, 8), lit2(0.25)));
+}
+function drawTool(name, rng, options = {}) {
+  const lists = { steel: [], brass: [], wood: [], paint: [] };
+  const add = {};
+  for (const key of Object.keys(lists)) add[key] = (g) => lists[key].push(g);
+  let shift = null;
+  add.shift = (dx, dz) => shift = [dx, dz];
+  const info = DRAW[name](add, rng, options);
+  if (shift) for (const list of Object.values(lists)) for (const g of list) g.translate(shift[0], 0, shift[1]);
+  return { lists, info };
+}
+function bounds(lists) {
+  const b = new THREE24.Box3();
+  for (const list of Object.values(lists)) for (const g of list) {
+    g.computeBoundingBox();
+    b.union(g.boundingBox);
+  }
+  return b;
+}
+function create24(given = {}) {
+  const p = resolveParams(meta24.params, given);
+  const rng = createRng(p.seed * 4111 + 59);
+  const all = { steel: [], brass: [], wood: [], paint: [] };
+  const merge = (lists, m) => {
+    for (const [key, list] of Object.entries(lists)) for (const g of list) all[key].push(m ? g.applyMatrix4(m) : g);
+  };
+  const group = new THREE24.Group();
+  group.name = meta24.name;
+  let grip = new THREE24.Vector3(), tip = new THREE24.Vector3();
+  if (p.tool === "kit") {
+    const W4 = 0.92;
+    const order = KIT.slice();
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = rng.int(0, i);
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const missing = /* @__PURE__ */ new Set();
+    const nMissing = rng.int(0, 2);
+    while (missing.size < nMissing) missing.add(rng.int(0, 11));
+    const columns = [order.slice(0, 6), order.slice(6)].map((names) => {
+      const drawn = names.map((name) => drawTool(name, rng, { stowed: true }));
+      const extents = drawn.map((d) => bounds(d.lists));
+      return { names, drawn, extents, total: extents.reduce((s, b) => s + (b.max.z - b.min.z), 0) };
+    });
+    const D2 = Math.max(0.6, Math.max(...columns.map((c) => c.total)) + 5 * 0.025 + 0.1);
+    all.wood.push(withTone(buildBlock([W4, 0.01, D2], [0, 5e-3, 0]), (x, y, z, nx, ny) => ny > 0.5 ? -0.55 + (Math.abs(x) < 0.02 ? -0.15 : 0) : -0.8));
+    all.wood.push(withTone(rodX(0.03, -W4 / 2, W4 / 2, 0.03, -D2 / 2 - 5e-3, 8), lit2(-0.45)));
+    all.wood.push(withTone(beam([0.25, 0.012, D2 / 2 - 0.03], [0.5, 4e-3, D2 / 2 + 0.08 + rng.range(0, 0.06)], 0.022, 6e-3), lit2(-0.5)));
+    const slots = [];
+    columns.forEach(({ names, drawn, extents, total }, c) => {
+      const gap = (D2 - 0.1 - total) / 5;
+      let z = -D2 / 2 + 0.05;
+      drawn.forEach((d, i) => {
+        const b = extents[i];
+        const index = c * 6 + i;
+        const x0 = (c === 0 ? -W4 / 2 + 0.025 : 0.015) + (0.43 - (b.max.x - b.min.x)) / 2;
+        const m = new THREE24.Matrix4().makeTranslation(x0 - b.min.x, 0.01, z - b.min.z);
+        const zc = z + (b.max.z - b.min.z) / 2;
+        const present = !missing.has(index);
+        if (present) merge(d.lists, m);
+        else for (const list of Object.values(d.lists)) for (const g of list) g.dispose();
+        const gx = x0 + (d.info.grip - b.min.x);
+        const top = present ? 0.01 + b.max.y + 3e-3 : 0.016;
+        all.wood.push(withTone(buildBlock([0.03, 6e-3, b.max.z - b.min.z + 0.02], [gx, top, zc]), lit2(-0.62)));
+        slots.push({ tool: names[i], present, position: new THREE24.Vector3(gx, 0.01, zc) });
+        z += b.max.z - b.min.z + gap;
+      });
+    });
+    group.userData.kit = { slots };
+    grip.set(0, 0.02, 0);
+    tip.set(0, 0.02, 0);
+  } else {
+    const upright = p.pose === "upright" && LONG.has(p.tool);
+    const { lists, info } = drawTool(p.tool, rng, { upright });
+    const m = new THREE24.Matrix4();
+    const stand = new THREE24.Matrix4().makeBasis(new THREE24.Vector3(0, 1, 0), new THREE24.Vector3(0, 0, 1), new THREE24.Vector3(1, 0, 0));
+    if (p.pose === "hand") {
+      m.copy(stand).multiply(new THREE24.Matrix4().makeTranslation(-info.grip, -0.02, 0));
+      grip.set(0, 0, 0);
+      tip.set(0, info.tip - info.grip, 0);
+    } else if (upright) {
+      const lean = p.tool === "survey-staff" ? 0 : -0.14 - rng.range(0, 0.05);
+      m.makeRotationX(lean).multiply(stand);
+      grip.set(0, info.grip, 0).applyMatrix4(new THREE24.Matrix4().makeRotationX(lean));
+      tip.set(0, info.tip, 0).applyMatrix4(new THREE24.Matrix4().makeRotationX(lean));
+    } else {
+      const yaw = rng.range(-0.45, 0.45);
+      const center = info.length / 2 * (p.tool === "folding-rule" ? 0 : 1);
+      m.makeRotationY(yaw).multiply(new THREE24.Matrix4().makeTranslation(-center, 0, 0));
+      grip.set(info.grip, 0.02, 0).applyMatrix4(m);
+      tip.set(info.tip, 0.02, 0).applyMatrix4(m);
+    }
+    merge(lists, m);
+  }
+  const wood = p.tool === "survey-staff" ? null : WOODS.oak;
+  const materials = {
+    steel: () => metalMaterial(METALS.iron, { id: 30, tone: true }),
+    brass: () => metalMaterial(METALS.bronze, { id: 31, tone: true }),
+    wood: () => createToonMaterial({ ramp: wood.ramp, ink: wood.ink, steps: [0.26, 0.48, 0.74], tone: true, crease: true, id: 20 }),
+    paint: () => createToonMaterial({ ramp: PAINT.ramp, ink: PAINT.ink, steps: [0.25, 0.45, 0.7], tone: true, crease: true, id: 21 })
+  };
+  for (const key of ["wood", "paint", "brass", "steel"]) {
+    if (all[key].length === 0) continue;
+    const mesh = new THREE24.Mesh(mergeToned(all[key]), materials[key]());
+    mesh.name = key;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  group.userData.grip = grip;
+  group.userData.tip = tip;
+  group.userData.asset = { id: meta24.id, params: p };
+  return group;
+}
+
+// src/worlds/ancient-complex-studies.js
+function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject }) {
+  const key = id === "key", w = key ? 8 : 7, d = key ? 8 : 6, h = key ? 4.5 : 4, x = 18.4 - w / 2;
+  const group = new THREE25.Group(), kit = new InteriorKit(), decor = new THREE25.Group();
+  group.add(kit.group, decor);
+  const wall = { cut: { rule: "wall", height: -1 } };
+  const half = Math.PI / 2;
+  const east = new THREE25.Group();
+  group.add(east);
+  for (const s of [-1, 1]) {
+    const panel = create2({ seed, width: d / 2 - 1, height: h, lining: key ? "stone" : "copper", glyphs: "dim" });
+    panel.traverse((child) => {
+      if (child.isMesh) child.castShadow = false;
+    });
+    panel.rotation.y = -half;
+    panel.position.set(18.7, 0, z + s * (d / 4 + 0.5));
+    cutObject(panel);
+    east.add(panel);
+  }
+  const block = (u, v, a, b) => colliders.add(x + u, z + v, a, b);
+  function place(asset, u, v, params65 = {}, yaw = 0, y = 0) {
+    const obj = asset.create({ seed: seed + counts.furniture, ...params65 });
+    if (![test_altar_exports, isolation_cage_exports, stone_table_exports, recording_console_exports].includes(asset))
+      obj.traverse((child) => {
+        if (child.isMesh) child.castShadow = false;
+      });
+    obj.position.set(x + u, y, z + v);
+    obj.rotation.y = yaw;
+    decor.add(obj);
+    counts.furniture++;
+    return obj;
+  }
+  function light(u, v, y, color, radius, strength) {
+    sources.push({ position: new THREE25.Vector3(x + u, y, z + v), color, radius, strength, dust: 3, on: true });
+  }
+  kit.model("floor", glyph_floor_slab_exports, { seed, groove: "dark" }, { castShadow: false });
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < d / 2; j++) {
+      kit.place("floor", x - 3 + i * 2, z - d / 2 + 1 + j * 2, 0, -0.2);
+      counts.slabs++;
+    }
+  for (const width of /* @__PURE__ */ new Set([w / 2, d / 2])) {
+    kit.model(
+      "wall" + width,
+      glyph_wall_exports,
+      { seed, width, height: h, lining: key ? "stone" : "copper", glyphs: state === "asleep" ? "off" : "dim" },
+      wall
+    );
+  }
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1]) kit.place("wall" + w / 2, x + t * w / 4, z + s * (d / 2 + 0.3), s === 1 ? Math.PI : 0);
+    kit.place("wall" + d / 2, x - w / 2 - 0.3, z + s * d / 4, half);
+    block(0, s * (d / 2 + 0.3), w / 2, 0.3);
+    block(w / 2 + 0.3, s * (d / 4 + 0.35), 0.3, d / 4 - 0.35);
+  }
+  block(-w / 2 - 0.3, 0, 0.3, d / 2);
+  counts.walls += 6;
+  const ceiling = new THREE25.Mesh(new THREE25.BoxGeometry(w, 0.15, d), stoneMaterial(STONES.blackBasalt));
+  ceiling.position.set(x, h + 0.075, z);
+  kit.model("lamp", filament_lamp_exports, { seed, height: h - 0.9, chain: 0.68, state: key ? "lit" : "dim" }, { castShadow: false });
+  for (const s of [-1, 1])
+    for (const t of [-1, 1]) {
+      kit.place("lamp", x + s * 2, z + t * 1.85);
+      light(s * 2, t * 1.85, h - 1.1, "#ffb566", 4, key ? 0.65 : 0.28);
+      counts.lamps++;
+    }
+  kit.model("tray", cable_tray_exports, { seed, mount: "floor" }, { castShadow: false });
+  kit.model("wire", braided_cable_exports, { seed, layout: "floor", gauge: "study", length: 2 }, { castShadow: false });
+  for (const s of [-1, 1])
+    for (let i = 0; i < (key ? 3 : 2); i++) {
+      const v = z - d / 2 + 1 + 2 * i;
+      kit.place("tray", x + s * 2.7, v, half);
+      kit.place("wire", x + s * 2.7, v, half, 0.064);
+    }
+  kit.build();
+  place(recording_console_exports, 0, -d / 2 + 0.5);
+  block(0, -d / 2 + 0.5, 0.74, 0.38);
+  const board = place(chalk_board_exports, key ? -3.93 : 1.75, key ? 0 : -2.93, {}, key ? half : 0, 1.05);
+  cutObject(board);
+  let update = () => {
+  };
+  if (key) {
+    place(brass_floor_ring_exports, 0, 0);
+    place(brass_floor_ring_exports, 0, 0, { model: "boundary", radius: 1.6 });
+    place(bronze_railing_exports, 0, 0, { layout: "circle", radius: 1.6, opening: "open" }, half);
+    block(0, 0, 1.51, 1.51);
+    const altar = place(test_altar_exports, 0, 0);
+    place(sensor_crown_exports, 0, 0);
+    place(key_disc_exports, 0, 0, { model: "study" }, 0, altar.userData.altar.discCenter.y - 0.02);
+    const bell = place(glass_bell_exports, 0, 0, {}, 0, 1).userData.bell;
+    light(0, 0, 1.3, "#60eaff", 2.1, 0.55);
+    place(stone_table_exports, -3.25, 1.95, { kind: "observation" }, half);
+    block(-3.25, 1.95, 0.43, 0.84);
+    place(torsion_balance_exports, -3.25, 1.95, {}, half, 0.91);
+    for (const s of [-1, 1]) {
+      place(sensor_tripod_exports, s * 2.24, -2.16, { pitch: -10 }, -s * 0.8);
+      block(s * 2.24, -2.16, 0.33, 0.33);
+    }
+    place(artisan_tools_exports, -3.6, -2, { tool: "survey-staff", pose: "upright" });
+    let last = -1;
+    update = (t) => {
+      const frame = Math.floor(12 * t);
+      if (frame !== last) {
+        bell.setLift(THREE25.MathUtils.clamp(0.55 - 0.7 * Math.cos(frame / 16), 0, 1));
+        last = frame;
+      }
+    };
+  } else {
+    place(isolation_cage_exports, 0, 0, { door: "open" }, half);
+    block(0, 0, 1.03, 1.03);
+    const reader = place(lever_desk_exports, 0, 0.44, { model: "reader", cassette: "loaded" }, half, 0.07);
+    const cassette = place(master_cassette_exports, 0.057, 0.44, { model: "reader" }, half, 1.075);
+    cassette.rotateX(25 * Math.PI / 180);
+    const screen = place(projection_screen_exports, -3.42, 0, {}, half, 0.9);
+    cutObject(screen);
+    const lamp = place(arc_projector_exports, 0.58, -0.34, { model: "lantern", pitch: 10 }, -half, 0.07);
+    lamp.userData.projector.aim(0.085, 0.15);
+    lamp.children.at(-1).scale.z = 1.5;
+    const folds = [];
+    for (const side of [-1, 1])
+      for (let i = 0; i < 5; i++) {
+        folds.push(buildBlock([0.065, 2.7, 0.095], [18.26 + 0.04 * (i % 2), 1.4, z + side * (0.78 + 0.075 * i)]));
+      }
+    const curtain = new THREE25.Mesh(mergeToned(folds), metalMaterial(FABRICS.tarredLeather));
+    curtain.rotation.y = -half;
+    curtain.geometry.translate(-18.26, 0, -z).rotateY(half);
+    curtain.position.set(18.26, 0, z);
+    cutObject(curtain);
+    decor.add(curtain);
+    light(-2.85, 0, 1.75, "#ffaf45", 3, 0.37);
+    light(0, 0.44, 1.3, "#69e7ff", 1.9, 0.75);
+    place(stone_table_exports, -1.91, -2.47, { kind: "transcription" });
+    block(-1.91, -2.47, 0.72, 0.4);
+    place(articulated_lamp_exports, -2.39, -2.5, {}, 0, 0.86);
+    place(parts_shelf_exports, 2.63, -2.56, { model: "prints" });
+    block(2.63, -2.56, 0.5, 0.21);
+    let reading;
+    update = () => {
+      const on = reader.userData.desk.cassette;
+      if (on !== reading) {
+        reading = on;
+        cassette.visible = on;
+        lamp.userData.projector.setBeam(on ? "on" : "off");
+        screen.userData.screen.setReading(on, sharedUniforms.uTime.value);
+      }
+    };
+  }
+  return {
+    id,
+    x,
+    z,
+    h,
+    group,
+    east,
+    ceiling,
+    update,
+    stats: () => kit.stats(),
+    dispose() {
+      kit.dispose();
+      disposeObject(east);
+      disposeObject(decor);
+      disposeObject(ceiling);
+    }
+  };
+}
+
+// src/worlds/ancient-complex.js
+import * as THREE70 from "three";
+
+// src/assets/buildings/structure/coffered-vault.js
+var coffered_vault_exports = {};
+__export(coffered_vault_exports, {
+  create: () => create25,
+  dispose: () => disposeObject,
+  meta: () => meta25,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE26 from "three";
+var SIZE2 = 2;
+var HEIGHT = 0.6;
+var DEPTH2 = 0.4;
+var DISPLAYS = { inspect: "Retourn\xE9e (pour la regarder)", ceiling: "Au plafond" };
+var HOOKS = { hook: "Avec crochet de lampe", none: "Sans crochet" };
+var params25 = {
+  seed: seedParam("Change les tons de chaque caisson, les plots manquants ou d\xE9cal\xE9s, les \xE9caillures des nervures."),
+  display: choiceParam("Pose", DISPLAYS, "Au plafond (caissons vers le bas, origine sous les nervures) ou retourn\xE9e au sol, pour la regarder."),
+  hook: choiceParam("Crochet", HOOKS, "Un crochet de bronze au croisement des nervures, o\xF9 pend une lampe \xE0 filament."),
+  stone: stoneParam("Pierre de la vo\xFBte.", { only: ["smoked", "blackBasalt"] })
+};
+var meta25 = {
+  id: "buildings/structure/coffered-vault",
+  name: "Vo\xFBte \xE0 caissons",
+  nameEn: "Coffered vault",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Module de plafond du Complexe de 2 \xD7 2 m : quatre caissons de 0,4 m \xE0 ressaut, un plot de bronze au fond de chacun, un crochet de lampe au croisement des nervures ; suie au fond des caissons. Au plafond ou retourn\xE9e pour la regarder. Fiche SAS-04.",
+  tags: [
+    "vo\xFBte",
+    "plafond",
+    "caissons",
+    "nervures",
+    "crochet",
+    "bronze",
+    "pierre fum\xE9e",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "modulaire",
+    "grille de 2 m",
+    "int\xE9rieur",
+    "vault",
+    "ceiling",
+    "coffers",
+    "coffered ceiling",
+    "ribs",
+    "lamp hook",
+    "smoked stone",
+    "ancient complex",
+    "ancient-tech",
+    "modular",
+    "2 m grid",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-17",
+  units: "1 unit\xE9 = 1 m\xE8tre ; au plafond : origine sous les nervures, au centre, le module monte de 0,6 m (le monde le pose \xE0 la hauteur du plafond) ; retourn\xE9e : origine au sol",
+  footprint: { radius: 1.42, height: 0.78 },
+  animated: [],
+  params: params25,
+  variants: variantsOf("display", params25.display)
+};
+function create25(given = {}) {
+  const p = resolveParams(meta25.params, given);
+  const stone = STONES[p.stone];
+  const shape = createRng(p.seed * 7919 + 17);
+  const half = (SIZE2 - PX) / 2;
+  const rib = 0.1;
+  const cell = (SIZE2 - PX - rib * 4) / 2;
+  const sootIn = (y) => -0.28 * THREE26.MathUtils.smoothstep(y, 0.05, DEPTH2);
+  const stoneParts = [];
+  const add = (g, tone = 0) => stoneParts.push(withTone(g, (x, y) => tone + sootIn(y)));
+  add(buildBlock([half * 2, HEIGHT - DEPTH2, half * 2], [0, DEPTH2 + (HEIGHT - DEPTH2) / 2, 0]));
+  add(buildBlock([half * 2, DEPTH2, rib], [0, DEPTH2 / 2, -half + rib / 2]));
+  add(buildBlock([half * 2, DEPTH2, rib], [0, DEPTH2 / 2, half - rib / 2]));
+  add(buildBlock([rib, DEPTH2, half * 2 - rib * 2], [-half + rib / 2, DEPTH2 / 2, 0]));
+  add(buildBlock([rib, DEPTH2, half * 2 - rib * 2], [half - rib / 2, DEPTH2 / 2, 0]));
+  add(buildBlock([rib * 2, DEPTH2, half * 2 - rib * 2], [0, DEPTH2 / 2, 0]));
+  add(buildBlock([cell, DEPTH2, rib * 2], [-(rib + cell / 2), DEPTH2 / 2, 0]));
+  add(buildBlock([cell, DEPTH2, rib * 2], [rib + cell / 2, DEPTH2 / 2, 0]));
+  const bronzeParts = [];
+  const step = 0.07;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const cx = sx * (rib + cell / 2), cz = sz * (rib + cell / 2);
+      const tone = shape.range(-0.08, 0.06);
+      const y0 = DEPTH2 * 0.55;
+      const inner = cell - step * 2;
+      add(buildBlock([cell, DEPTH2 - y0, step], [cx, (y0 + DEPTH2) / 2, cz - cell / 2 + step / 2]), tone);
+      add(buildBlock([cell, DEPTH2 - y0, step], [cx, (y0 + DEPTH2) / 2, cz + cell / 2 - step / 2]), tone);
+      add(buildBlock([step, DEPTH2 - y0, inner], [cx - cell / 2 + step / 2, (y0 + DEPTH2) / 2, cz]), tone);
+      add(buildBlock([step, DEPTH2 - y0, inner], [cx + cell / 2 - step / 2, (y0 + DEPTH2) / 2, cz]), tone);
+      if (shape.chance(0.85)) {
+        const ox = shape.chance(0.2) ? shape.range(-0.06, 0.06) : 0;
+        const boss = buildLathe([[0, DEPTH2 - 0.09], [0.05, DEPTH2 - 0.07], [0.08, DEPTH2 - 0.02], [0.08, DEPTH2], [0, DEPTH2]], { segments: 8, facets: true });
+        boss.translate(cx + ox, 0, cz);
+        bronzeParts.push(boss);
+      }
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const along = shape.range(-half + 0.15, half - 0.15);
+    const onX = shape.chance(0.5);
+    const x = onX ? along : shape.pick([-half + rib / 2, 0, half - rib / 2]);
+    const z = onX ? shape.pick([-half + rib / 2, 0, half - rib / 2]) : along;
+    stoneParts.push(withTone(buildBlock([PX * shape.int(1, 3), PX * 0.6, PX * shape.int(1, 2)], [x, -PX * 0.25, z]), 0.3));
+  }
+  if (p.hook === "hook") {
+    bronzeParts.push(buildBlock([0.16, PX * 0.8, 0.16], [0, -PX * 0.4, 0]));
+    bronzeParts.push(buildBlock([PX, 0.06, PX], [0, -0.03 - PX * 0.8, 0]));
+    const loop = ring({ radius: 0.035, height: PX * 0.8, thickness: PX * 0.8, segments: 8 });
+    loop.rotateX(Math.PI / 2);
+    loop.translate(0, -0.12, 0);
+    bronzeParts.push(loop);
+  }
+  const group = new THREE26.Group();
+  group.name = meta25.name;
+  const body = new THREE26.Group();
+  group.add(body);
+  const stoneMesh = new THREE26.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: shape.int(0, 96), id: 20, grain: 0.06 }));
+  stoneMesh.name = "vault";
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+  body.add(stoneMesh);
+  const bronze = new THREE26.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 21 }));
+  bronze.name = "bronze";
+  bronze.castShadow = true;
+  body.add(bronze);
+  if (p.display === "inspect") {
+    body.rotation.x = Math.PI;
+    body.position.y = HEIGHT;
+  }
+  group.userData.asset = { id: meta25.id, params: p };
+  group.userData.hookPoint = new THREE26.Vector3(0, -0.15, 0);
+  return group;
+}
+
+// src/assets/buildings/structure/complex-door.js
+import * as THREE27 from "three";
+var DEPTH3 = 0.6;
+var BAND2 = { y0: 1, y1: 1.25 };
+var MODELS3 = {
+  standard: "Porte standard",
+  study: "Porte d'\xE9tude (hublot, voyant)",
+  double: "Grande porte \xE0 deux battants",
+  link: "Grande porte de liaison (grav\xE9e)",
+  emergency: "Issue de secours"
+};
+var SPECS = {
+  standard: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
+  study: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
+  emergency: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
+  double: { w: 3, h: 5, module: 4, leaves: 2 },
+  link: { w: 3, h: 5, module: 4, leaves: 2 }
+};
+var STATES3 = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
+var GLYPHS2 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS2 = { lit: 2, dim: 1, off: 0 };
+var SWING = 1.4;
+var params26 = {
+  seed: seedParam("Change l'appareil du mur, les glyphes du chambranle, les tons des panneaux, la gravure de la porte de liaison."),
+  model: choiceParam("Mod\xE8le", MODELS3, "Standard (1,4 \xD7 2,8 m), d'\xE9tude (hublot, plaque, voyant), grande porte double ou de liaison (3 \xD7 5 m), issue de secours."),
+  state: choiceParam("\xC9tat", STATES3, "Ferm\xE9e, ouverte, ou qui s'ouvre et se ferme en boucle (pour la regarder). Pilotable : group.userData.door."),
+  number: { type: "int", default: 1, min: 1, max: 5, label: "Num\xE9ro", description: "Porte d'\xE9tude : le num\xE9ro de la salle, en traits sur la plaque (1 \xE0 5)." },
+  light: choiceParam("Voyant", { auto: "Selon le mod\xE8le", amber: "Ambre", alarm: "Rouge d'alerte", cyan: "Cyan" }, "Couleur du voyant (portes d'\xE9tude, de liaison, de secours) ; \xAB selon le mod\xE8le \xBB : rouge pour l'issue de secours, ambre sinon."),
+  glyphs: choiceParam("Glyphes", GLYPHS2, "La ligne de glyphes du chambranle et du bandeau : allum\xE9e, en veille ou \xE9teinte."),
+  height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du module de mur autour de la porte (au moins 5,7 m pour une grande porte).", { step: 0.5, unit: "m" }),
+  stone: stoneParam("Pierre du mur et du chambranle.", { only: ["blackBasalt", "smoked"] })
+};
+var meta26 = {
+  id: "buildings/structure/complex-door",
+  name: "Porte du Complexe",
+  nameEn: "Ancient complex door",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Module de mur perc\xE9 d'une porte haute du Complexe : chambranle de pierre \xE0 glyphes, vantaux de bronze \xE0 panneaux qui pivotent sur leurs charni\xE8res. Porte standard, d'\xE9tude (hublot, plaque num\xE9rot\xE9e, voyant), grande porte \xE0 deux battants, porte de liaison grav\xE9e, issue de secours en fonte. Ferm\xE9e, ouverte, ou pilot\xE9e par le sc\xE9nario.",
+  tags: [
+    "porte",
+    "vantail",
+    "battants",
+    "grande porte",
+    "hublot",
+    "voyant",
+    "chambranle",
+    "bronze",
+    "glyphes",
+    "issue de secours",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "modulaire",
+    "anim\xE9",
+    "pilotable",
+    "int\xE9rieur",
+    "door",
+    "door leaf",
+    "double door",
+    "porthole",
+    "status light",
+    "door frame",
+    "glyphs",
+    "emergency exit",
+    "ancient complex",
+    "ancient-tech",
+    "modular",
+    "animated",
+    "scriptable",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-17",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu de la baie ; le mur suit l'axe x (2 m de large, 4 m pour les grandes portes), face avant en +z ; les vantaux s'ouvrent vers \u2212z",
+  footprint: { radius: 2.15, height: 5.7 },
+  animated: ["door", "glow"],
+  params: params26,
+  variants: variantsOf("model", params26.model)
+};
+function create26(given = {}) {
+  const p = resolveParams(meta26.params, given);
+  const spec = SPECS[p.model];
+  const stone = STONES[p.stone];
+  const layout = createRng(p.seed * 7919 + 17);
+  const masonryRng = createRng(p.seed * 104729 + 71);
+  const glyphRng = createRng(p.seed * 15485863 + 3);
+  const W4 = spec.module;
+  const H2 = Math.max(p.height, spec.h + 0.7);
+  const ow = spec.w, oh = spec.h;
+  const jamb = 0.2, lintel = 0.3;
+  const fw = ow + jamb * 2, fh = oh + lintel;
+  const front = DEPTH3 / 2;
+  const big = spec.leaves === 2;
+  const level = LEVELS2[p.glyphs];
+  const masonry = buildMasonry(masonryRng, {
+    width: W4,
+    height: H2,
+    depth: DEPTH3,
+    band: BAND2,
+    holes: [{ x0: -fw / 2, x1: fw / 2, y0: 0, y1: fh }]
+  });
+  const stoneParts = masonry.parts;
+  const glowParts = [];
+  const frameTone = (x, y) => 0.14 + (y > H2 * 0.55 ? -0.18 * Math.min(1, (y - H2 * 0.55) / (H2 * 0.45)) : 0);
+  const fd = DEPTH3 + 0.06;
+  for (const s of [-1, 1]) stoneParts.push(withTone(buildBlock([jamb, oh, fd], [s * (ow / 2 + jamb / 2), oh / 2, 0]), frameTone));
+  stoneParts.push(withTone(buildBlock([fw + 0.08, lintel, fd + 0.02], [0, oh + lintel / 2, 0]), frameTone));
+  stoneParts.push(withTone(buildBlock([ow, PX * 1.2, DEPTH3], [0, PX * 0.6, 0]), -0.05));
+  for (const s of [-1, 1]) {
+    const a = s < 0 ? -W4 / 2 : fw / 2, b = s < 0 ? -fw / 2 : W4 / 2;
+    if (b - a < 0.3) continue;
+    const strip = glyphStrip(glyphRng, { length: b - a - 0.12, rows: 2 });
+    strip.translate((a + b) / 2, 1.1 - PX, masonry.bandFace);
+    glowParts.push(withShade(strip, 0));
+  }
+  if (p.model !== "emergency") {
+    const strip = glyphStrip(glyphRng, { length: fw - 0.3, rows: 2 });
+    strip.translate(0, oh + lintel / 2 - PX, fd / 2 + 0.01);
+    glowParts.push(withShade(strip, 0));
+  }
+  if (p.model === "study" || p.model === "emergency" || p.model === "link") {
+    const at = p.model === "link" ? [ow / 2 + jamb / 2, 3, fd / 2 + 0.05] : [0, fh + 0.16, front + 0.06];
+    stoneParts.push(withTone(buildBlock([0.2, 0.2, 0.1], [at[0], at[1], at[2] - 0.05]), 0.05));
+    glowParts.push(withShade(bulb({ radius: PX * 1.2, position: at }), 1));
+  }
+  const metal = p.model === "emergency" ? METALS.castIron : METALS.patinatedBronze;
+  const thick = big ? 0.14 : 0.1;
+  const leafW = ow / spec.leaves - 0.01;
+  const leafH = oh - 0.02;
+  const pivots = [];
+  const leafGeometries = [];
+  const motif = big ? straightGlyphRuns(createRng(p.seed * 31 + 7), 5, 7) : null;
+  for (let k = 0; k < spec.leaves; k++) {
+    const dir = k === 0 ? 1 : -1;
+    const px = k === 0 ? -ow / 2 : ow / 2;
+    pivots.push({ x: px, sign: dir });
+    const cx = px + dir * leafW / 2;
+    const parts = [];
+    const panelTone = layout.range(-0.06, 0.06);
+    parts.push(withTone(buildBlock([leafW, leafH, thick], [cx, 0.01 + leafH / 2, 0]), panelTone));
+    const rows = big ? 3 : 2;
+    const margin = big ? 0.2 : 0.14;
+    const ph = (leafH - margin * 2 - (rows - 1) * margin * 0.6) / rows;
+    const panels = p.model === "study" ? [[margin, 1.2], [1.86, leafH - margin]] : Array.from({ length: rows }, (_, r) => [margin + r * (ph + margin * 0.6), margin + r * (ph + margin * 0.6) + ph]);
+    for (const [y0, y1] of panels) {
+      for (const face of [1, -1]) {
+        parts.push(withTone(buildBlock([leafW - margin * 2, y1 - y0, PX * 0.3], [cx, (y0 + y1) / 2, face * (thick / 2 + PX * 0.15)]), panelTone - 0.24));
+      }
+    }
+    for (const face of [1, -1]) {
+      for (const ex of [cx - leafW / 2 + margin / 2, cx + leafW / 2 - margin / 2]) {
+        parts.push(withTone(rivetRow([ex, 0.15, face * (thick / 2 + PX * 0.2)], [ex, leafH - 0.15, face * (thick / 2 + PX * 0.2)], { spacing: big ? 0.35 : 0.3, normal: [0, 0, face] }), 0.3));
+      }
+    }
+    const hinges = big ? 5 : 3;
+    for (let i = 0; i < hinges; i++) {
+      const y = 0.3 + (leafH - 0.6) * i / (hinges - 1);
+      parts.push(withTone(buildBlock([0.1, big ? 0.24 : 0.16, thick + 0.06], [px + dir * 0.04, y, 0]), 0.18));
+    }
+    const freeX = px + dir * (leafW - (big ? 0.35 : 0.18));
+    if (p.model === "emergency") {
+      for (const face of [1, -1]) {
+        parts.push(withTone(buildBlock([leafW - 0.3, 0.08, 0.05], [cx, 1, face * (thick / 2 + 0.05)]), 0.25));
+        for (const ex of [cx - leafW / 2 + 0.2, cx + leafW / 2 - 0.2]) parts.push(withTone(buildBlock([0.05, 0.08, 0.05], [ex, 1, face * (thick / 2 + 0.025)]), 0.1));
+      }
+    } else {
+      const rr = big ? 0.17 : 0.07;
+      for (const face of [1, -1]) {
+        const loop = ring({ radius: rr, height: PX * 0.8, thickness: PX, segments: big ? 12 : 8 });
+        loop.rotateX(Math.PI / 2);
+        loop.translate(freeX, (big ? 1.2 : 1.05) - rr, face * (thick / 2 + PX * 0.5));
+        parts.push(withTone(loop, 0.2));
+        parts.push(withTone(buildBlock([0.08, 0.08, PX], [freeX, big ? 1.2 : 1.05, face * (thick / 2 + PX * 0.5)]), 0.05));
+      }
+    }
+    if (p.model === "study") {
+      const hx = cx, hy = 1.6;
+      const rim = ring({ radius: 0.15, height: thick + 0.04, thickness: PX, segments: 12 });
+      rim.rotateX(Math.PI / 2);
+      rim.translate(hx, hy, (thick + 0.04) / 2);
+      parts.push(withTone(rim, 0.2));
+      const glass = new THREE27.CylinderGeometry(0.15, 0.15, thick + 0.01, 12);
+      glass.deleteAttribute("uv");
+      glass.rotateX(Math.PI / 2);
+      glass.translate(hx, hy, 0);
+      parts.push(withTone(glass, -0.8));
+      for (const face of [1, -1]) parts.push(withTone(buildBlock([PX, PX, 4e-3], [hx - 0.06, hy + 0.06, face * ((thick + 0.01) / 2)]), 0.9));
+      const plate2 = buildBlock([0.26, 0.14, PX * 0.4], [hx, 1.33, thick / 2 + PX * 0.2]);
+      parts.push(withTone(plate2, 0.28));
+      for (let i = 0; i < p.number; i++) {
+        const x = hx + (i - (p.number - 1) / 2) * PX * 2;
+        parts.push(withTone(buildBlock([PX, 0.08, 4e-3], [x, 1.33, thick / 2 + PX * 0.4]), -0.9));
+      }
+    }
+    if (big) {
+      for (const y of [0.45, leafH / 2, leafH - 0.45]) {
+        for (const face of [1, -1]) parts.push(withTone(buildBlock([0.06, 0.42, 0.04], [px + dir * (leafW - 0.09), y, face * (thick / 2 + 0.02)]), 0.12));
+      }
+      if (p.model === "link") {
+        const cell = 0.12;
+        for (const [c, r, n] of motif) {
+          const x0 = (c + n / 2) * cell;
+          const xx = px + dir * (leafW - 0.25 - x0);
+          const yy = 2.1 + (6 - r) * cell + cell / 2;
+          for (const face of [1, -1]) parts.push(withTone(buildBlock([n * cell - PX, cell - PX, PX * 0.4], [xx, yy, face * (thick / 2 + PX * 0.2)]), -0.55));
+        }
+      }
+    }
+    leafGeometries.push(mergeToned(parts));
+  }
+  const counts = leafGeometries.map((g) => g.attributes.position.count);
+  const leafGeometry = mergeToned(leafGeometries);
+  const group = new THREE27.Group();
+  group.name = meta26.name;
+  const wall = new THREE27.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: layout.int(0, 96), id: 20, grain: 0.06 }));
+  wall.name = "wall";
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+  group.add(wall);
+  const leaves = new THREE27.Mesh(leafGeometry, metalMaterial(metal, { id: 21, tone: true }));
+  leaves.name = "leaves";
+  leaves.castShadow = true;
+  leaves.receiveShadow = true;
+  group.add(leaves);
+  const light = p.light === "auto" ? p.model === "emergency" ? "alarm" : "amber" : p.light;
+  const glow = new THREE27.Mesh(mergeToned(glowParts), glowMixMaterial([["amber", level], [light, 3]], { id: 22 }));
+  glow.name = "glow";
+  group.add(glow);
+  const position = leafGeometry.attributes.position;
+  const normal = leafGeometry.attributes.normal;
+  const basePosition = position.array.slice();
+  const baseNormal = normal.array.slice();
+  const leafOf = new Uint8Array(position.count);
+  let offset = 0;
+  counts.forEach((count, k) => {
+    leafOf.fill(k, offset, offset + count);
+    offset += count;
+  });
+  let shown = -1;
+  const pose = (t) => {
+    if (Math.abs(t - shown) < 1e-4) return;
+    shown = t;
+    const theta = Math.PI / 2 * 0.96 * t;
+    const cs = pivots.map(({ sign }) => [Math.cos(theta * sign), Math.sin(theta * sign)]);
+    for (let i = 0; i < position.count; i++) {
+      const [c, s] = cs[leafOf[i]];
+      const px = pivots[leafOf[i]].x;
+      const x = basePosition[i * 3] - px, z = basePosition[i * 3 + 2];
+      position.array[i * 3] = px + x * c + z * s;
+      position.array[i * 3 + 2] = -x * s + z * c;
+      const nx = baseNormal[i * 3], nz = baseNormal[i * 3 + 2];
+      normal.array[i * 3] = nx * c + nz * s;
+      normal.array[i * 3 + 2] = -nx * s + nz * c;
+    }
+    position.needsUpdate = true;
+    normal.needsUpdate = true;
+    leafGeometry.computeBoundingSphere();
+  };
+  const ease2 = (t) => t * t * (3 - 2 * t);
+  const door = {
+    opening: { width: ow, height: oh, x0: -ow / 2, x1: ow / 2 },
+    openness: p.state === "open" ? 1 : 0,
+    get blocking() {
+      return this.openness < 0.85;
+    },
+    open() {
+      tween = { from: door.openness, to: 1, start: sharedUniforms.uTime.value };
+    },
+    close() {
+      tween = { from: door.openness, to: 0, start: sharedUniforms.uTime.value };
+    },
+    setOpen(t) {
+      tween = null;
+      cycling = false;
+      door.openness = THREE27.MathUtils.clamp(t, 0, 1);
+      pose(ease2(door.openness));
+    }
+  };
+  let tween = null;
+  let cycling = p.state === "cycle";
+  pose(ease2(door.openness));
+  const baseUpdate = group.updateMatrixWorld.bind(group);
+  let lastTime = -1;
+  group.updateMatrixWorld = (force) => {
+    const time = sharedUniforms.uTime.value;
+    if (time !== lastTime) {
+      lastTime = time;
+      if (tween) {
+        cycling = false;
+        const k = Math.min(1, (time - tween.start) / (SWING * Math.abs(tween.to - tween.from) || 1));
+        door.openness = tween.from + (tween.to - tween.from) * k;
+        if (k >= 1) tween = null;
+      } else if (cycling) {
+        const u = time % 6 / 6;
+        door.openness = u < 0.25 ? 0 : u < 0.5 ? (u - 0.25) * 4 : u < 0.75 ? 1 : 1 - (u - 0.75) * 4;
+      }
+      pose(ease2(door.openness));
+    }
+    baseUpdate(force);
+  };
+  group.userData.door = door;
+  group.userData.asset = { id: meta26.id, params: p };
+  return group;
+}
+
+// src/assets/buildings/structure/glyph-column.js
+var glyph_column_exports = {};
+__export(glyph_column_exports, {
+  create: () => create27,
+  dispose: () => disposeObject,
+  meta: () => meta27,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE28 from "three";
+var SHAPES = { square: "Pilier carr\xE9 \xE0 chanfreins", fluted: "Colonne cannel\xE9e", engaged: "Demi-colonne engag\xE9e", pilaster: "Pilastre" };
+var FIBERS = { none: "Sans fibre", cyan: "Fibre cyan" };
+var GLYPHS3 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS3 = { lit: 2, dim: 1, off: 0 };
+var BASE3 = 0.4;
+var CAPITAL = 0.5;
+var params27 = {
+  seed: seedParam("Change les glyphes du chapiteau, les tons et les \xE9caillures, la hauteur exacte des bagues, l'usure du pied."),
+  shape: choiceParam("Forme", SHAPES, "Pilier carr\xE9 (Sas), colonne ronde cannel\xE9e (Archives, Rotonde), demi-colonne engag\xE9e dans un mur, ou pilastre."),
+  height: numberParam("Hauteur", 5, 3, 14, "Du sol au-dessus du chapiteau (5 m au Sas, 7 m aux Archives, 10 m \xE0 l'Oracle).", { step: 0.5, unit: "m" }),
+  diameter: numberParam("Largeur", 0.9, 0.6, 1.2, "Largeur du f\xFBt (diam\xE8tre, ou c\xF4t\xE9 du pilier carr\xE9).", { step: 0.05, unit: "m" }),
+  flutes: { type: "int", default: 16, min: 8, max: 24, label: "Cannelures", description: "Nombre de cannelures d'une colonne ronde (16 aux Archives, 12 \xE0 la Rotonde, 20 \xE0 l'Oracle)." },
+  fiber: choiceParam("Fibre", FIBERS, "Une rainure verticale d'un pixel o\xF9 court une fibre de lumi\xE8re cyan (Oracle)."),
+  glyphs: choiceParam("Glyphes", GLYPHS3, "La couronne de glyphes du chapiteau : allum\xE9e, en veille ou \xE9teinte."),
+  glow: glowParam("Couleur des glyphes."),
+  stone: stoneParam("Pierre de la colonne.", { only: ["smoked", "blackBasalt"] })
+};
+var meta27 = {
+  id: "buildings/structure/glyph-column",
+  name: "Colonne \xE0 glyphes",
+  nameEn: "Glyph column",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Colonne du Complexe : base moulur\xE9e, f\xFBt de pierre fum\xE9e, deux bagues de bronze, chapiteau ceint d'une couronne de glyphes ambre. Pilier carr\xE9 \xE0 chanfreins, colonne cannel\xE9e, demi-colonne engag\xE9e ou pilastre ; de 3 \xE0 14 m ; fibre de lumi\xE8re cyan en option. Fiches SAS-03, ARC-09, GAL-11, ORA-06.",
+  tags: [
+    "colonne",
+    "pilier",
+    "pilastre",
+    "demi-colonne",
+    "cannelures",
+    "chapiteau",
+    "glyphes",
+    "bronze",
+    "fibre",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "architecture",
+    "lumineux",
+    "int\xE9rieur",
+    "column",
+    "pillar",
+    "pilaster",
+    "engaged column",
+    "flutes",
+    "capital",
+    "glyphs",
+    "fiber",
+    "ancient complex",
+    "ancient-tech",
+    "architectural",
+    "glowing",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-17",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre du f\xFBt (pilier, colonne) ou au nu du mur (demi-colonne, pilastre : le mur est en z \u2264 0, la colonne avance vers +z)",
+  footprint: { radius: 0.85, height: 5 },
+  animated: [],
+  params: params27,
+  variants: variantsOf("shape", params27.shape)
+};
+function create27(given = {}) {
+  const p = resolveParams(meta27.params, given);
+  const stone = STONES[p.stone];
+  const shape = createRng(p.seed * 7919 + 17);
+  const glyphRng = createRng(p.seed * 104729 + 71);
+  const H2 = p.height;
+  const D2 = p.shape === "pilaster" ? Math.min(p.diameter, 0.7) : p.diameter;
+  const r = D2 / 2;
+  const shaft0 = BASE3, shaft1 = H2 - CAPITAL;
+  const sootAt = soot(H2 * 0.5, H2, -0.24);
+  const foot = (x, y) => y < 0.6 ? -0.1 * (1 - y / 0.6) : 0;
+  const baseTone = shape.range(-0.06, 0.04);
+  const toneAt = (x, y) => baseTone + sootAt(x, y) + foot(x, y);
+  const stoneParts = [];
+  const bronzeParts = [];
+  const glowParts = [];
+  const addStone = (g, extra = 0) => stoneParts.push(withTone(g, (x, y) => toneAt(x, y) + extra));
+  const ringYs = [H2 * shape.range(0.23, 0.26), H2 * shape.range(0.7, 0.74)];
+  const level = LEVELS3[p.glyphs];
+  const glyphY = shaft1 + 0.12;
+  const flatGlyphs = (length, x, z, rotY) => {
+    const strip = glyphStrip(glyphRng, { length, rows: 2 });
+    strip.rotateY(rotY);
+    strip.translate(x, glyphY, z);
+    glowParts.push(withShade(strip, 0));
+  };
+  if (p.shape === "square") {
+    const c = PX * 1.5;
+    const outline = [[-r + c, -r], [r - c, -r], [r, -r + c], [r, r - c], [r - c, r], [-r + c, r], [-r, r - c], [-r, -r + c]];
+    addStone(buildPrism(outline, shaft0, () => shaft1));
+    addStone(buildBlock([D2 + 0.24, 0.26, D2 + 0.24], [0, 0.13, 0]), -0.04);
+    addStone(buildBlock([D2 + 0.12, BASE3 - 0.26, D2 + 0.12], [0, 0.26 + (BASE3 - 0.26) / 2, 0]));
+    addStone(buildBlock([D2 + 0.04, 0.28, D2 + 0.04], [0, shaft1 + 0.14, 0]), -0.06);
+    addStone(buildBlock([D2 + 0.3, CAPITAL - 0.28, D2 + 0.3], [0, shaft1 + 0.28 + (CAPITAL - 0.28) / 2, 0]));
+    const half = (D2 + 0.04) / 2;
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2;
+      flatGlyphs(D2 - 0.12, Math.sin(a) * half, Math.cos(a) * half, a);
+    }
+    for (const y of ringYs) bronzeParts.push(squareRing({ size: D2, y: y - PX, height: PX * 2, thickness: PX * 0.8 }));
+  } else if (p.shape === "fluted") {
+    addStone(fluteShaft({ radius: r, flutes: p.flutes, depth: PX * 1.2, y0: shaft0, y1: shaft1 }));
+    const sides = Math.max(12, p.flutes);
+    addStone(buildBlock([D2 + 0.24, 0.24, D2 + 0.24], [0, 0.12, 0]), -0.04);
+    addStone(buildLathe([[0, 0.24], [r + 0.08, 0.24], [r + 0.1, 0.3], [r + 0.05, BASE3 - 0.04], [r + 0.02, BASE3], [0, BASE3]], { segments: sides, facets: true }));
+    addStone(buildLathe([[0, shaft1], [r + 0.01, shaft1], [r + 0.01, shaft1 + 0.28], [0, shaft1 + 0.28]], { segments: sides, facets: true }), -0.06);
+    addStone(buildLathe([[0, shaft1 + 0.28], [r + 0.08, shaft1 + 0.28], [r + 0.16, H2 - 0.06], [r + 0.16, H2], [0, H2]], { segments: sides, facets: true }));
+    const strip = glyphStrip(glyphRng, { length: 2 * Math.PI * (r + 0.01) - PX * 2, rows: 2 });
+    strip.translate(0, glyphY, 0);
+    glowParts.push(withShade(bendAroundY(strip, r + 0.01, { concave: false }), 0));
+    for (const y of ringYs) bronzeParts.push(ring({ radius: r - PX * 0.5, y: y - PX, height: PX * 2, thickness: PX * 1.2, segments: sides }));
+  } else if (p.shape === "engaged") {
+    addStone(fluteShaft({ radius: r, flutes: p.flutes, depth: PX * 1.2, y0: shaft0, y1: shaft1, arc: [-Math.PI / 2, Math.PI / 2] }));
+    addStone(buildBlock([D2 + 0.24, 0.24, r + 0.12], [0, 0.12, (r + 0.12) / 2]), -0.04);
+    addStone(buildBlock([D2 + 0.12, BASE3 - 0.24, r + 0.06], [0, 0.24 + (BASE3 - 0.24) / 2, (r + 0.06) / 2]));
+    addStone(buildBlock([D2 + 0.04, 0.28, r + 0.02], [0, shaft1 + 0.14, (r + 0.02) / 2]), -0.06);
+    addStone(buildBlock([D2 + 0.3, CAPITAL - 0.28, r + 0.15], [0, shaft1 + 0.28 + (CAPITAL - 0.28) / 2, (r + 0.15) / 2]));
+    flatGlyphs(D2 - 0.1, 0, r + 0.02, 0);
+    for (const y of ringYs) {
+      const band = buildBlock([Math.PI * (r + PX * 0.3), PX * 2, PX], [0, y, PX * 0.5]);
+      bronzeParts.push(bendAroundY(band, r - PX * 0.4, { concave: false }));
+    }
+  } else {
+    const depth = 0.4;
+    addStone(buildBlock([D2, shaft1 - shaft0, depth], [0, (shaft0 + shaft1) / 2, depth / 2]));
+    addStone(buildBlock([D2 + 0.2, BASE3, depth + 0.1], [0, BASE3 / 2, (depth + 0.1) / 2]), -0.04);
+    addStone(buildBlock([D2 + 0.04, 0.28, depth + 0.02], [0, shaft1 + 0.14, (depth + 0.02) / 2]), -0.06);
+    addStone(buildBlock([D2 + 0.24, CAPITAL - 0.28, depth + 0.12], [0, shaft1 + 0.28 + (CAPITAL - 0.28) / 2, (depth + 0.12) / 2]));
+    flatGlyphs(D2 - 0.1, 0, depth + 0.02, 0);
+    addStone(buildBlock([D2 - 0.2, shaft1 - shaft0 - 0.5, PX * 0.5], [0, (shaft0 + shaft1) / 2, depth + PX * 0.25]), -0.12);
+    for (const y of ringYs) {
+      bronzeParts.push(buildBlock([D2 + PX * 1.6, PX * 2, PX * 0.8], [0, y, depth + PX * 0.4]));
+      for (const s of [-1, 1]) bronzeParts.push(buildBlock([PX * 0.8, PX * 2, depth], [s * (D2 / 2 + PX * 0.4), y, depth / 2]));
+    }
+  }
+  const front = p.shape === "engaged" || p.shape === "pilaster";
+  for (let i = 0; i < 5; i++) {
+    const y = shape.range(shaft0 + 0.3, shaft1 - 0.3);
+    const a = front ? shape.range(-1.2, 1.2) : shape.range(0, Math.PI * 2);
+    const rr = p.shape === "pilaster" ? 0 : r - PX * 0.2;
+    const x = p.shape === "pilaster" ? shape.range(-D2 / 2 + 0.1, D2 / 2 - 0.1) : Math.sin(a) * rr;
+    const z = p.shape === "pilaster" ? 0.4 : Math.cos(a) * rr;
+    const chip = buildBlock([PX * shape.int(1, 2), PX * shape.int(1, 3), PX * 0.6], [x, y, z], [0, a, 0]);
+    stoneParts.push(withTone(chip, 0.3));
+  }
+  if (p.fiber === "cyan") {
+    const z = p.shape === "pilaster" ? 0.4 + PX * 0.5 : p.shape === "square" ? r : r - PX * 0.6;
+    const a = p.shape === "fluted" || p.shape === "engaged" ? Math.PI / p.flutes : 0;
+    const fiber = buildBlock([PX, shaft1 - shaft0 - 0.1, PX * 0.6], [0, (shaft0 + shaft1) / 2, z]);
+    fiber.rotateY(a);
+    glowParts.push(withShade(fiber, 1));
+  }
+  const group = new THREE28.Group();
+  group.name = meta27.name;
+  const stoneMesh = new THREE28.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: shape.int(0, 96), id: 20, grain: 0.06 }));
+  stoneMesh.name = "column";
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+  group.add(stoneMesh);
+  const bronze = new THREE28.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 21 }));
+  bronze.name = "rings";
+  bronze.castShadow = true;
+  group.add(bronze);
+  const glow = new THREE28.Mesh(mergeToned(glowParts), glowMixMaterial([[p.glow, level], ["cyan", 2]], { id: 22 }));
+  glow.name = "glyphs";
+  group.add(glow);
+  group.userData.asset = { id: meta27.id, params: p };
+  return group;
+}
+
+// src/assets/buildings/structure/iris-door.js
+import * as THREE29 from "three";
+var DEG = Math.PI / 180;
+var CY = 1.4;
+var R_OPEN = 1.4;
+var R_RING = 1.9;
+var R_BAND = 2.05;
+var R_FRAME = 2.3;
+var HALF = 2.25;
+var TOP2 = 3.65;
+var SILL = 0.2;
+var WALL = 6;
+var DEPTH4 = 0.6;
+var BAND3 = { y0: 1, y1: 1.25 };
+var BLADES = 12;
+var RING = 12;
+var LOCK0 = 13;
+var FIXED2 = 255;
+var OPEN_ANGLE = -54 * DEG;
+var RING_TURN = 15 * DEG;
+var LOCK_TRAVEL = 0.6;
+var OPEN_TIME = 5.2;
+var CLOSE_TIME = 3.2;
+var STATES4 = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
+var WEAR = { patinated: "Patin\xE9e", heavy: "Tr\xE8s us\xE9e (suie, lames ternies)" };
+var params28 = {
+  seed: seedParam("Change les glyphes des lames et des voussoirs, l'ordre et le sens de la cascade, l'appareil du mur, les tons des lames et des pierres."),
+  state: choiceParam("\xC9tat", STATES4, "Ferm\xE9e (glyphes \xE9teints, m\xE9daillon qui respire), ouverte (lames repli\xE9es en couronne), ou en boucle pour regarder la s\xE9quence. Pilotable : group.userData.door."),
+  glow: glowParam("Couleur des glyphes et du m\xE9daillon.", { only: ["amber", "cyan"] }),
+  wear: choiceParam("Usure", WEAR, "Patin\xE9e, ou tr\xE8s us\xE9e : plus de suie sur le mur et le cadre, lames plus ternies et in\xE9gales."),
+  wall: choiceParam("Mur", { on: "Avec son pan de mur (6 m)", off: "Cadre seul" }, "La porte livr\xE9e avec son pan de mur de 6 m, ou le seul bloc du cadre (pour l'encastrer ailleurs)."),
+  height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du pan de mur autour de la porte.", { step: 0.5, unit: "m" }),
+  stone: stoneParam("Pierre du mur et du cadre.", { only: ["blackBasalt", "smoked"] })
+};
+var meta28 = {
+  id: "buildings/structure/iris-door",
+  name: "Porte-Iris",
+  nameEn: "Iris door",
+  category: "buildings",
+  subcategory: "structure",
+  description: "L'entr\xE9e du Sas du Complexe : anneau de basalte \xE0 voussoirs grav\xE9s encastr\xE9 dans un pan de mur de 6 m, anneau de bronze cr\xE9nel\xE9 qui tourne, douze lames de bronze en moulinet qui s'\xE9cartent en cascade pendant que leurs glyphes s'allument, m\xE9daillon de laiton \xE0 couronne de points qui respire, quatre verrous. Ferm\xE9e, ouverte, ou pilot\xE9e par le sc\xE9nario.",
+  tags: [
+    "porte-iris",
+    "iris",
+    "porte",
+    "diaphragme",
+    "lames",
+    "anneau rotatif",
+    "verrous",
+    "m\xE9daillon",
+    "voussoirs",
+    "glyphes",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "entr\xE9e",
+    "h\xE9ros",
+    "anim\xE9",
+    "pilotable",
+    "int\xE9rieur",
+    "iris door",
+    "aperture",
+    "doorway",
+    "blades",
+    "rotating ring",
+    "bolts",
+    "medallion",
+    "arch stones",
+    "glyph marks",
+    "ancient complex",
+    "ancient-tech",
+    "entrance",
+    "hero asset",
+    "animated",
+    "scriptable",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-18",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de l'ouverture ; le mur suit l'axe x (6 m), face avant en +z ; centre de l'iris \xE0 1,40 m, seuil \xE0 0,20 m, bas de l'anneau sous le sol",
+  footprint: { radius: 3.05, height: 5 },
+  animated: ["door", "glow"],
+  params: params28,
+  variants: variantsOf("state", params28.state)
+};
+var polar = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
+var clamp01 = (t) => Math.min(1, Math.max(0, t));
+var ease = (t) => t * t * (3 - 2 * t);
+function create28(given = {}) {
+  const p = resolveParams(meta28.params, given);
+  const stone = STONES[p.stone];
+  const rng = createRng(p.seed * 7919 + 23);
+  const masonryRng = createRng(p.seed * 104729 + 41);
+  const glyphRng = createRng(p.seed * 15485863 + 11);
+  const heavy = p.wear === "heavy";
+  const H2 = Math.max(p.height, TOP2 + 0.35);
+  const front = DEPTH4 / 2;
+  const sootAt = soot(H2 * 0.45, H2, heavy ? -0.38 : -0.24);
+  const stoneParts = [];
+  const metal = [];
+  const glow = [];
+  const glowGroups = [];
+  let glowCount = 0;
+  const addGlow = (g, part, kind, index) => {
+    const count = g.attributes.position.count;
+    glow.push([withShade(g, 0, 4), part]);
+    glowGroups.push({ start: glowCount, count, kind, index });
+    glowCount += count;
+  };
+  let bandFace = front - PX;
+  if (p.wall === "on") {
+    const masonry = buildMasonry(masonryRng, {
+      width: WALL,
+      height: H2,
+      depth: DEPTH4,
+      band: BAND3,
+      soot: heavy ? -0.36 : -0.24,
+      holes: [{ x0: -HALF, x1: HALF, y0: 0, y1: TOP2 }]
+    });
+    stoneParts.push(...masonry.parts);
+    bandFace = masonry.bandFace;
+  }
+  const shape = new THREE29.Shape();
+  shape.moveTo(-HALF, 0);
+  shape.lineTo(HALF, 0);
+  shape.lineTo(HALF, TOP2);
+  shape.lineTo(-HALF, TOP2);
+  shape.lineTo(-HALF, 0);
+  const hole = new THREE29.Path();
+  const a0 = Math.asin((SILL - CY) / R_RING);
+  const steps = 48;
+  for (let i = 0; i <= steps; i++) {
+    const a = a0 + (Math.PI - 2 * a0) * i / steps;
+    const [x, y] = polar(R_RING, a);
+    if (i === 0) hole.moveTo(x, y + CY);
+    else hole.lineTo(x, y + CY);
+  }
+  hole.closePath();
+  shape.holes.push(hole);
+  const frame = plain(new THREE29.ExtrudeGeometry(shape, { depth: DEPTH4, bevelEnabled: false, curveSegments: 1 }));
+  frame.translate(0, 0, -DEPTH4 / 2);
+  stoneParts.push(withTone(frame, (x, y) => 0.02 + sootAt(x, y)));
+  const chord = Math.sqrt(R_RING * R_RING - (CY - SILL) ** 2);
+  stoneParts.push(withTone(buildBlock([chord * 2 + 0.06, SILL + 0.01, DEPTH4 + PX * 2], [0, (SILL + 0.01) / 2, 0]), (x, y, z, nx, ny) => ny > 0.9 ? 0.16 - 0.1 * Math.min(1, Math.abs(x) / chord) : 0.04));
+  const VOUSSOIRS = 16;
+  for (let i = 0; i < VOUSSOIRS; i++) {
+    const span = Math.PI * 2 / VOUSSOIRS;
+    const mid = Math.PI / 2 + i * span;
+    if (CY + Math.sin(mid) * (R_BAND + R_FRAME) / 2 < -0.1) continue;
+    const gap = PX / R_FRAME;
+    const g = arcBlock({ r0: R_BAND, r1: R_FRAME, a0: mid - span / 2 + gap / 2, a1: mid + span / 2 - gap / 2, z0: front - 0.02, z1: front + 0.06, segments: 2 });
+    g.translate(0, CY, 0);
+    const tone = 0.3 + rng.range(-0.1, 0.06);
+    stoneParts.push(withTone(g, (x, y) => tone + sootAt(x, y) * 0.6));
+    if (CY + Math.sin(mid) * R_FRAME < 0.35) continue;
+    const strip = glyphStrip(glyphRng, { length: 0.42, rows: 2 });
+    strip.translate(0, -PX, 0);
+    strip.rotateZ(mid - Math.PI / 2);
+    const [gx, gy] = polar((R_BAND + R_FRAME) / 2, mid);
+    strip.translate(gx, gy + CY, front + 0.06);
+    const order = Math.min(i, VOUSSOIRS - i);
+    addGlow(strip, FIXED2, "frame", order / (VOUSSOIRS / 2));
+  }
+  if (p.wall === "on") {
+    for (const s of [-1, 1]) {
+      const strip = glyphStrip(glyphRng, { length: WALL / 2 - HALF - 0.16, rows: 2 });
+      strip.translate(s * (WALL / 2 + HALF) / 2, 1.1 - PX, bandFace);
+      addGlow(strip, FIXED2, "band", 0);
+    }
+  }
+  const band = arcBlock({ r0: R_RING, r1: R_BAND, a0: 0, a1: Math.PI * 2, z0: front - 0.04, z1: front + 0.03, segments: 40 });
+  band.translate(0, CY, 0);
+  metal.push([withTone(band, 0.2), FIXED2]);
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * Math.PI * 2 + Math.PI / 24;
+    const [x, y] = polar((R_RING + R_BAND) / 2, a);
+    if (y + CY < 0.05) continue;
+    metal.push([withTone(buildBlock([PX, PX, PX], [x, y + CY, front + 0.03 + PX / 2]), 0.3), FIXED2]);
+  }
+  const SEG = 24;
+  for (const [z0, z1] of [[0.09, 0.22], [-0.22, -0.09]]) {
+    const isFront = z0 > 0;
+    for (let i = 0; i < SEG; i++) {
+      const a = i / SEG * Math.PI * 2;
+      const g = arcBlock({ r0: R_OPEN, r1: R_RING, a0: a, a1: a + Math.PI * 2 / SEG, z0, z1, segments: 1 });
+      const tone = (i % 2 ? -0.12 : -0.24) + rng.range(-0.03, 0.03) - (heavy ? 0.06 : 0);
+      withTone(g, (x, y, z, nx, ny) => nx * x + ny * y < -0.8 * Math.hypot(x, y) ? -0.75 : tone);
+      g.translate(0, CY, 0);
+      metal.push([g, RING]);
+      const ta = a + Math.PI * 2 / SEG / 4;
+      const tooth = arcBlock({ r0: R_OPEN - PX, r1: R_OPEN + 0.01, a0: ta, a1: ta + Math.PI * 2 / SEG / 2, z0: z0 + 0.01, z1: z1 - 0.01, segments: 1 });
+      tooth.translate(0, CY, 0);
+      metal.push([withTone(tooth, 0.14), RING]);
+      if (isFront) {
+        const [x, y] = polar(R_RING - 0.1, a + Math.PI / SEG);
+        metal.push([withTone(buildBlock([PX, PX, PX * 0.6], [x, y + CY, z1 + PX * 0.3]), 0.32), RING]);
+      }
+    }
+  }
+  const locks = [];
+  for (let m = 0; m < 4; m++) {
+    const a = Math.PI / 2 - m * Math.PI / 2;
+    const dir = new THREE29.Vector3(Math.cos(a), Math.sin(a), 0);
+    const z = 0.25;
+    const from = new THREE29.Vector3(0, CY, z).addScaledVector(dir, R_OPEN - 0.18);
+    const to = new THREE29.Vector3(0, CY, z).addScaledVector(dir, R_RING + 0.1);
+    metal.push([withTone(beam(from, to, 0.1, 0.06, 0, new THREE29.Vector3(0, 0, 1)), 0.1), LOCK0 + m]);
+    const head = new THREE29.Vector3(0, CY, z + 0.01).addScaledVector(dir, R_OPEN - 0.14);
+    metal.push([withTone(buildBlock([0.14, 0.14, 0.08], [head.x, head.y, head.z]), 0.22), LOCK0 + m]);
+    const box3 = new THREE29.Vector3(0, CY, front + 0.05).addScaledVector(dir, (R_RING + R_BAND) / 2);
+    metal.push([withTone(beam(box3.clone().addScaledVector(dir, -0.09), box3.clone().addScaledVector(dir, 0.09), 0.2, 0.06, 0, new THREE29.Vector3(0, 0, 1)), 0), FIXED2]);
+    locks.push(dir);
+  }
+  const bladeOutline = [polar(1.62, -18 * DEG), polar(1.62, 0), polar(1.62, 18 * DEG), polar(0.14, 100 * DEG), polar(0.1, 40 * DEG)];
+  const trailA = new THREE29.Vector2(...bladeOutline[0]);
+  const trailB = new THREE29.Vector2(...bladeOutline[4]);
+  const trailDir = trailB.clone().sub(trailA).normalize();
+  const bladeFront = (x, y) => {
+    const d = (x - trailA.x) * -trailDir.y + (y - trailA.y) * trailDir.x;
+    return 0.03 + 0.045 * clamp01(Math.abs(d) / 0.95);
+  };
+  const pivots = [];
+  const bladeTone = Array.from({ length: BLADES }, (_, k) => (k % 2 ? 0.05 : -0.04) + rng.range(-0.05, 0.05) - (heavy ? rng.range(0, 0.12) : 0));
+  for (let k = 0; k < BLADES; k++) {
+    const ak = Math.PI / 2 + k * Math.PI * 2 / BLADES;
+    const place = (g) => {
+      g.rotateZ(ak);
+      g.translate(0, CY, 0);
+      return g;
+    };
+    const back = k % 2 ? -0.045 : -0.035;
+    const plate2 = slantPlate(bladeOutline, back, bladeFront);
+    const tone = bladeTone[k];
+    withTone(plate2, (x, y, z, nx, ny, nz) => tone + (nz > 0.5 ? 0.14 * (1 - Math.min(1, Math.hypot(x, y) / 1.5)) : -0.1));
+    metal.push([place(plate2), k]);
+    const la = new THREE29.Vector2(...polar(1.5, 18 * DEG));
+    const lb = new THREE29.Vector2(...polar(0.32, 92 * DEG));
+    const inset = new THREE29.Vector2(...polar(PX * 0.5, 18 * DEG - Math.PI / 2));
+    const a3 = new THREE29.Vector3(la.x + inset.x, la.y + inset.y, 0);
+    const b3 = new THREE29.Vector3(lb.x + inset.x, lb.y + inset.y, 0);
+    a3.z = bladeFront(a3.x, a3.y) + 4e-3;
+    b3.z = bladeFront(b3.x, b3.y) + 4e-3;
+    metal.push([place(withTone(beam(a3, b3, PX, 0.012, 0, new THREE29.Vector3(0, 0, 1)), tone + 0.32)), k]);
+    const runs = straightGlyphRuns(glyphRng, 3, 3);
+    const cells = [];
+    const gc = new THREE29.Vector2(...polar(1.05, 10 * DEG));
+    const radial = gc.clone().normalize();
+    const tangent = new THREE29.Vector2(-radial.y, radial.x);
+    for (const [c, r, n] of runs) {
+      const u = (c + n / 2 - 1.5) * PX, v = (1.5 - r - 0.5) * PX;
+      const x = gc.x + tangent.x * u + radial.x * v, y = gc.y + tangent.y * u + radial.y * v;
+      const cell = buildBlock([n * PX, PX, 0.016], [0, 0, 0]);
+      cell.rotateZ(Math.atan2(tangent.y, tangent.x));
+      cell.translate(x, y, bladeFront(x, y) + 6e-3);
+      cells.push(cell);
+    }
+    if (cells.length) addGlow(place(mergeToned(cells)), k, "blade", k);
+    const sa = 60 * DEG;
+    const sector = slantPlate([[0, 0], polar(0.32, sa - 15 * DEG), polar(0.32, sa), polar(0.32, sa + 15 * DEG)], 0.08, () => 0.125);
+    metal.push([place(withTone(sector, (x, y, z, nx, ny, nz) => nz > 0.5 ? 0.34 : 0.1)), k]);
+    if (k === 0) {
+      const needle = beam(new THREE29.Vector3(...polar(0.07, sa), 0.13), new THREE29.Vector3(...polar(0.28, sa), 0.13), PX * 0.8, 0.012, 0, new THREE29.Vector3(0, 0, 1));
+      metal.push([place(withTone(needle, -0.85)), k]);
+      addGlow(place(buildBlock([PX * 1.6, PX * 1.6, 0.03], [0, 0, 0.135])), k, "crown", k);
+    }
+    const [dx, dy] = polar(0.42, sa);
+    addGlow(place(buildBlock([PX * 1.2, PX * 1.2, 0.02], [dx, dy, bladeFront(dx, dy) + 0.01])), k, "crown", k);
+    pivots.push(new THREE29.Vector3(...polar(1.6, ak - 18 * DEG), 0).add(new THREE29.Vector3(0, CY, 0)));
+  }
+  const group = new THREE29.Group();
+  group.name = meta28.name;
+  const stoneMesh = new THREE29.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  stoneMesh.name = "stone";
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+  group.add(stoneMesh);
+  const metalMerged = mergeParts(metal);
+  const metalMesh = new THREE29.Mesh(metalMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 21, tone: true }));
+  metalMesh.name = "bronze";
+  metalMesh.castShadow = true;
+  metalMesh.receiveShadow = true;
+  group.add(metalMesh);
+  const glowMerged = mergeParts(glow);
+  const glowMesh = new THREE29.Mesh(glowMerged.geometry, glowMixMaterial(glowLevels(p.glow), { id: 22 }));
+  glowMesh.name = "glow";
+  group.add(glowMesh);
+  const metalRig = createRigidParts(metalMerged.geometry, metalMerged.partOf, LOCK0 + 4);
+  const glowRig = createRigidParts(glowMerged.geometry, glowMerged.partOf, LOCK0 + 4);
+  const shade = glowMerged.geometry.attributes.aShade;
+  const firstBlade = rng.int(0, BLADES - 1);
+  const sense = rng.chance(0.5) ? 1 : -1;
+  const bladeStart = Array.from({ length: BLADES }, (_, k) => 0.24 + ((k - firstBlade) * sense + BLADES) % BLADES * 0.042);
+  const BLADE_SPAN = 0.3;
+  const center = new THREE29.Vector3(0, CY, 0);
+  const tmp = new THREE29.Matrix4();
+  const aroundZ = (m, pivot, angle) => {
+    m.makeTranslation(pivot.x, pivot.y, 0);
+    m.multiply(tmp.makeRotationZ(angle));
+    m.multiply(tmp.makeTranslation(-pivot.x, -pivot.y, 0));
+  };
+  let shownPose = -1;
+  const pose = (s) => {
+    if (Math.abs(s - shownPose) < 1e-4) return;
+    shownPose = s;
+    const lockT = ease(clamp01(s / 0.11));
+    const ringT = ease(clamp01((s - 0.11) / 0.12));
+    for (const rig of [metalRig, glowRig]) {
+      for (let k = 0; k < BLADES; k++) aroundZ(rig.matrices[k], pivots[k], OPEN_ANGLE * ease(clamp01((s - bladeStart[k]) / BLADE_SPAN)));
+      aroundZ(rig.matrices[RING], center, -RING_TURN * ringT);
+      locks.forEach((dir, m) => rig.matrices[LOCK0 + m].makeTranslation(dir.x * LOCK_TRAVEL * lockT, dir.y * LOCK_TRAVEL * lockT, 0));
+      rig.apply();
+    }
+  };
+  const levels = glowGroups.map(() => -1);
+  const light = (s, time) => {
+    const breath = Math.sin(time * Math.PI * 2 / 3.2) > 0.2 ? 2 : 1;
+    let changed = false;
+    glowGroups.forEach((g, i) => {
+      let level;
+      if (g.kind === "band") level = s > 0.5 ? 2 : 1;
+      else if (g.kind === "frame") level = s > 0.01 + 0.2 * g.index ? 2 : 0;
+      else if (g.kind === "blade") level = s > bladeStart[g.index] ? s >= 1 ? 2 : 3 : 0;
+      else level = s <= 0 ? breath : s < 0.24 ? 3 : 2;
+      if (heavy && g.kind === "frame" && g.index > 0.85) level = Math.min(level, 1);
+      if (level === levels[i]) return;
+      levels[i] = level;
+      shade.array.fill((level + 0.5) / 4, g.start, g.start + g.count);
+      changed = true;
+    });
+    if (changed) shade.needsUpdate = true;
+  };
+  let tween = null;
+  let cycling = p.state === "cycle";
+  const door = {
+    opening: { width: 2 * Math.sqrt(R_OPEN * R_OPEN - (CY - SILL) ** 2), height: CY + R_OPEN, x0: -R_OPEN, x1: R_OPEN, sill: SILL, radius: R_OPEN, center: CY },
+    openness: p.state === "open" ? 1 : 0,
+    get blocking() {
+      return this.openness < 0.9;
+    },
+    open() {
+      tween = { from: door.openness, to: 1, start: sharedUniforms.uTime.value };
+    },
+    close() {
+      tween = { from: door.openness, to: 0, start: sharedUniforms.uTime.value };
+    },
+    setOpen(t) {
+      tween = null;
+      cycling = false;
+      door.openness = clamp01(t);
+      pose(door.openness);
+      light(door.openness, sharedUniforms.uTime.value);
+    }
+  };
+  pose(door.openness);
+  light(door.openness, 0);
+  const baseUpdate = group.updateMatrixWorld.bind(group);
+  let lastTime = -1;
+  group.updateMatrixWorld = (force) => {
+    const time = sharedUniforms.uTime.value;
+    if (time !== lastTime) {
+      lastTime = time;
+      if (tween) {
+        cycling = false;
+        const duration = (tween.to > tween.from ? OPEN_TIME : CLOSE_TIME) * Math.abs(tween.to - tween.from) || 1;
+        const k = Math.min(1, (time - tween.start) / duration);
+        door.openness = tween.from + (tween.to - tween.from) * k;
+        if (k >= 1) tween = null;
+      } else if (cycling) {
+        const u = time % 15;
+        door.openness = u < 3 ? 0 : u < 8.2 ? (u - 3) / OPEN_TIME : u < 11.8 ? 1 : 1 - (u - 11.8) / CLOSE_TIME;
+      }
+      pose(door.openness);
+      light(door.openness, time);
+    }
+    baseUpdate(force);
+  };
+  group.userData.door = door;
+  group.userData.asset = { id: meta28.id, params: p };
+  return group;
+}
+
+// src/assets/buildings/structure/vent-grate.js
+var vent_grate_exports = {};
+__export(vent_grate_exports, {
+  create: () => create29,
+  dispose: () => disposeObject,
+  meta: () => meta29,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE30 from "three";
+var MODELS4 = { wall: "Grille murale (0,8 m)", floor: "Caillebotis droit (2 \xD7 2 m)", "floor-curved": "Caillebotis courbe (anneau)" };
+var LIGHTS = { on: "Allum\xE9e", standby: "En veille", off: "\xC9teinte" };
+var LEVELS4 = { on: 2, standby: 1, off: 0 };
+var params29 = {
+  seed: seedParam("Change la patine barreau par barreau, les barreaux tordus ou noircis, le plot manquant."),
+  model: choiceParam("Mod\xE8le", MODELS4, "Grille d'a\xE9ration murale du Sas, ou caillebotis de sol du C\u0153ur (droit ou courbe)."),
+  light: choiceParam("Lueur derri\xE8re", LIGHTS, "La lueur vue au travers : allum\xE9e, en veille ou \xE9teinte (fond sombre)."),
+  glow: glowParam("Couleur de la lueur : ambre (machines, Sas) ou cyan (fosse d'\xE9nergie du C\u0153ur).", { only: ["amber", "cyan"] }),
+  height: numberParam("Hauteur", 0.6, 0.2, 3, "Grille murale : hauteur de son centre.", { step: 0.05, unit: "m" }),
+  radius: numberParam("Rayon", 4, 2, 10, "Caillebotis courbe : rayon int\xE9rieur de l'anneau (le module couvre 2 m de large et environ 2 m d'arc).", { step: 0.25, unit: "m" })
+};
+var meta29 = {
+  id: "buildings/structure/vent-grate",
+  name: "Grille et caillebotis",
+  nameEn: "Vent grate and floor grating",
+  category: "buildings",
+  subcategory: "structure",
+  description: "Grilles de bronze du Complexe, perc\xE9es pour de vrai : grille d'a\xE9ration murale \xE0 damier d'un pixel et lueur ambre derri\xE8re (Sas), ou caillebotis de sol de 2 \xD7 2 m \xE0 quadrillage, droit ou courbe pour l'anneau autour de la fosse du C\u0153ur, praticable. Lueur ambre ou cyan, allum\xE9e, en veille ou \xE9teinte. Fiches SAS-12, COE-12.",
+  tags: [
+    "grille",
+    "a\xE9ration",
+    "ventilation",
+    "caillebotis",
+    "damier",
+    "quadrillage",
+    "bronze",
+    "lueur",
+    "anneau",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "modulaire",
+    "praticable",
+    "int\xE9rieur",
+    "vent grate",
+    "air vent",
+    "floor grating",
+    "checkerboard",
+    "grid",
+    "glow",
+    "curved ring",
+    "ancient complex",
+    "ancient-tech",
+    "modular",
+    "walkable",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-18",
+  units: "1 unit\xE9 = 1 m\xE8tre ; murale : origine au sol au pied du mur (mur en z = 0, la grille regarde +z), centre \xE0 `height` ; caillebotis : origine au sol, au centre, dessus \xE0 0,06 m ; courbe : l'anneau a son centre en z = +radius + 1 (c\xF4t\xE9 +z)",
+  footprint: { radius: 1.45, height: 1.1 },
+  animated: [],
+  params: params29,
+  variants: variantsOf("model", params29.model)
+};
+function create29(given = {}) {
+  const p = resolveParams(meta29.params, given);
+  const rng = createRng(p.seed * 7919 + 67);
+  const bronze = [];
+  const glowParts = [];
+  const patina = () => rng.range(-0.12, 0.08);
+  if (p.model === "wall") {
+    const S = 0.8, T2 = 0.1, h = p.height;
+    const zFront = T2;
+    const f = PX * 2;
+    bronze.push(withTone(buildBlock([S, f, T2], [0, h + S / 2 - f / 2, T2 / 2]), 0.1));
+    bronze.push(withTone(buildBlock([S, f, T2], [0, h - S / 2 + f / 2, T2 / 2]), -0.05));
+    for (const s of [-1, 1]) bronze.push(withTone(buildBlock([f, S - 2 * f, T2], [s * (S / 2 - f / 2), h, T2 / 2]), 0));
+    bronze.push(withTone(buildBlock([S - 2 * f, S - 2 * f, 0.01], [0, h, 5e-3]), -0.8));
+    const inner = S - 2 * f;
+    const n = Math.floor(inner / PX);
+    const cell = inner / n;
+    const bent = rng.int(0, n - 1);
+    const broken = new Set(Array.from({ length: rng.int(0, 3) }, () => `${rng.int(1, n - 2)},${rng.int(1, n - 2)}`));
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        if ((i + j) % 2 || broken.has(`${i},${j}`)) continue;
+        const x = -inner / 2 + (i + 0.5) * cell, y = h - inner / 2 + (j + 0.5) * cell;
+        const dent = j === bent && i > n * 0.3 && i < n * 0.7 ? 0.012 : 0;
+        bronze.push(withTone(buildBlock([cell * 1.02, cell * 1.02, 0.02], [x, y, zFront - 0.02 - dent]), j / n * 0.12 - 0.08 - (dent ? 0.2 : 0)));
+      }
+    }
+    const missing = rng.chance(0.35) ? rng.int(0, 3) : -1;
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], k) => {
+      const pos = [sx * (S / 2 - f / 2), h + sy * (S / 2 - f / 2), zFront];
+      if (k === missing) bronze.push(withTone(buildBlock([PX * 0.8, PX * 0.8, 4e-3], [pos[0], pos[1], zFront + 2e-3]), -0.9));
+      else bronze.push(withTone(orient(plain(new THREE30.CylinderGeometry(PX * 0.7, PX * 0.8, 0.03, 6)), [pos[0], pos[1], zFront + 0.015], [0, 0, 1]), 0.35));
+    });
+    glowParts.push(buildBlock([inner, inner, 5e-3], [0, h, 0.03]));
+  } else if (p.model === "floor") {
+    const S = 2 - PX, T2 = 0.06;
+    const f = PX * 1.5;
+    for (const s of [-1, 1]) {
+      bronze.push(withTone(buildBlock([S, T2, f], [0, T2 / 2, s * (S / 2 - f / 2)]), 0.05));
+      bronze.push(withTone(buildBlock([f, T2, S - 2 * f], [s * (S / 2 - f / 2), T2 / 2, 0]), 0));
+    }
+    const step = PX * 2;
+    const n = Math.round((S - 2 * f) / step);
+    const pitch = (S - 2 * f) / n;
+    for (let i = 1; i < n; i++) {
+      const x = -S / 2 + f + i * pitch;
+      const dark2 = rng.chance(0.12) ? -0.3 : 0;
+      bronze.push(withTone(buildBlock([PX * 0.5, T2 - 5e-3, S - 2 * f], [x + rng.range(-6e-3, 6e-3), (T2 - 5e-3) / 2, 0]), patina() + dark2));
+    }
+    const gone = rng.int(1, n - 1);
+    const goneToo = rng.chance(0.5) ? gone : -1;
+    for (let j = 1; j < n; j++) {
+      if (j === goneToo) continue;
+      const z = -S / 2 + f + j * pitch;
+      bronze.push(withTone(buildBlock([S - 2 * f, T2 * 0.5, PX * 0.5], [0, T2 - T2 * 0.25, z]), patina() - 0.1));
+    }
+    glowParts.push(buildBlock([S - 2 * f, 4e-3, S - 2 * f], [0, 2e-3, 0]));
+  } else {
+    const R0 = p.radius, R1 = p.radius + 2 - PX, T2 = 0.06;
+    const Rm = (R0 + R1) / 2;
+    const span = 2 / Rm;
+    const cz = Rm;
+    const point = (r, a, y) => new THREE30.Vector3(Math.sin(a) * r, y, cz - Math.cos(a) * r);
+    const arc = (r, y, w, h, tone, segments) => {
+      for (let k = 0; k < segments; k++) {
+        const a0 = -span / 2 + k / segments * span, a1 = -span / 2 + (k + 1) / segments * span;
+        bronze.push(withTone(beam(point(r, a0, y), point(r, a1, y), w, h), tone));
+      }
+    };
+    const f = PX * 1.5;
+    arc(R0 + f / 2, T2 / 2, f, T2, 0.05, 8);
+    arc(R1 - f / 2, T2 / 2, f, T2, 0.05, 8);
+    for (const s of [-1, 1]) bronze.push(withTone(beam(point(R0, s * span / 2, T2 / 2), point(R1, s * span / 2, T2 / 2), f, T2), 0));
+    const radials = Math.round(Rm * span / (PX * 2));
+    for (let i = 1; i < radials; i++) {
+      const a = -span / 2 + i / radials * span;
+      bronze.push(withTone(beam(point(R0 + f, a, (T2 - 5e-3) / 2), point(R1 - f, a, (T2 - 5e-3) / 2), PX * 0.5, T2 - 5e-3), patina() + (rng.chance(0.12) ? -0.3 : 0)));
+    }
+    const rings = Math.round((R1 - R0 - 2 * f) / (PX * 2));
+    const gone = rng.chance(0.5) ? rng.int(1, rings - 1) : -1;
+    for (let j = 1; j < rings; j++) if (j !== gone) arc(R0 + f + j / rings * (R1 - R0 - 2 * f), T2 - T2 * 0.25, PX * 0.5, T2 * 0.5, patina() - 0.1, 6);
+    const shape = [];
+    const segs = 10;
+    for (let k = 0; k <= segs; k++) shape.push(point(R0 + f, -span / 2 + k / segs * span, 0));
+    for (let k = segs; k >= 0; k--) shape.push(point(R1 - f, -span / 2 + k / segs * span, 0));
+    const positions = [], normals = [], index = [];
+    for (const v of shape) positions.push(v.x, 2e-3, v.z), normals.push(0, 1, 0);
+    const m = segs + 1;
+    for (let k = 0; k < segs; k++) {
+      const a = k, b = k + 1, c = 2 * m - 1 - (k + 1), d = 2 * m - 1 - k;
+      index.push(a, b, c, a, c, d);
+    }
+    const g = new THREE30.BufferGeometry();
+    g.setAttribute("position", new THREE30.Float32BufferAttribute(positions, 3));
+    g.setAttribute("normal", new THREE30.Float32BufferAttribute(normals, 3));
+    g.setIndex(index);
+    glowParts.push(g);
+  }
+  const group = new THREE30.Group();
+  group.name = meta29.name;
+  const metal = new THREE30.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  metal.name = "grate";
+  metal.castShadow = true;
+  metal.receiveShadow = true;
+  group.add(metal);
+  const level = LEVELS4[p.light];
+  const glow = new THREE30.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level, id: 40 }));
+  glow.name = "glow";
+  if (level === 0) glow.visible = p.model === "wall";
+  group.add(glow);
+  if (p.model !== "wall") group.userData.walkable = { top: 0.06 };
+  group.userData.asset = { id: meta29.id, params: p };
+  return group;
+}
+
+// src/assets/furniture/seating/stone-bench.js
+var stone_bench_exports = {};
+__export(stone_bench_exports, {
+  create: () => create30,
+  dispose: () => disposeObject,
+  meta: () => meta30,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE31 from "three";
+var MODELS5 = {
+  sas: "Sas (2,2 m, accoudoirs, dossier sangl\xE9)",
+  gallery: "Galerie (1,2 m, pieds de bronze)",
+  meditation: "M\xE9ditation (1,6 m, coussin de cuir)",
+  maintenance: "Maintenance (1,2 m, anneaux, huile)"
+};
+var SIZES2 = { sas: [2.2, 0.55, 0.45], gallery: [1.2, 0.4, 0.45], meditation: [1.6, 0.45, 0.4], maintenance: [1.2, 0.6, 0.45] };
+var params30 = {
+  seed: seedParam("Change le d\xE9coupage de l'assise en blocs, l'angle \xE9corn\xE9, la place de l'usure, de la sangle et des taches."),
+  model: choiceParam("Mod\xE8le", MODELS5, "Banc du Sas, de galerie, de m\xE9ditation (Oracle) ou de maintenance (salle de l'\xC9veil)."),
+  stone: stoneParam("Pierre du banc.", { only: ["smoked", "blackBasalt"] })
+};
+var meta30 = {
+  id: "furniture/seating/stone-bench",
+  name: "Banc de pierre",
+  nameEn: "Stone bench",
+  category: "furniture",
+  subcategory: "seating",
+  description: "Banc du Complexe taill\xE9 dans la pierre fum\xE9e, ar\xEAtes us\xE9es et assise polie au centre. Quatre mod\xE8les : le banc du Sas (accoudoirs de bronze, dossier bas sangl\xE9 de cuir), le banc de galerie sur pieds de bronze, le banc de m\xE9ditation \xE0 coussin de cuir noir, le banc de maintenance \xE0 anneaux d'attache et taches d'huile. Fiches SAS-06, GAL-07, ORA-10, E5-02.",
+  tags: [
+    "banc",
+    "assise",
+    "si\xE8ge",
+    "pierre fum\xE9e",
+    "bronze",
+    "cuir",
+    "accoudoirs",
+    "coussin",
+    "usure",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "mobilier",
+    "s'asseoir",
+    "int\xE9rieur",
+    "bench",
+    "seat",
+    "smoked stone",
+    "armrests",
+    "cushion",
+    "wear",
+    "ancient complex",
+    "ancient-tech",
+    "furniture",
+    "sit",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-18",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; le banc est le long de x, on s'y assoit face \xE0 +z (dossier c\xF4t\xE9 \u2212z)",
+  footprint: { radius: 1.2, height: 0.72 },
+  animated: [],
+  params: params30,
+  variants: variantsOf("model", params30.model)
+};
+function create30(given = {}) {
+  const p = resolveParams(meta30.params, given);
+  const stone = STONES[p.stone];
+  const rng = createRng(p.seed * 7919 + 31);
+  const noise = createNoise3(p.seed + 11);
+  const [L2, D2, H2] = SIZES2[p.model];
+  const stoneParts = [];
+  const bronzeParts = [];
+  const leatherParts = [];
+  const seatThick = p.model === "gallery" ? 0.14 : p.model === "meditation" ? H2 - 0.04 - 0.07 : H2 - 0.06;
+  const seatTop = p.model === "meditation" ? H2 - 0.07 : H2;
+  const seatBottom = seatTop - seatThick;
+  const count = p.model === "sas" ? rng.int(1, 3) : p.model === "gallery" ? 1 : rng.int(1, 2);
+  const cuts = [-L2 / 2];
+  for (let i = 1; i < count; i++) cuts.push(-L2 / 2 + L2 * i / count + rng.range(-0.12, 0.12));
+  cuts.push(L2 / 2);
+  const wearX = rng.range(-0.2, 0.2) * L2;
+  const wearForce = p.model === "gallery" ? 0.55 : p.model === "meditation" ? 0 : 0.4;
+  const oily = p.model === "maintenance";
+  const chipCorner = rng.int(0, 3);
+  for (let i = 0; i < count; i++) {
+    const x0 = cuts[i] + (i ? PX / 2 : 0), x1 = cuts[i + 1] - (i < count - 1 ? PX / 2 : 0);
+    const lift = rng.int(-1, 1) * PX / 4;
+    const blockTone = rng.range(-0.07, 0.07);
+    const top = seatTop + lift;
+    const tone = (x, y, z) => {
+      let t = blockTone;
+      if (y > top - 0.01) {
+        t -= 0.17;
+        const u = (x - wearX) / (L2 * 0.32), v = (z - D2 * 0.05) / (D2 * 0.45);
+        t += wearForce * Math.max(0, 1 - Math.hypot(u, v)) ** 0.8;
+      } else if (y < seatBottom + 0.05) t -= 0.12;
+      if (oily) t -= 0.35 * THREE31.MathUtils.smoothstep(noise(x * 2.6, y * 2.6 + 4, z * 2.6), 0.64, 0.72);
+      return t;
+    };
+    stoneParts.push(withTone(gridBlock([x1 - x0, seatThick + lift, D2], [(x0 + x1) / 2, seatBottom + (seatThick + lift) / 2, 0], { cell: 0.11 }), tone));
+  }
+  if (count > 1) stoneParts.push(withTone(buildBlock([L2 - 0.04, seatThick - 0.03, D2 - 0.04], [0, seatBottom + (seatThick - 0.03) / 2, 0]), -0.55));
+  {
+    const sx = chipCorner === 1 || chipCorner === 2 ? 1 : -1;
+    const sz = chipCorner < 2 ? 1 : -1;
+    const w = rng.range(0.08, 0.16), d = rng.range(0.06, 0.12);
+    stoneParts.push(withTone(buildBlock([w, PX * 0.6, d], [sx * (L2 / 2 - w / 2 + 4e-3), seatTop + 2e-3, sz * (D2 / 2 - d / 2 + 4e-3)]), 0.35));
+  }
+  if (p.model !== "gallery") {
+    const plinth = p.model === "meditation" ? 0 : 0.06;
+    if (plinth > 0) stoneParts.push(withTone(buildBlock([L2 - 0.08, plinth, D2 - 0.08], [0, plinth / 2, 0]), -0.4));
+  }
+  if (p.model === "sas") {
+    const backD = 0.12;
+    const zb = -D2 / 2 + backD / 2;
+    stoneParts.push(withTone(gridBlock([L2 - 0.24, 0.25, backD], [0, seatTop + 0.125, zb], { cell: 0.12 }), (x, y) => y > seatTop + 0.24 ? 0.12 : -0.05));
+    const strapX = rng.range(-0.35, 0.35) * L2;
+    const strapW = 0.07;
+    leatherParts.push(buildBlock([strapW, 0.26, backD + 0.02], [strapX, seatTop + 0.125, zb]));
+    leatherParts.push(buildBlock([strapW, 0.02, backD + 0.02], [strapX, seatTop + 0.255, zb]));
+    bronzeParts.push(withTone(buildBlock([strapW + 0.02, 0.05, PX * 0.4], [strapX, seatTop + 0.15, zb + backD / 2 + 0.012]), 0.3));
+    for (const s of [-1, 1]) {
+      const x = s * (L2 / 2 - 0.06);
+      bronzeParts.push(withTone(buildBlock([0.08, 0.2, D2 - 0.08], [x, seatTop + 0.1, 0.02]), -0.05));
+      bronzeParts.push(withTone(buildBlock([0.1, 0.04, D2 - 0.04], [x, seatTop + 0.22, 0.02]), 0.15));
+      const scroll = plain(new THREE31.CylinderGeometry(0.06, 0.06, 0.1, 8));
+      bronzeParts.push(orient(scroll, [x, seatTop + 0.19, D2 / 2 - 0.02], [1, 0, 0]));
+      bronzeParts.push(withTone(buildBlock([0.1, PX, PX * 0.5], [x, seatTop + 0.1, D2 / 2 - 0.02]), -0.6));
+    }
+  } else if (p.model === "gallery") {
+    const legH = seatBottom;
+    for (const s of [-1, 1]) {
+      const x = s * (L2 / 2 - 0.2) + rng.range(-0.02, 0.02);
+      bronzeParts.push(buildBlock([0.08, legH, D2 - 0.12], [x, legH / 2, 0], [0, 0, 0], { taper: -0.25 }));
+      bronzeParts.push(withTone(buildBlock([0.14, 0.04, D2 - 0.06], [x, 0.02, 0]), -0.1));
+      bronzeParts.push(withTone(buildBlock([0.12, PX * 0.6, D2 - 0.04], [x, legH - PX * 0.3, 0]), 0.15));
+    }
+  } else if (p.model === "meditation") {
+    for (const s of [-1, 1]) {
+      bronzeParts.push(withTone(buildBlock([0.1, 0.04, D2 - 0.06], [s * (L2 / 2 - 0.12), 0.02, 0]), 0.05));
+    }
+    const cw = L2 - 0.16 - rng.range(0, 0.1), cd = D2 - 0.06;
+    const cx = rng.range(-0.04, 0.04);
+    leatherParts.push(withTone(gridBlock([cw, 0.05, cd], [cx, seatTop + 0.025, 0], { cell: 0.1 }), (x, y) => y > seatTop + 0.04 ? 0.15 : -0.1));
+    leatherParts.push(withTone(buildBlock([cw - PX * 2, 0.025, cd - PX * 2], [cx, seatTop + 0.06, 0]), 0.2));
+    const buttons = Math.round(cw / 0.3);
+    for (let i = 0; i < buttons; i++) {
+      const x = cx - cw / 2 + (i + 0.5) * cw / buttons;
+      leatherParts.push(withTone(buildBlock([PX * 0.7, 6e-3, PX * 0.7], [x, seatTop + 0.074, 0]), -0.9));
+    }
+  } else {
+    for (const s of [-1, 1]) {
+      const x = s * (L2 / 2 - 0.22) + rng.range(-0.04, 0.04);
+      const y = seatTop - 0.16;
+      bronzeParts.push(withTone(buildBlock([0.1, 0.08, PX * 0.4], [x, y, D2 / 2 + PX * 0.2]), -0.05));
+      const r = ring({ radius: 0.05, height: PX * 0.8, thickness: PX * 0.8, segments: 8 });
+      bronzeParts.push(withTone(orient(r, [x, y - 0.06, D2 / 2 + PX * 0.6], [0, 0, 1]), 0.15));
+    }
+    const ox = rng.range(-0.3, 0.3) * L2;
+    leatherParts.push(withTone(buildBlock([PX, seatTop * 0.6, 4e-3], [ox, seatTop * 0.62, D2 / 2 + 2e-3]), -0.2));
+    leatherParts.push(withTone(buildBlock([0.22, 3e-3, 0.1], [ox + 0.04, 15e-4, D2 / 2 + 0.06], [0, rng.range(-0.4, 0.4), 0]), -0.2));
+  }
+  const group = new THREE31.Group();
+  group.name = meta30.name;
+  const stoneMesh = new THREE31.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.07 }));
+  stoneMesh.name = "stone";
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+  group.add(stoneMesh);
+  if (bronzeParts.length) {
+    const bronze = new THREE31.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+    bronze.name = "bronze";
+    bronze.castShadow = true;
+    bronze.receiveShadow = true;
+    group.add(bronze);
+  }
+  if (leatherParts.length) {
+    const leather = new THREE31.Mesh(
+      mergeToned(leatherParts),
+      createToonMaterial({ ramp: FABRICS.tarredLeather.ramp, ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, crease: true, id: 31 })
+    );
+    leather.name = "leather";
+    leather.castShadow = true;
+    leather.receiveShadow = true;
+    group.add(leather);
+  }
+  const seatY = p.model === "meditation" ? seatTop + 0.07 : seatTop;
+  const places = Math.max(1, Math.floor((L2 - 0.2) / 0.6));
+  group.userData.seats = Array.from({ length: places }, (_, i) => ({
+    position: new THREE31.Vector3(-L2 / 2 + (i + 0.5) * L2 / places, seatY, 0.05),
+    facing: new THREE31.Vector3(0, 0, 1)
+  }));
+  group.userData.asset = { id: meta30.id, params: p };
+  return group;
+}
+
+// src/assets/furniture/storage/equipment-locker.js
+var equipment_locker_exports = {};
+__export(equipment_locker_exports, {
+  create: () => create31,
+  dispose: () => disposeObject,
+  meta: () => meta31,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE32 from "three";
+var MODELS6 = { locker: "Casier (6 compartiments)", "fuse-box": "Armoire \xE0 fusibles (24 fusibles)" };
+var DOORS2 = { closed: "Ferm\xE9es", ajar: "Une entrouverte", open: "Toutes ouvertes" };
+var SWITCHES = { on: "Sous tension", off: "Coup\xE9e" };
+var SIZES3 = { locker: [1.8, 2.2, 0.4], "fuse-box": [0.8, 1.8, 0.3] };
+var OILCLOTH = { ramp: ["#2a2117", "#4f3f2a", "#77623f", "#a08756"], ink: "#140f0a" };
+var PORCELAIN = { ramp: ["#4f4a44", "#8a8274", "#c4baa6", "#ebe2cf"], ink: "#24201b" };
+var params31 = {
+  seed: seedParam("Change le mat\xE9riel rang\xE9 et les cases vides, les aiguilles, la patine, la porte entrouverte, les fusibles grill\xE9s."),
+  model: choiceParam("Mod\xE8le", MODELS6, "Casier d'\xE9quipement du Sas, ou armoire \xE0 fusibles de la salle du C\u0153ur."),
+  doors: choiceParam("Portes", DOORS2, "Ferm\xE9es (par d\xE9faut), une entrouverte choisie par la graine, ou toutes ouvertes. Pilotable : group.userData.locker."),
+  power: choiceParam("Levier de coupure", SWITCHES, "Armoire \xE0 fusibles : levier lev\xE9 (sous tension) ou abaiss\xE9 (coup\xE9e).")
+};
+var meta31 = {
+  id: "furniture/storage/equipment-locker",
+  name: "Casier d'\xE9quipement",
+  nameEn: "Equipment locker",
+  category: "furniture",
+  subcategory: "storage",
+  description: "Casier mural du Complexe : caisson de bronze \xE0 portes grillag\xE9es de laiton, cadran et molette sur chaque porte, mat\xE9riel devin\xE9 derri\xE8re la grille. Casier du Sas (6 compartiments) ou armoire \xE0 fusibles du C\u0153ur (24 fusibles de porcelaine, levier de coupure). Portes ferm\xE9es par d\xE9faut, ouvertes une \xE0 une par le sc\xE9nario. Fiches SAS-07, COE-10.",
+  tags: [
+    "casier",
+    "armoire",
+    "vestiaire",
+    "fusibles",
+    "grillage",
+    "laiton",
+    "bronze",
+    "cadran",
+    "levier",
+    "porcelaine",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "rangement",
+    "pilotable",
+    "int\xE9rieur",
+    "locker",
+    "cabinet",
+    "fuse box",
+    "mesh door",
+    "brass",
+    "gauge",
+    "switch lever",
+    "porcelain fuses",
+    "ancient complex",
+    "ancient-tech",
+    "storage",
+    "scriptable",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-18",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du dos (le mur est en z = 0, les portes regardent +z)",
+  footprint: { radius: 1.45, height: 2.2 },
+  animated: ["locker"],
+  params: params31,
+  variants: variantsOf("model", params31.model)
+};
+function create31(given = {}) {
+  const p = resolveParams(meta31.params, given);
+  const fuse = p.model === "fuse-box";
+  const rng = createRng(p.seed * 7919 + 43);
+  const [W4, H2, D2] = SIZES3[p.model];
+  const bronzeParts = [];
+  const contentParts = [];
+  const t = 0.04;
+  const plinth = fuse ? 0.25 : 0.12;
+  const box3 = (size, pos, tone = 0) => bronzeParts.push(withTone(buildBlock(size, pos), tone));
+  box3([W4, H2 - plinth, t], [0, plinth + (H2 - plinth) / 2, t / 2], -0.55);
+  for (const s of [-1, 1]) box3([t, H2 - plinth, D2], [s * (W4 / 2 - t / 2), plinth + (H2 - plinth) / 2, D2 / 2], rng.range(-0.05, 0.05));
+  box3([W4 + 0.06, 0.06, D2 + 0.04], [0, H2 - 0.03, D2 / 2 + 0.01], 0.1);
+  box3([W4 - 0.08, plinth, D2 - 0.06], [0, plinth / 2, D2 / 2 - 0.02], -0.35);
+  box3([W4, t, D2], [0, plinth + t / 2, D2 / 2]);
+  bronzeParts.push(withTone(rivetRow([-W4 / 2 + 0.06, H2 - 0.03, D2 + 0.03], [W4 / 2 - 0.06, H2 - 0.03, D2 + 0.03], { spacing: 0.2, size: PX * 0.8 }), 0.25));
+  const cols = fuse ? 1 : 3;
+  const rows = fuse ? 1 : 2;
+  const innerW = W4 - 2 * t, innerH = H2 - plinth - 2 * t - 0.06;
+  const cellW = innerW / cols, cellH = innerH / rows;
+  const y0 = plinth + t;
+  for (let c = 1; c < cols; c++) box3([PX, innerH, D2 - 0.02], [-innerW / 2 + c * cellW, y0 + innerH / 2, D2 / 2], -0.1);
+  for (let r = 1; r < rows; r++) box3([innerW, PX * 1.2, D2 - 0.02], [0, y0 + r * cellH, D2 / 2], -0.1);
+  box3([innerW, 0.06, D2], [0, H2 - 0.09, D2 / 2], 0.05);
+  const zIn = t + 0.02;
+  const cells = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push({ x: -innerW / 2 + (c + 0.5) * cellW, y: y0 + r * cellH, w: cellW, h: cellH });
+  if (!fuse) {
+    for (const cell of cells) {
+      const kind = rng.pick(["empty", "coat", "coat", "boots", "coils"]);
+      const { x, y, w, h } = cell;
+      if (kind === "coat") {
+        contentParts.push(withTone(buildBlock([PX * 2, PX, PX], [x, y + h - 0.12, zIn + 0.1]), 0.3));
+        contentParts.push(withTone(buildBlock([w * 0.55, h * 0.62, 0.1], [x + rng.range(-0.04, 0.04), y + h - 0.16 - h * 0.31, zIn + 0.12], [0, 0, 0], { taper: -0.2 }), rng.range(-0.05, 0.15)));
+        contentParts.push(withTone(buildBlock([w * 0.6, PX * 0.6, 0.11], [x, y + h - 0.16 - h * 0.25, zIn + 0.12]), -0.4));
+      } else if (kind === "boots") {
+        for (const s of [-1, 1]) contentParts.push(withTone(buildBlock([0.1, 0.24, 0.16], [x + s * 0.08, y + 0.12, zIn + 0.12]), s > 0 ? 0.1 : -0.1));
+        contentParts.push(withTone(orient(plain(new THREE32.CylinderGeometry(0.05, 0.06, 0.16, 6)), [x, y + h * 0.55, zIn + 0.12], [0, 1, 0]), 0.4));
+      } else if (kind === "coils") {
+        const n = rng.int(2, 3);
+        for (let i = 0; i < n; i++) {
+          const g = plain(new THREE32.TorusGeometry(0.1, 0.035, 4, 8));
+          contentParts.push(withTone(orient(g, [x + (i - (n - 1) / 2) * 0.12, y + 0.1 + i * 0.05, zIn + 0.14], [0, 0, 1]), i % 2 ? -0.1 : 0.15));
+        }
+      }
+    }
+  } else {
+    const fx = 4, fy = 6;
+    for (let j = 0; j < fy; j++) {
+      const y = y0 + 0.18 + j * ((innerH - 0.36) / (fy - 1));
+      box3([innerW - 0.12, PX * 0.8, PX], [0, y, zIn + 0.03], 0.1);
+      for (let i = 0; i < fx; i++) {
+        const x = -innerW / 2 + 0.14 + i * ((innerW - 0.28) / (fx - 1));
+        const dead = rng.chance(0.12);
+        contentParts.push(withTone(buildBlock([PX * 2, PX * 1.2, 0.07], [x, y, zIn + 0.08]), dead ? -1.1 : rng.range(-0.05, 0.1)));
+      }
+    }
+  }
+  const brassParts = [];
+  const doorRanges = [];
+  let vertexCount = 0;
+  const zDoor = D2 + 0.012;
+  for (const cell of cells) {
+    const { x, y, w, h } = cell;
+    const dw = w - 0.02, dh = h - 0.02;
+    const left = x - dw / 2, cy = y + h / 2;
+    const parts = [];
+    const f = PX * 1.2;
+    parts.push(buildBlock([dw, f, 0.02], [x, cy - dh / 2 + f / 2, zDoor]));
+    parts.push(buildBlock([dw, f, 0.02], [x, cy + dh / 2 - f / 2, zDoor]));
+    parts.push(buildBlock([f, dh, 0.02], [left + f / 2, cy, zDoor]));
+    parts.push(buildBlock([f, dh, 0.02], [left + dw - f / 2, cy, zDoor]));
+    const step = PX * 2;
+    const nx = Math.floor((dw - 2 * f) / step), ny = Math.floor((dh - 2 * f) / step);
+    for (let i = 1; i < nx; i++) parts.push(withTone(buildBlock([PX * 0.5, dh - 2 * f, 8e-3], [left + f + i * ((dw - 2 * f) / nx), cy, zDoor]), -0.15));
+    for (let j = 1; j < ny; j++) parts.push(withTone(buildBlock([dw - 2 * f, PX * 0.5, 8e-3], [x, cy - dh / 2 + f + j * ((dh - 2 * f) / ny), zDoor + 6e-3]), -0.05));
+    const px = left + dw - f - 0.07;
+    const py = fuse ? cy + 0.1 : cy + dh * 0.12;
+    parts.push(withTone(buildBlock([0.13, 0.2, 0.012], [px, py, zDoor + 0.012]), 0.1));
+    const d = dial({ radius: PX * 1.1, position: [px, py + 0.04, zDoor + 0.018], normal: [0, 0, 1], ticks: 6, needle: rng.range(-2, 2), depth: PX * 0.3 });
+    parts.push(withTone(d.face, 0.6), withTone(d.marks, -1));
+    parts.push(withTone(orient(plain(new THREE32.CylinderGeometry(PX * 0.6, PX * 0.6, 0.03, 6)), [px, py - 0.05, zDoor + 0.02], [0, 0, 1]), 0.4));
+    for (const k of [-1, 1]) parts.push(withTone(buildBlock([PX, PX * 1.6, 0.03], [left, cy + k * dh * 0.36, zDoor]), -0.4));
+    const merged = mergeToned(parts.map((g) => g.attributes.aTone ? g : withTone(g, 0)));
+    const count = merged.attributes.position.count;
+    doorRanges.push({ start: vertexCount, count, hingeX: left, hingeZ: zDoor });
+    vertexCount += count;
+    brassParts.push(merged);
+  }
+  if (fuse) {
+    const l = lever({ length: 0.22, angle: p.power === "on" ? -0.5 : 2.2, position: [W4 / 2, H2 * 0.62, D2 * 0.55], normal: [1, 0, 0], width: PX });
+    bronzeParts.push(withTone(buildBlock([0.012, 0.32, 0.14], [W4 / 2 + 6e-3, H2 * 0.62, D2 * 0.55]), -0.15));
+    bronzeParts.push(withTone(l.rod, 0.15), withTone(l.knob, -0.5));
+    box3([0.24, 0.06, 0.01], [0, H2 - 0.12, D2 + 0.02], 0.3);
+  }
+  const group = new THREE32.Group();
+  group.name = meta31.name;
+  const body = new THREE32.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  body.name = "body";
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+  const brassGeometry = mergeToned(brassParts);
+  const doors = new THREE32.Mesh(brassGeometry, metalMaterial(METALS.blackenedBrass, { id: 31, tone: true }));
+  doors.name = "doors";
+  doors.castShadow = true;
+  group.add(doors);
+  if (contentParts.length) {
+    const entry = fuse ? PORCELAIN : OILCLOTH;
+    const content = new THREE32.Mesh(mergeToned(contentParts), createToonMaterial({ ramp: entry.ramp, ink: entry.ink, steps: [0.3, 0.55, 0.8], tone: true, crease: true, id: 32 }));
+    content.name = "content";
+    content.castShadow = true;
+    content.receiveShadow = true;
+    group.add(content);
+  }
+  const position = brassGeometry.attributes.position;
+  const normal = brassGeometry.attributes.normal;
+  const basePos = position.array.slice();
+  const baseNormal = normal.array.slice();
+  const MAX = THREE32.MathUtils.degToRad(105);
+  const open = doorRanges.map(() => 0);
+  const pose = (i) => {
+    const { start, count, hingeX, hingeZ } = doorRanges[i];
+    const a = -open[i] * MAX;
+    const c = Math.cos(a), s = Math.sin(a);
+    for (let k = start; k < start + count; k++) {
+      const x = basePos[k * 3] - hingeX, z = basePos[k * 3 + 2] - hingeZ;
+      position.setXYZ(k, hingeX + x * c + z * s, basePos[k * 3 + 1], hingeZ - x * s + z * c);
+      const nx = baseNormal[k * 3], nz = baseNormal[k * 3 + 2];
+      normal.setXYZ(k, nx * c + nz * s, baseNormal[k * 3 + 1], -nx * s + nz * c);
+    }
+    position.needsUpdate = true;
+    normal.needsUpdate = true;
+    brassGeometry.computeBoundingSphere();
+  };
+  const locker = {
+    count: doorRanges.length,
+    open,
+    setOpen(i, value) {
+      if (i < 0 || i >= open.length) return;
+      open[i] = THREE32.MathUtils.clamp(value, 0, 1);
+      pose(i);
+    },
+    setAll(value) {
+      for (let i = 0; i < open.length; i++) locker.setOpen(i, value);
+    }
+  };
+  if (p.doors === "open") locker.setAll(1);
+  else if (p.doors === "ajar") locker.setOpen(rng.int(0, open.length - 1), 0.35);
+  group.userData.locker = locker;
+  group.userData.asset = { id: meta31.id, params: p };
+  return group;
+}
+
+// src/assets/furniture/storage/travel-trunk.js
+var travel_trunk_exports = {};
+__export(travel_trunk_exports, {
+  create: () => create32,
+  dispose: () => disposeObject,
+  meta: () => meta32,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE33 from "three";
+var SIZES4 = { standard: "Malle (0,80 m)", small: "Coffret (0,50 m)", large: "Grande malle (1,10 m)" };
+var DIMS = { small: [0.5, 0.32, 0.3], standard: [0.8, 0.5, 0.45], large: [1.1, 0.62, 0.6] };
+var STATES5 = { closed: "Ferm\xE9e", ajar: "Entrouverte", open: "Ouverte" };
+var OPENNESS = { closed: 0, ajar: 0.22, open: 1 };
+var CONTENTS = { cassettes: "Cassettes de verre", tools: "Outils (lampe, cl\xE9, toile)", empty: "Vide" };
+var OPEN_ANGLE2 = 110 * Math.PI / 180;
+var LID = 0;
+var FIXED3 = 255;
+var OILCLOTH2 = { ramp: ["#2a2117", "#4f3f2a", "#77623f", "#a08756"], ink: "#140f0a" };
+var params32 = {
+  seed: seedParam("Change les planches et leurs tons, l'usure, l'\xE9tiquette (place et glyphe), une sangle d\xE9tach\xE9e, ce qui manque dans le contenu."),
+  state: choiceParam("Couvercle", STATES5, "Ferm\xE9, entrouvert ou ouvert \xE0 110\xB0. Pilotable : group.userData.trunk.setOpen(t)."),
+  size: choiceParam("Taille", SIZES4, "Coffret (0,50 \xD7 0,32 \xD7 0,30 m), malle (0,80 \xD7 0,50 \xD7 0,45 m) ou grande malle (1,10 \xD7 0,62 \xD7 0,60 m)."),
+  content: choiceParam("Contenu", CONTENTS, "Ce qu'on voit quand elle est ouverte : des cassettes de verre rang\xE9es, des outils (lampe portative, cl\xE9, rouleau de toile), ou rien.")
+};
+var meta32 = {
+  id: "furniture/storage/travel-trunk",
+  name: "Malle de transport",
+  nameEn: "Travel trunk",
+  category: "furniture",
+  subcategory: "storage",
+  description: "Malle du Complexe en bois noirci \xE0 couvercle bomb\xE9, corni\xE8res et sangles de laiton, serrure et \xE9tiquette grav\xE9e. Ferm\xE9e, entrouverte ou ouverte sur son feutre et son casier, avec des cassettes de verre ou des outils. Coffret, malle ou grande malle. Fiche SAS-13.",
+  tags: [
+    "malle",
+    "coffre",
+    "bagage",
+    "couvercle",
+    "bois noirci",
+    "laiton",
+    "sangles",
+    "serrure",
+    "\xE9tiquette",
+    "cassettes",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "rangement",
+    "pilotable",
+    "int\xE9rieur",
+    "trunk",
+    "chest",
+    "luggage",
+    "lid",
+    "blackened wood",
+    "brass",
+    "straps",
+    "lock",
+    "tag",
+    "data cassettes",
+    "ancient complex",
+    "ancient-tech",
+    "storage",
+    "scriptable",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-18",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; la serrure regarde +z, les charni\xE8res sont derri\xE8re (\u2212z)",
+  footprint: { radius: 0.6, height: 0.9 },
+  animated: ["trunk"],
+  params: params32,
+  variants: variantsOf("state", params32.state)
+};
+function create32(given = {}) {
+  const p = resolveParams(meta32.params, given);
+  const rng = createRng(p.seed * 7919 + 59);
+  const [W4, D2, H2] = DIMS[p.size];
+  const bodyH = H2 * 0.7;
+  const lidH = H2 - bodyH;
+  const skirt = lidH * rng.range(0.4, 0.62);
+  const rise = lidH - skirt;
+  const t = 0.035;
+  const s = W4 / 0.8;
+  const wood = [];
+  const metal = [];
+  const content = [];
+  const hinge = new THREE33.Vector3(0, bodyH, -D2 / 2);
+  const planks = rng.int(3, 4);
+  const inward = (cx, cz) => (x, y, z, nx, ny, nz) => nx * (x - cx) + nz * (z - cz) < -0.01 ? -0.42 : 0;
+  const plankTone = () => rng.range(-0.09, 0.09);
+  for (let i = 0; i < planks; i++) {
+    const y0 = bodyH * i / planks, y1 = bodyH * (i + 1) / planks;
+    const h = y1 - y0 - 6e-3;
+    const y = (y0 + y1) / 2;
+    for (const side of [-1, 1]) {
+      const front = buildBlock([W4, h, t], [0, y, side * (D2 / 2 - t / 2)]);
+      const toneF = plankTone();
+      wood.push([withTone(front, (x, yy, z, nx, ny, nz) => toneF + inward(0, 0)(x, yy, z, nx, ny, nz)), FIXED3]);
+      const end = buildBlock([t, h, D2 - 2 * t], [side * (W4 / 2 - t / 2), y, 0]);
+      const toneE = plankTone();
+      wood.push([withTone(end, (x, yy, z, nx, ny, nz) => toneE + inward(0, 0)(x, yy, z, nx, ny, nz)), FIXED3]);
+    }
+  }
+  wood.push([withTone(buildBlock([W4 - 2 * t, 0.03, D2 - 2 * t], [0, 0.03, 0]), -0.48), FIXED3]);
+  const wall = -W4 / 2 + t + (W4 - 2 * t) * 0.32;
+  wood.push([withTone(buildBlock([0.02, bodyH * 0.55, D2 - 2 * t], [wall, 0.03 + bodyH * 0.275, 0]), -0.2), FIXED3]);
+  const archY = (z) => bodyH + skirt + rise * (1 - (2 * z / D2) ** 2);
+  for (const side of [-1, 1]) {
+    wood.push([withTone(buildBlock([W4, skirt, t], [0, bodyH + skirt / 2, side * (D2 / 2 - t / 2)]), plankTone()), LID]);
+  }
+  const slats = p.size === "small" ? 4 : 6;
+  for (let i = 0; i < slats; i++) {
+    const z0 = -D2 / 2 + D2 * i / slats, z1 = -D2 / 2 + D2 * (i + 1) / slats;
+    const a = new THREE33.Vector3(0, archY(z0), z0), b = new THREE33.Vector3(0, archY(z1), z1);
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    const slat = buildBlock([W4, t, len + 4e-3], [0, 0, 0], [Math.atan2(-dir.y, dir.z), 0, 0]);
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const n = new THREE33.Vector3(0, dir.z, -dir.y).normalize();
+    slat.translate(mid.x, mid.y - n.y * t / 2, mid.z - n.z * t / 2);
+    const tone = plankTone() + (Math.abs(z0 + z1) < D2 * 0.4 ? 0.05 : 0);
+    wood.push([withTone(slat, (x, y, z, nx, ny) => ny < -0.5 ? -0.45 : tone), LID]);
+  }
+  for (const side of [-1, 1]) {
+    const shape = new THREE33.Shape();
+    shape.moveTo(-D2 / 2 + t, 0);
+    shape.lineTo(D2 / 2 - t, 0);
+    for (let k = 0; k <= 8; k++) {
+      const z = D2 / 2 - t - (D2 - 2 * t) * k / 8;
+      shape.lineTo(z, archY(z) - bodyH - t * 0.8);
+    }
+    shape.closePath();
+    const cap = plain(new THREE33.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 1 }));
+    cap.rotateY(-Math.PI / 2);
+    cap.translate(side > 0 ? W4 / 2 : -W4 / 2 + t, bodyH, 0);
+    wood.push([withTone(cap, plankTone()), LID]);
+  }
+  wood.push([withTone(buildBlock([W4 - 2 * t, 0.012, D2 - 2 * t], [0, bodyH + 8e-3, 0]), -0.45), LID]);
+  const c = 0.06 * s;
+  const brass2 = (g, tone, part = FIXED3) => metal.push([withTone(g, tone), part]);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      brass2(buildBlock([c + 0.012, c, c + 0.012], [sx * (W4 / 2 - c / 2 + 6e-3), c / 2, sz * (D2 / 2 - c / 2 + 6e-3)]), 0.12);
+      brass2(buildBlock([c + 0.012, c, c + 0.012], [sx * (W4 / 2 - c / 2 + 6e-3), bodyH - c / 2, sz * (D2 / 2 - c / 2 + 6e-3)]), 0.12);
+      brass2(buildBlock([c + 0.012, skirt + 6e-3, c + 0.012], [sx * (W4 / 2 - c / 2 + 6e-3), bodyH + skirt / 2, sz * (D2 / 2 - c / 2 + 6e-3)]), 0.18, LID);
+    }
+  }
+  const detached = rng.chance(0.3) ? rng.int(0, 1) : -1;
+  const strapW = 0.05 * s, strapT = 0.012;
+  const strapU = rng.range(0.2, 0.32);
+  [-strapU, strapU].forEach((u, i) => {
+    const x = u * W4;
+    brass2(buildBlock([strapW, bodyH - 0.02, strapT], [x, bodyH / 2, -D2 / 2 - strapT / 2]), -0.05);
+    if (i !== detached) {
+      brass2(buildBlock([strapW, bodyH - 0.02, strapT], [x, bodyH / 2, D2 / 2 + strapT / 2]), -0.05);
+      const buckle = ring({ radius: 0.025 * s, height: strapT * 1.5, thickness: PX * 0.6, segments: 4 });
+      buckle.rotateX(Math.PI / 2);
+      buckle.rotateZ(Math.PI / 4);
+      buckle.translate(x, bodyH - 0.07 * s, D2 / 2 + strapT * 1.2);
+      brass2(buckle, 0.3);
+    }
+    const pts = [[-D2 / 2, bodyH], [-D2 / 2, bodyH + skirt]];
+    for (let k = 0; k <= 8; k++) {
+      const z = -D2 / 2 + D2 * k / 8;
+      pts.push([z, archY(z)]);
+    }
+    pts.push([D2 / 2, bodyH + skirt]);
+    if (i !== detached) pts.push([D2 / 2, bodyH]);
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1];
+      const dz = b[0] - a[0], dy = b[1] - a[1];
+      const l = Math.hypot(dz, dy) || 1;
+      const nz = -dy / l, ny = dz / l;
+      const off = (pt) => new THREE33.Vector3(x, pt[1] + ny * strapT / 2, pt[0] + nz * strapT / 2);
+      brass2(beam(off(a), off(b), strapT, strapW, 0, new THREE33.Vector3(1, 0, 0)), -0.05, LID);
+    }
+    if (i === detached) {
+      brass2(beam(new THREE33.Vector3(x, bodyH + 0.01, D2 / 2 + strapT), new THREE33.Vector3(x + 0.05, bodyH - 0.16 * s, D2 / 2 + 0.05), strapT, strapW, 0, new THREE33.Vector3(1, 0, 0)), -0.12, LID);
+    }
+  });
+  brass2(buildBlock([0.09 * s, 0.1 * s, 0.014], [0, bodyH - 0.06 * s, D2 / 2 + 7e-3]), 0.28);
+  brass2(buildBlock([PX * 0.6, PX * 1.1, 6e-3], [0, bodyH - 0.07 * s, D2 / 2 + 0.016]), -0.9);
+  brass2(buildBlock([0.045 * s, skirt * 0.9 + 0.03 * s, 0.014], [0, bodyH + skirt * 0.45 - 0.015 * s, D2 / 2 + 9e-3]), 0.22, LID);
+  const labelAt = rng.pick(["left", "right", "end"]);
+  const lw = 0.13 * s, lh = 0.075 * s;
+  const glyph = straightGlyphRuns(rng, 5, 2);
+  const label = (cx, cy, cz, rotY) => {
+    const m = new THREE33.Matrix4().makeRotationY(rotY).setPosition(cx, cy, cz);
+    brass2(buildBlock([lw, lh, 8e-3], [0, 0, 0]).applyMatrix4(m), 0.32);
+    const cell = (lw - 0.02) / 5;
+    for (const [col, row, n] of glyph) {
+      brass2(buildBlock([n * cell, cell * 0.8, 4e-3], [-lw / 2 + 0.01 + (col + n / 2) * cell, (0.5 - row) * cell, 5e-3]).applyMatrix4(m), -0.85);
+    }
+  };
+  if (labelAt === "end") label(W4 / 2 + 5e-3, bodyH * 0.5, 0, Math.PI / 2);
+  else label((labelAt === "left" ? -1 : 1) * W4 * 0.15, bodyH * 0.5, D2 / 2 + 5e-3, 0);
+  for (const sx of [-1, 1]) {
+    const x = sx * (W4 / 2 + 0.012);
+    if (labelAt === "end" && sx > 0) continue;
+    for (const sz of [-1, 1]) brass2(buildBlock([0.025, 0.04, 0.025], [x, bodyH * 0.72, sz * 0.07 * s]), 0.1);
+    brass2(beam(new THREE33.Vector3(x + sx * 0.02, bodyH * 0.72 - 0.02, -0.08 * s), new THREE33.Vector3(x + sx * 0.02, bodyH * 0.72 - 0.02, 0.08 * s), PX * 0.7, PX * 0.7), 0.25);
+  }
+  if (rng.chance(0.5)) {
+    const y = bodyH * rng.range(0.38, 0.5);
+    for (const side of [-1, 1]) {
+      brass2(buildBlock([W4 + 8e-3, 0.03 * s, 8e-3], [0, y, side * (D2 / 2 + 4e-3)]), 0.02);
+      brass2(buildBlock([8e-3, 0.03 * s, D2 + 8e-3], [side * (W4 / 2 + 4e-3), y, 0]), 0.02);
+    }
+  }
+  for (const u of [-0.36, 0.36]) brass2(buildBlock([0.07 * s, 0.06, 0.016], [u * W4, bodyH, -D2 / 2 - 9e-3]), 0.05);
+  let contentRamp = null;
+  if (p.content === "cassettes") {
+    contentRamp = GLASSES.cyan;
+    const x0 = wall + 0.02, x1 = W4 / 2 - t - 0.01;
+    const cw = 0.11 * Math.min(1, s), cd = 0.15 * Math.min(1, s);
+    const cols = Math.max(1, Math.floor((x1 - x0) / (cw + 0.012)));
+    const rows = Math.max(1, Math.floor((D2 - 2 * t - 0.02) / (cd + 0.012)));
+    for (let r = 0; r < rows; r++) {
+      for (let q = 0; q < cols; q++) {
+        if (rng.chance(0.15)) continue;
+        const x = x0 + (q + 0.5) * ((x1 - x0) / cols);
+        const z = -D2 / 2 + t + 0.01 + (r + 0.5) * ((D2 - 2 * t - 0.02) / rows);
+        const stack = rng.int(1, 2);
+        for (let k = 0; k < stack; k++) {
+          content.push([withTone(buildBlock([cw, 0.028, cd], [x, 0.045 + 0.014 + k * 0.03, z]), rng.range(-0.15, 0.15)), FIXED3]);
+          brass2(buildBlock([cw * 0.4, 6e-3, PX * 0.8], [x, 0.045 + 0.03 + k * 0.03, z + cd / 2 - PX]), 0.2);
+        }
+      }
+    }
+    for (let k = 0; k < 2; k++) content.push([withTone(buildBlock([0.03, 0.12 * s, cd], [-W4 / 2 + t + 0.03 + k * 0.045, 0.045 + 0.06 * s, 0]), 0.1 - k * 0.2), FIXED3]);
+  } else if (p.content === "tools") {
+    contentRamp = OILCLOTH2;
+    const roll = plain(new THREE33.CylinderGeometry(0.05 * s, 0.05 * s, (W4 / 2 - wall) * 0.8, 6));
+    roll.rotateZ(Math.PI / 2);
+    roll.translate((wall + W4 / 2) / 2, 0.045 + 0.05 * s, -D2 * 0.22);
+    content.push([withTone(roll, (x) => Math.abs(x - (wall + W4 / 2) / 2) % 0.12 < 0.02 ? -0.4 : 0), FIXED3]);
+    const lamp = plain(new THREE33.CylinderGeometry(0.022, 0.022, 0.2 * s, 6));
+    lamp.rotateZ(Math.PI / 2);
+    lamp.rotateY(rng.range(-0.4, 0.4));
+    lamp.translate((wall + W4 / 2) / 2, 0.06, D2 * 0.12);
+    brass2(lamp, -0.3);
+    const head = plain(new THREE33.CylinderGeometry(0.045, 0.035, 0.06, 8));
+    head.rotateZ(Math.PI / 2);
+    head.translate((wall + W4 / 2) / 2 + 0.12 * s, 0.07, D2 * 0.12);
+    brass2(head, 0.3);
+    const wx = -W4 / 2 + t + 0.06;
+    brass2(beam(new THREE33.Vector3(wx, 0.055, -D2 * 0.25), new THREE33.Vector3(wx + 0.02, 0.055, D2 * 0.2), PX * 0.8, PX * 0.6), 0.05);
+    const jaw = ring({ radius: 0.025, height: PX * 0.6, thickness: PX * 0.7, segments: 6 });
+    jaw.translate(wx + 0.02, 0.05, D2 * 0.22);
+    brass2(jaw, 0.15);
+  }
+  const group = new THREE33.Group();
+  group.name = meta32.name;
+  const woodMerged = mergeParts(wood);
+  const woodMat = createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, pattern: "speckle", patternParams: [16, 0.05, 0.12, 1], seed: rng.int(0, 96), id: 20 });
+  const woodMesh = new THREE33.Mesh(woodMerged.geometry, woodMat);
+  woodMesh.name = "wood";
+  const metalMerged = mergeParts(metal);
+  const metalMesh = new THREE33.Mesh(metalMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 21, tone: true }));
+  metalMesh.name = "brass";
+  for (const mesh of [woodMesh, metalMesh]) {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  if (content.length) {
+    const ramp = contentRamp ?? FABRICS.felt;
+    const contentMesh = new THREE33.Mesh(mergeParts(content).geometry, createToonMaterial({ ramp: ramp.ramp, ink: ramp.ink, tone: true, crease: true, id: 22 }));
+    contentMesh.name = "content";
+    contentMesh.castShadow = true;
+    contentMesh.receiveShadow = true;
+    group.add(contentMesh);
+  }
+  const rigs = [createRigidParts(woodMerged.geometry, woodMerged.partOf, 1), createRigidParts(metalMerged.geometry, metalMerged.partOf, 1)];
+  const tmp = new THREE33.Matrix4();
+  let shown = -1;
+  const pose = (u) => {
+    if (Math.abs(u - shown) < 1e-4) return;
+    shown = u;
+    for (const rig of rigs) {
+      const m = rig.matrices[LID];
+      m.makeTranslation(0, hinge.y, hinge.z);
+      m.multiply(tmp.makeRotationX(-OPEN_ANGLE2 * u));
+      m.multiply(tmp.makeTranslation(0, -hinge.y, -hinge.z));
+      rig.apply();
+    }
+  };
+  const ease2 = (x) => x * x * (3 - 2 * x);
+  let tween = null;
+  const trunk = {
+    openness: OPENNESS[p.state],
+    setOpen(u) {
+      tween = null;
+      trunk.openness = THREE33.MathUtils.clamp(u, 0, 1);
+      pose(trunk.openness);
+    },
+    open() {
+      tween = { from: trunk.openness, to: 1, start: sharedUniforms.uTime.value };
+    },
+    close() {
+      tween = { from: trunk.openness, to: 0, start: sharedUniforms.uTime.value };
+    }
+  };
+  pose(trunk.openness);
+  const baseUpdate = group.updateMatrixWorld.bind(group);
+  group.updateMatrixWorld = (force) => {
+    if (tween) {
+      const k = Math.min(1, (sharedUniforms.uTime.value - tween.start) / (1.2 * Math.abs(tween.to - tween.from) || 1));
+      trunk.openness = tween.from + (tween.to - tween.from) * ease2(k);
+      if (k >= 1) tween = null;
+      pose(trunk.openness);
+    }
+    baseUpdate(force);
+  };
+  group.userData.trunk = trunk;
+  group.userData.asset = { id: meta32.id, params: p };
+  return group;
+}
+
+// src/assets/props/decor/glyph-plaque.js
+var glyph_plaque_exports = {};
+__export(glyph_plaque_exports, {
+  create: () => create33,
+  dispose: () => disposeObject,
+  meta: () => meta33,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE34 from "three";
+var MODELS7 = {
+  inscription: "Inscription (1,2 \xD7 0,8 m)",
+  direction: "Direction (fl\xE8che et num\xE9ro de salle)",
+  dedication: "D\xE9dicace (inclin\xE9e, au sol)",
+  warning: "Avertissement (glyphe rouge)"
+};
+var SIZES5 = { inscription: [1.2, 0.8], direction: [0.6, 0.3], dedication: [1, 0.6], warning: [0.3, 0.2] };
+var ARROWS = { right: "Vers la droite", left: "Vers la gauche", none: "Sans fl\xE8che" };
+var params33 = {
+  seed: seedParam("Change le texte en glyphes et la longueur des lignes, l'usure, le plot qui manque."),
+  model: choiceParam("Mod\xE8le", MODELS7, "Plaque d'inscription du Sas, de direction (galerie), de d\xE9dicace (Oracle) ou d'avertissement (C\u0153ur)."),
+  room: numberParam("Salle", 1, 1, 10, "Plaque de direction : num\xE9ro de la salle d'\xE9tude (traits : couch\xE9 = 5, debout = 1).", { step: 1 }),
+  arrow: choiceParam("Fl\xE8che", ARROWS, "Plaque de direction : sens de la fl\xE8che."),
+  height: numberParam("Hauteur", 1.6, 0.3, 4, "Plaques murales : hauteur du centre de la plaque.", { step: 0.05, unit: "m" })
+};
+var meta33 = {
+  id: "props/decor/glyph-plaque",
+  name: "Plaque \xE0 glyphes",
+  nameEn: "Glyph plaque",
+  category: "props",
+  subcategory: "decor",
+  description: "Plaque de m\xE9tal du Complexe tenue par quatre plots, grav\xE9e de glyphes en creux (vert-de-gris au fond des traits). Inscription de bronze du Sas (5 \xE0 7 lignes), plaque de direction en laiton (fl\xE8che et num\xE9ro de salle en traits), plaque de d\xE9dicace inclin\xE9e au pied de l'Oracle, ou plaque d'avertissement au glyphe rouge lumineux. Fiches SAS-14, GAL-06, ORA-12, COE-15.",
+  tags: [
+    "plaque",
+    "inscription",
+    "glyphes",
+    "gravure",
+    "signal\xE9tique",
+    "direction",
+    "fl\xE8che",
+    "d\xE9dicace",
+    "avertissement",
+    "bronze",
+    "laiton",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "d\xE9coration",
+    "int\xE9rieur",
+    "plaque sign",
+    "engraved glyphs",
+    "signage",
+    "wayfinding",
+    "arrow",
+    "dedication",
+    "warning sign",
+    "brass",
+    "ancient complex",
+    "ancient-tech",
+    "decoration",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-18",
+  units: "1 unit\xE9 = 1 m\xE8tre ; plaques murales : origine au sol au pied du mur (mur en z = 0, la plaque regarde +z), centre \xE0 `height` ; d\xE9dicace : origine au sol, au centre du socle, la plaque penche vers +z",
+  footprint: { radius: 0.75, height: 2 },
+  animated: [],
+  params: params33,
+  variants: variantsOf("model", params33.model)
+};
+function create33(given = {}) {
+  const p = resolveParams(meta33.params, given);
+  const rng = createRng(p.seed * 7919 + 83);
+  const [W4, H2] = SIZES5[p.model];
+  const T2 = p.model === "warning" || p.model === "direction" ? 0.02 : 0.03;
+  const parts = [];
+  const glowParts = [];
+  const engrave = -0.95;
+  parts.push(withTone(buildBlock([W4, H2, T2 - 6e-3], [0, 0, (T2 - 6e-3) / 2]), 0.15));
+  const face = plain(new THREE34.PlaneGeometry(W4 - PX, H2 - PX, Math.max(2, Math.round(W4 / 0.1)), Math.max(2, Math.round(H2 / 0.1))));
+  face.translate(0, 0, T2 - 3e-3);
+  const wearX = rng.range(-0.3, 0.3) * W4, wearY = rng.range(-0.3, 0.3) * H2;
+  parts.push(withTone(face, (x, y) => -0.15 + 0.3 * Math.max(0, 1 - Math.hypot((x - wearX) / (W4 * 0.4), (y - wearY) / (H2 * 0.5)))));
+  const zf = T2 + 1e-3;
+  const inset = Math.min(0.06, H2 * 0.15);
+  const missing = p.model !== "warning" && rng.chance(0.3) ? rng.int(0, 3) : -1;
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], k) => {
+    const x = sx * (W4 / 2 - inset), y = sy * (H2 / 2 - inset);
+    if (k === missing) parts.push(withTone(buildBlock([PX * 0.7, PX * 0.7, 3e-3], [x, y, zf]), -1));
+    else parts.push(withTone(orient(plain(new THREE34.CylinderGeometry(Math.min(PX * 0.6, H2 * 0.07), Math.min(PX * 0.7, H2 * 0.08), 0.02, 6)), [x, y, zf + 8e-3], [0, 0, 1]), 0.4));
+  });
+  const line = (length, y, pixel) => {
+    const strip = glyphStrip(rng, { length, rows: 2, pixel, depth: 2e-3 });
+    strip.translate(rng.range(-0.02, 0.02) * W4, y - pixel, zf - 1e-3);
+    parts.push(withTone(strip, engrave));
+  };
+  if (p.model === "inscription" || p.model === "dedication") {
+    const lines = p.model === "inscription" ? rng.int(5, 7) : rng.int(3, 4);
+    const pixel = PX * 0.5;
+    const usable = H2 - 2 * inset - 0.06;
+    const gap = Math.min(0.12, usable / lines);
+    for (let i = 0; i < lines; i++) {
+      const y = usable / 2 - gap * (i + 0.5);
+      const full = W4 - 2 * inset - 0.12;
+      const length = i === 0 ? full * rng.range(0.4, 0.6) : i === lines - 1 ? full * rng.range(0.3, 0.7) : full * rng.range(0.8, 1);
+      line(length, y, pixel);
+      if (i === 0) parts.push(
+        // filet gravé sous le titre
+        withTone(buildBlock([full, PX * 0.4, 2e-3], [0, y - gap * 0.5, zf - 1e-3]), engrave)
+      );
+    }
+  } else if (p.model === "direction") {
+    const sign = p.arrow === "left" ? -1 : 1;
+    const ax = p.arrow === "none" ? 0 : -sign * W4 * 0.18;
+    if (p.arrow !== "none") {
+      parts.push(withTone(buildBlock([PX * 5, PX, 2e-3], [ax, 0, zf]), engrave));
+      for (let k = 1; k <= 2; k++) {
+        for (const s of [-1, 1]) parts.push(withTone(buildBlock([PX, PX, 2e-3], [ax + sign * (PX * 2.5 - k * PX), s * k * PX, zf]), engrave));
+      }
+    }
+    const nx = p.arrow === "none" ? 0 : sign * W4 * 0.2;
+    const room = Math.round(p.room);
+    const fives = Math.floor(room / 5), ones = room % 5;
+    let y = PX * 1.5;
+    for (let i = 0; i < fives; i++, y -= PX * 1.5) parts.push(withTone(buildBlock([PX * 4, PX * 0.8, 2e-3], [nx, y, zf]), engrave));
+    if (ones) {
+      const top = fives ? y + PX * 0.5 : PX * 1.5;
+      const h = fives ? PX * 2 : PX * 4;
+      for (let i = 0; i < ones; i++) parts.push(withTone(buildBlock([PX * 0.8, h, 2e-3], [nx + (i - (ones - 1) / 2) * PX * 1.5, top - h / 2, zf]), engrave));
+    }
+    line(W4 * 0.5, -H2 / 2 + inset + PX * 0.6, PX * 0.35);
+  } else {
+    const g = [];
+    const s = H2 / 9;
+    g.push(buildBlock([s, s * 3.2, 4e-3], [-s * 0.5, s * 1.4, zf + 1e-3]));
+    g.push(buildBlock([s * 2, s, 4e-3], [0, 0, zf + 1e-3]));
+    g.push(buildBlock([s, s * 1.6, 4e-3], [s * 0.5, -s * 1.3, zf + 1e-3]));
+    g.push(buildBlock([s, s, 4e-3], [s * 2.2, -s * 2.6, zf + 1e-3]));
+    parts.push(withTone(buildBlock([W4 - inset * 2.4, PX * 0.3, 2e-3], [0, H2 / 2 - inset * 0.6, zf]), engrave));
+    parts.push(withTone(buildBlock([W4 - inset * 2.4, PX * 0.3, 2e-3], [0, -H2 / 2 + inset * 0.6, zf]), engrave));
+    glowParts.push(...g);
+  }
+  const group = new THREE34.Group();
+  group.name = meta33.name;
+  let frame;
+  if (p.model === "dedication") {
+    const tilt = THREE34.MathUtils.degToRad(35);
+    const base = 0.22;
+    const c = Math.cos(tilt), s = Math.sin(tilt);
+    frame = faceMatrix(new THREE34.Vector3(0, base + H2 / 2 * s, 0), new THREE34.Vector3(0, c, s));
+    for (const g of parts) g.applyMatrix4(frame);
+    const hx = W4 / 2 - 0.02, zf0 = H2 / 2 * c - 0.02, zb0 = -(H2 / 2) * c + 0.02;
+    const top = (x, z) => base + H2 / 2 * s - z * Math.tan(tilt) - 0.012 / c;
+    parts.push(withTone(plain(buildPrism([[-hx, zb0], [hx, zb0], [hx, zf0], [-hx, zf0]], 0.04, top)), -0.25));
+    parts.push(withTone(buildBlock([W4 + 0.1, 0.04, H2 * c + 0.1], [0, 0.02, 0]), -0.45));
+  } else {
+    frame = new THREE34.Matrix4().makeTranslation(0, p.height, 4e-3);
+    for (const g of parts) g.applyMatrix4(frame);
+  }
+  for (const g of glowParts) g.applyMatrix4(frame);
+  const metalEntry = p.model === "direction" || p.model === "warning" ? METALS.blackenedBrass : METALS.patinatedBronze;
+  const metal = new THREE34.Mesh(mergeToned(parts), metalMaterial(metalEntry, { id: 30, tone: true }));
+  metal.name = "plaque";
+  metal.castShadow = true;
+  metal.receiveShadow = true;
+  group.add(metal);
+  if (glowParts.length) {
+    const glow = new THREE34.Mesh(mergeToned(glowParts), glowMaterial("alarm", { level: 3, id: 40 }));
+    glow.name = "glyph";
+    group.add(glow);
+  }
+  group.userData.asset = { id: meta33.id, params: p };
+  return group;
+}
+
+// src/assets/props/machines/copper-pipe.js
+var copper_pipe_exports = {};
+__export(copper_pipe_exports, {
+  create: () => create34,
+  dispose: () => disposeObject,
+  meta: () => meta34,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE35 from "three";
+var PIECES2 = { straight: "Droit (2 m)", elbow: "Coude \xE0 90\xB0", tee: "Raccord en T", cap: "Bout bouch\xE9" };
+var SIZES6 = { wall: "Tuyau mural (\xD8 0,12 m)", giant: "Tuyau g\xE9ant (\xD8 0,8 m)" };
+var MOUNTS4 = { wall: "Contre un mur", floor: "Sur des berceaux au sol" };
+var SPEC2 = {
+  wall: { r: 0.06, sides: 6, bend: 0.25, gap: 0.08 },
+  giant: { r: 0.4, sides: 14, bend: 0.9, gap: 0.12 }
+};
+var params34 = {
+  seed: seedParam("Change la place des coulures, un collier manquant, un manchon de r\xE9paration, les tons du cuivre."),
+  piece: choiceParam("Pi\xE8ce", PIECES2, "Droit de 2 m, coude \xE0 90\xB0 (qui monte), raccord en T (branche vers le haut) ou bout bouch\xE9."),
+  size: choiceParam("Taille", SIZES6, "Tuyau mural du Sas (colliers de bronze) ou tuyau g\xE9ant de la salle du C\u0153ur (brides de laiton boulonn\xE9es)."),
+  mount: choiceParam("Pose", MOUNTS4, "Contre un mur (pattes de fixation vers z = 0) ou sur des berceaux au sol."),
+  height: numberParam("Hauteur", 1.8, 0.2, 6, "Hauteur de l'axe du tuyau.", { step: 0.1, unit: "m" })
+};
+var meta34 = {
+  id: "props/machines/copper-pipe",
+  name: "Tuyau de cuivre",
+  nameEn: "Copper pipe",
+  category: "props",
+  subcategory: "machines",
+  description: "Tuyau de cuivre oxyd\xE9 du Complexe, vert d'oxyde avec des coulures, en pi\xE8ces de 2 m qui s'assemblent : droit, coude, raccord en T, bout bouch\xE9. Tuyau mural \xE0 colliers de bronze, ou tuyau g\xE9ant \xE0 brides de laiton boulonn\xE9es ; contre un mur ou sur des berceaux. Fiches SAS-09, COE-07.",
+  tags: [
+    "tuyau",
+    "conduite",
+    "canalisation",
+    "cuivre",
+    "oxyde",
+    "coude",
+    "raccord",
+    "bride",
+    "collier",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "r\xE9seau",
+    "modulaire",
+    "int\xE9rieur",
+    "pipe",
+    "pipeline",
+    "copper",
+    "verdigris",
+    "elbow",
+    "tee",
+    "flange",
+    "pipe clamp",
+    "ancient complex",
+    "ancient-tech",
+    "network",
+    "modular",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-17",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol (au pied du mur pour la pose murale : le mur est en z = 0) ; l'axe court selon x de \u22121 \xE0 +1 \xE0 la hauteur `height` ; le coude et le T montent vers +y en x = 0",
+  footprint: { radius: 1.4, height: 3.3 },
+  animated: [],
+  params: params34,
+  variants: variantsOf("piece", params34.piece)
+};
+function create34(given = {}) {
+  const p = resolveParams(meta34.params, given);
+  const { r, sides, bend, gap } = SPEC2[p.size];
+  const giant = p.size === "giant";
+  const wear = createRng(p.seed * 7919 + 17);
+  const H2 = Math.max(p.height, r + 0.05);
+  const zc = p.mount === "wall" ? r + gap : 0;
+  const at = (x, y) => new THREE35.Vector3(x, H2 + y, zc);
+  const runs = [];
+  if (p.piece === "straight") runs.push([at(-1, 0), at(1, 0)]);
+  else if (p.piece === "cap") runs.push([at(-1, 0), at(0.2, 0)]);
+  else if (p.piece === "tee") runs.push([at(-1, 0), at(1, 0)], [at(0, 0), at(0, 1)]);
+  else {
+    const arc = [at(-1, 0)];
+    for (let k = 0; k <= 8; k++) {
+      const a = k / 8 * (Math.PI / 2);
+      arc.push(at(-bend + Math.sin(a) * bend, bend - Math.cos(a) * bend));
+    }
+    arc.push(at(0, 1));
+    runs.push(arc);
+  }
+  const copperParts = [];
+  const streakSeed = wear.next() * 100;
+  for (const points of runs) {
+    const dense = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i], b = points[i + 1];
+      const n = Math.max(1, Math.round(a.distanceTo(b) / 0.25));
+      for (let k = 0; k < n; k++) dense.push(new THREE35.Vector3().lerpVectors(a, b, k / n));
+    }
+    dense.push(points[points.length - 1]);
+    let length = 0;
+    for (let i = 1; i < dense.length; i++) length += dense[i].distanceTo(dense[i - 1]);
+    const tube = buildTube(dense, () => r, { radialSegments: sides, lengthSegments: Math.ceil(length / (PX * 1.5)) });
+    const uv = tube.attributes.uv;
+    const normal = tube.attributes.normal;
+    const tone = new Float32Array(uv.count);
+    for (let i = 0; i < uv.count; i++) {
+      const band = Math.floor(uv.getY(i) / (PX * 1.5));
+      const s = Math.sin(band * 12.9898 + streakSeed) * 43758.5453;
+      const streak = s - Math.floor(s) < 0.22 && normal.getY(i) < 0.35;
+      tone[i] = streak ? -0.3 : 0;
+    }
+    plain(tube);
+    tube.setAttribute("aTone", new THREE35.BufferAttribute(tone, 1));
+    copperParts.push(tube);
+  }
+  const disc = (center, dir, tone) => {
+    const g = plain(new THREE35.CylinderGeometry(r * 0.98, r * 0.98, PX * 0.4, sides));
+    copperParts.push(withTone(orient(g, center, dir), tone));
+  };
+  if (p.piece === "cap") {
+    const dome = plain(new THREE35.SphereGeometry(r, sides, 4, 0, Math.PI * 2, 0, Math.PI / 2));
+    copperParts.push(withTone(orient(dome, at(0.2, 0), [1, 0, 0]), 0.05));
+  }
+  disc(at(-1 + PX * 0.3, 0), [1, 0, 0], -0.5);
+  if (p.piece === "straight" || p.piece === "tee") disc(at(1 - PX * 0.3, 0), [1, 0, 0], -0.5);
+  if (p.piece === "elbow" || p.piece === "tee") disc(at(0, 1 - PX * 0.3), [0, 1, 0], -0.5);
+  const bronzeParts = [];
+  const ends = [[at(-1, 0), [1, 0, 0]]];
+  if (p.piece === "straight" || p.piece === "tee") ends.push([at(1, 0), [1, 0, 0]]);
+  if (p.piece === "elbow" || p.piece === "tee") ends.push([at(0, 1), [0, 1, 0]]);
+  const collar = (center, dir, { width = PX * 2, thick = PX * 0.8, tone = 0 } = {}) => {
+    const g = ring({ radius: r, height: width, y: -width / 2, thickness: thick, segments: sides });
+    bronzeParts.push(withTone(orient(g, center, dir), tone));
+  };
+  const straightStations = [];
+  const xs = p.piece === "elbow" ? [-0.75, -0.25 - bend * 0.2] : p.piece === "cap" ? [-0.75, -0.25] : [-0.75, -0.25, 0.25, 0.75];
+  for (const x of xs) straightStations.push([at(x + wear.range(-0.08, 0.08), 0), [1, 0, 0]]);
+  if (p.piece === "elbow") straightStations.push([at(0, 0.75), [0, 1, 0]]);
+  if (p.piece === "tee") straightStations.push([at(0, 0.6), [0, 1, 0]]);
+  const missing = wear.chance(0.35) ? wear.int(0, straightStations.length - 1) : -1;
+  if (giant) {
+    const flange = (center, dir) => {
+      collar(center, dir, { width: 0.1, thick: 0.07, tone: 0.25 });
+      const d = new THREE35.Vector3(...dir);
+      const u = new THREE35.Vector3(0, 0, 1).cross(d).lengthSq() > 0.01 ? new THREE35.Vector3(0, 0, 1) : new THREE35.Vector3(1, 0, 0);
+      const v = new THREE35.Vector3().crossVectors(d, u);
+      for (let k = 0; k < 12; k++) {
+        const a = k / 12 * Math.PI * 2;
+        const pos = center.clone().addScaledVector(u, Math.cos(a) * (r + 0.05)).addScaledVector(v, Math.sin(a) * (r + 0.05));
+        bronzeParts.push(withTone(buildBlock([PX, PX, 0.14], [0, 0, 0]).applyMatrix4(new THREE35.Matrix4().makeBasis(u, v, d).setPosition(pos)), 0.4));
+      }
+    };
+    for (const [c, d] of ends) flange(c.clone().addScaledVector(new THREE35.Vector3(...d), d[0] && c.x < 0 ? 0.05 : -0.05), d);
+    if (p.piece === "tee") flange(at(0, r + 0.08), [0, 1, 0]);
+  } else {
+    straightStations.forEach(([c, d], i) => {
+      if (i !== missing) collar(c, d);
+    });
+  }
+  if (wear.chance(0.4)) {
+    const [c, d] = straightStations[wear.int(0, straightStations.length - 1)];
+    collar(c.clone().add(new THREE35.Vector3(d[1] ? 0 : 0.12, d[1] ? 0.12 : 0, 0)), d, { width: giant ? 0.3 : 0.18, thick: giant ? 0.04 : PX * 0.6, tone: 0.35 });
+  }
+  const supportXs = p.piece === "elbow" ? [-0.6] : p.piece === "cap" ? [-0.6] : [-0.6, 0.6];
+  for (const x of supportXs) {
+    if (p.mount === "wall") {
+      bronzeParts.push(beam([x, H2, 0], [x, H2, zc], giant ? 0.12 : PX * 1.2, giant ? 0.16 : PX * 1.4));
+      bronzeParts.push(withTone(buildBlock([giant ? 0.3 : 0.12, giant ? 0.4 : 0.16, PX], [x, H2, PX / 2]), 0.1));
+      if (giant) bronzeParts.push(beam([x, H2 - 0.5, 0], [x, H2 - r * 0.4, zc * 0.8], 0.08, 0.1));
+    } else {
+      const w = giant ? 0.22 : PX * 1.6;
+      const top = H2 - r * 0.7;
+      bronzeParts.push(withTone(buildBlock([w, top, giant ? r * 1.6 : r * 2.4], [x, top / 2, zc]), -0.15));
+      bronzeParts.push(withTone(buildBlock([w + PX, PX, giant ? r * 1.9 : r * 2.8], [x, PX / 2, zc]), -0.25));
+    }
+  }
+  const group = new THREE35.Group();
+  group.name = meta34.name;
+  const copper = new THREE35.Mesh(mergeToned(copperParts), metalMaterial(METALS.oxidizedCopper, { id: 30, tone: true, steps: [0.28, 0.46, 0.68, 0.95] }));
+  copper.name = "pipe";
+  copper.castShadow = true;
+  copper.receiveShadow = true;
+  group.add(copper);
+  const bronze = new THREE35.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
+  bronze.name = "fittings";
+  bronze.castShadow = true;
+  group.add(bronze);
+  group.userData.asset = { id: meta34.id, params: p };
+  return group;
+}
+
+// src/assets/props/machines/wheel-valve.js
+var wheel_valve_exports = {};
+__export(wheel_valve_exports, {
+  create: () => create35,
+  dispose: () => disposeObject,
+  meta: () => meta35,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE36 from "three";
+var SIZES7 = { wall: "Murale (\xD8 0,22 m)", giant: "G\xE9ante (roue de \xD8 0,9 m)" };
+var STATES6 = { still: "Immobile", cycle: "Tourne en boucle" };
+var TURNS = 2;
+var NEEDLE = 2.2;
+var params35 = {
+  seed: seedParam("Change l'angle de repos du volant, l'aiguille, l'usure de la poign\xE9e, le num\xE9ro de la plaque, les tons."),
+  size: choiceParam("Taille", SIZES7, "Valve murale du Sas, ou valve g\xE9ante de la salle du C\u0153ur."),
+  turn: numberParam("Ouverture", 0, 0, 1, "0 = ferm\xE9e, 1 = ouverte (deux tours de volant) ; l'aiguille du cadran suit.", { step: 0.05 }),
+  state: choiceParam("Mouvement", STATES6, "Immobile, ou s'ouvre et se ferme en boucle (pour la regarder)."),
+  height: numberParam("Hauteur", 1.2, 0.6, 3, "Valve murale : hauteur de l'axe du tuyau (commandes \xE0 1,10\u20131,30 m).", { step: 0.05, unit: "m" })
+};
+var meta35 = {
+  id: "props/machines/wheel-valve",
+  name: "Valve \xE0 volant",
+  nameEn: "Wheel valve",
+  category: "props",
+  subcategory: "machines",
+  description: "Valve du Complexe : volant de fonte \xE0 rayons sur une tige filet\xE9e, corps de bronze travers\xE9 par un tuyau de cuivre, petit cadran \xE0 aiguille. Murale (volant de 0,22 m) ou g\xE9ante (roue de 0,9 m \xE0 jante de bronze, plaque num\xE9rot\xE9e). Le volant tourne et l'aiguille suit : r\xE9glage, boucle ou pilotage par le sc\xE9nario. Fiches SAS-10, COE-08.",
+  tags: [
+    "valve",
+    "vanne",
+    "volant",
+    "roue",
+    "tige filet\xE9e",
+    "cadran",
+    "aiguille",
+    "fonte",
+    "bronze",
+    "tuyau",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "machine",
+    "commande",
+    "anim\xE9",
+    "pilotable",
+    "int\xE9rieur",
+    "wheel valve",
+    "gate valve",
+    "handwheel",
+    "threaded stem",
+    "gauge",
+    "needle",
+    "cast iron",
+    "pipe",
+    "ancient complex",
+    "ancient-tech",
+    "control",
+    "animated",
+    "scriptable",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-17",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol ; murale : au pied du mur (le mur est en z = 0, le volant regarde +z) ; g\xE9ante : au centre du socle, le tuyau suit l'axe x",
+  footprint: { radius: 0.95, height: 1.85 },
+  animated: ["valve"],
+  params: params35,
+  variants: variantsOf("size", params35.size)
+};
+function create35(given = {}) {
+  const p = resolveParams(meta35.params, given);
+  const giant = p.size === "giant";
+  const wear = createRng(p.seed * 7919 + 17);
+  const bronzeParts = [];
+  const ironParts = [];
+  const copperParts = [];
+  let wheelCenter, stemAxis, dialAt, dialNormal, dialRadius;
+  const wheelR = giant ? 0.45 : 0.11;
+  const spokes = giant ? 6 : 5;
+  if (!giant) {
+    const h = p.height;
+    const zc = 0.12;
+    const pipe = plain(new THREE36.CylinderGeometry(0.06, 0.06, 0.8, 6));
+    copperParts.push(orient(pipe, [0, h, zc], [1, 0, 0]));
+    for (const x of [-0.32, 0.32]) {
+      bronzeParts.push(beam([x, h, 0], [x, h, zc], PX * 1.2, PX * 1.4));
+      bronzeParts.push(orient(ring({ radius: 0.06, height: PX * 2, y: -PX, thickness: PX * 0.8, segments: 6 }), [x, h, zc], [1, 0, 0]));
+    }
+    bronzeParts.push(withTone(buildBlock([0.35, 0.3, 0.2], [0, h, zc]), wear.range(-0.06, 0.04)));
+    for (const s of [-1, 1]) bronzeParts.push(orient(ring({ radius: 0.06, height: 0.04, y: -0.02, thickness: 0.03, segments: 8 }), [s * 0.2, h, zc], [1, 0, 0]));
+    bronzeParts.push(orient(buildLathe([[0, 0], [0.07, 0], [0.07, 0.05], [0.04, 0.09], [0, 0.09]], { segments: 8, facets: true }), [0, h, zc + 0.1], [0, 0, 1]));
+    stemAxis = new THREE36.Vector3(0, 0, 1);
+    wheelCenter = new THREE36.Vector3(0, h, zc + 0.3);
+    for (let k = 0; k < 5; k++) {
+      const g = plain(new THREE36.CylinderGeometry(0.018, 0.018, 0.022, 6));
+      bronzeParts.push(withTone(orient(g, [0, h, zc + 0.19 + k * 0.022], [0, 0, 1]), k % 2 ? -0.35 : 0.1));
+    }
+    dialAt = new THREE36.Vector3(0.09, h + 0.15 + PX * 0.3, zc);
+    dialNormal = new THREE36.Vector3(0, 1, 0.55).normalize();
+    dialRadius = 0.055;
+    bronzeParts.push(withTone(orient(buildLathe([[0, 0], [0.065, 0], [0.065, 0.03], [0, 0.03]], { segments: 10, facets: true }), dialAt.clone().addScaledVector(dialNormal, -0.03), dialNormal), -0.1));
+  } else {
+    const yPipe = 0.55;
+    bronzeParts.push(withTone(buildBlock([0.95, 0.15, 0.75], [0, 0.075, 0]), -0.25));
+    bronzeParts.push(withTone(buildBlock([0.7, 0.8, 0.5], [0, 0.15 + 0.4, 0]), wear.range(-0.06, 0.04)));
+    const pipe = plain(new THREE36.CylinderGeometry(0.15, 0.15, 1.8, 12));
+    copperParts.push(orient(pipe, [0, yPipe, 0], [1, 0, 0]));
+    for (const s of [-1, 1]) {
+      bronzeParts.push(withTone(orient(ring({ radius: 0.15, height: 0.06, y: -0.03, thickness: 0.06, segments: 12 }), [s * 0.4, yPipe, 0], [1, 0, 0]), 0.2));
+      for (let k = 0; k < 8; k++) {
+        const a = k / 8 * Math.PI * 2;
+        bronzeParts.push(withTone(buildBlock([0.09, PX, PX], [s * 0.4, yPipe + Math.cos(a) * 0.19, Math.sin(a) * 0.19]), 0.4));
+      }
+    }
+    const top = 0.95;
+    bronzeParts.push(buildLathe([[0, top], [0.2, top], [0.2, top + 0.08], [0.1, top + 0.16], [0, top + 0.16]], { segments: 12, facets: true }));
+    for (const s of [-1, 1]) bronzeParts.push(beam([s * 0.14, top + 0.1, 0], [s * 0.14, 1.45, 0], 0.06, 0.08));
+    bronzeParts.push(withTone(buildBlock([0.4, 0.08, 0.1], [0, 1.45, 0]), 0.1));
+    for (let k = 0; k < 14; k++) {
+      const g = plain(new THREE36.CylinderGeometry(0.035, 0.035, 0.03, 8));
+      bronzeParts.push(withTone(orient(g, [0, top + 0.17 + k * 0.03, 0], [0, 1, 0]), k % 2 ? -0.35 : 0.12));
+    }
+    stemAxis = new THREE36.Vector3(0, 1, 0);
+    wheelCenter = new THREE36.Vector3(0, 1.62, 0);
+    bronzeParts.push(beam([0, 1.45, 0], [0, 1.6, 0], 0.05, 0.05));
+    bronzeParts.push(withTone(ring({ radius: wheelR - 0.04, y: wheelCenter.y - 0.035, height: 0.07, thickness: 0.06, segments: 24 }), 0.15));
+    bronzeParts.push(withTone(buildBlock([0.3, 0.16, PX * 0.4], [0, 0.35, 0.25 + PX * 0.2]), 0.3));
+    const number = wear.int(1, 6);
+    for (let i = 0; i < number; i++) bronzeParts.push(withTone(buildBlock([PX, 0.1, 4e-3], [(i - (number - 1) / 2) * PX * 2, 0.35, 0.25 + PX * 0.4]), -0.9));
+    dialAt = new THREE36.Vector3(0.36 + PX * 0.3, 0.75, 0);
+    dialNormal = new THREE36.Vector3(1, 0, 0);
+    dialRadius = 0.1;
+    bronzeParts.push(withTone(orient(buildLathe([[0, 0], [0.12, 0], [0.12, 0.03], [0, 0.03]], { segments: 12, facets: true }), dialAt.clone().addScaledVector(dialNormal, -0.03), dialNormal), -0.1));
+  }
+  const d = dial({ radius: dialRadius, position: dialAt, normal: dialNormal, ticks: giant ? 10 : 6, needle: null, depth: PX * 0.3 });
+  bronzeParts.push(withTone(d.face, 0.55), withTone(d.marks, -0.9));
+  const needleLength = dialRadius * 0.8;
+  const needleLocal = withTone(buildBlock([PX * 0.5, needleLength, PX * 0.3], [0, needleLength / 2, PX * 0.6]), -1.1);
+  const needleCount = needleLocal.attributes.position.count;
+  const needleBase = needleLocal.attributes.position.array.slice();
+  const needleNormals = needleLocal.attributes.normal.array.slice();
+  bronzeParts.push(needleLocal);
+  const dialFrame = faceMatrix(dialAt, dialNormal);
+  const wheelLocal = [];
+  if (!giant) wheelLocal.push(ring({ radius: wheelR - PX * 0.5, y: -PX * 0.5, height: PX, thickness: PX, segments: 14 }));
+  wheelLocal.push(buildLathe([[0, -0.03], [giant ? 0.07 : 0.025, -0.03], [giant ? 0.07 : 0.025, 0.03], [0, 0.03]], { segments: 8, facets: true }));
+  const spokeStart = wear.range(0, Math.PI * 2);
+  for (let k = 0; k < spokes; k++) {
+    const a = spokeStart + k / spokes * Math.PI * 2;
+    const reach = giant ? wheelR - 0.06 : wheelR - PX * 0.5;
+    wheelLocal.push(beam([0, 0, 0], [Math.cos(a) * reach, 0, Math.sin(a) * reach], giant ? 0.045 : PX * 0.7, giant ? 0.035 : PX * 0.7));
+  }
+  const knobA = spokeStart + Math.PI / spokes;
+  const knob = buildLathe([[0, 0], [giant ? 0.03 : 0.012, 0], [giant ? 0.03 : 0.012, giant ? 0.14 : 0.05], [0, giant ? 0.16 : 0.06]], { segments: 6, facets: true });
+  knob.translate(Math.cos(knobA) * (wheelR - 0.02), 0, Math.sin(knobA) * (wheelR - 0.02));
+  wheelLocal.push(withTone(knob, wear.chance(0.5) ? 0.35 : 0.15));
+  const wheelGeometry = mergeToned(wheelLocal.map((g) => g.attributes.aTone ? g : withTone(g, 0)));
+  const group = new THREE36.Group();
+  group.name = meta35.name;
+  const bronzeGeometry = mergeToned(bronzeParts);
+  const body = new THREE36.Mesh(bronzeGeometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  body.name = "body";
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+  const copper = new THREE36.Mesh(mergeToned(copperParts), metalMaterial(METALS.oxidizedCopper, { id: 31, steps: [0.28, 0.46, 0.68, 0.95] }));
+  copper.name = "pipe";
+  copper.castShadow = true;
+  group.add(copper);
+  const wheelPivot = new THREE36.Group();
+  wheelPivot.position.copy(wheelCenter);
+  wheelPivot.quaternion.setFromUnitVectors(new THREE36.Vector3(0, 1, 0), stemAxis);
+  const wheel = new THREE36.Mesh(wheelGeometry, metalMaterial(METALS.castIron, { id: 32, tone: true }));
+  wheel.name = "wheel";
+  wheel.castShadow = true;
+  wheelPivot.add(wheel);
+  group.add(wheelPivot);
+  const rest = wear.range(0, Math.PI * 2);
+  const position = bronzeGeometry.attributes.position;
+  const normal = bronzeGeometry.attributes.normal;
+  const first = position.count - needleCount;
+  const m = new THREE36.Matrix4();
+  const nm = new THREE36.Matrix3();
+  const v = new THREE36.Vector3();
+  let shown = -1;
+  const pose = (t) => {
+    if (Math.abs(t - shown) < 1e-4) return;
+    shown = t;
+    wheel.rotation.y = rest - t * TURNS * Math.PI * 2;
+    m.copy(dialFrame).multiply(new THREE36.Matrix4().makeRotationZ(-(-NEEDLE + 2 * NEEDLE * t)));
+    nm.getNormalMatrix(m);
+    for (let i = 0; i < needleCount; i++) {
+      v.fromArray(needleBase, i * 3).applyMatrix4(m);
+      position.setXYZ(first + i, v.x, v.y, v.z);
+      v.fromArray(needleNormals, i * 3).applyMatrix3(nm).normalize();
+      normal.setXYZ(first + i, v.x, v.y, v.z);
+    }
+    position.needsUpdate = true;
+    normal.needsUpdate = true;
+  };
+  const valve = {
+    turn: p.turn,
+    setTurn(t) {
+      tween = null;
+      cycling = false;
+      valve.turn = THREE36.MathUtils.clamp(t, 0, 1);
+      pose(valve.turn);
+    },
+    turnTo(t, seconds = 3) {
+      tween = { from: valve.turn, to: THREE36.MathUtils.clamp(t, 0, 1), start: sharedUniforms.uTime.value, seconds };
+    }
+  };
+  let tween = null;
+  let cycling = p.state === "cycle";
+  pose(valve.turn);
+  const baseUpdate = group.updateMatrixWorld.bind(group);
+  let lastTime = -1;
+  group.updateMatrixWorld = (force) => {
+    const time = sharedUniforms.uTime.value;
+    if (time !== lastTime) {
+      lastTime = time;
+      if (tween) {
+        cycling = false;
+        const k = Math.min(1, (time - tween.start) / Math.max(0.01, tween.seconds));
+        valve.turn = tween.from + (tween.to - tween.from) * k;
+        if (k >= 1) tween = null;
+      } else if (cycling) {
+        const u = time % 8 / 8;
+        valve.turn = u < 0.4 ? u / 0.4 : u < 0.5 ? 1 : u < 0.9 ? 1 - (u - 0.5) / 0.4 : 0;
+      }
+      pose(valve.turn);
+    }
+    baseUpdate(force);
+  };
+  group.userData.valve = valve;
+  group.userData.asset = { id: meta35.id, params: p };
+  return group;
+}
+
+// src/assets/props/tools/hand-lamp.js
+var hand_lamp_exports = {};
+__export(hand_lamp_exports, {
+  create: () => create36,
+  dispose: () => disposeObject,
+  meta: () => meta36,
+  setWind: () => setWind,
+  tick: () => tick
+});
+import * as THREE37 from "three";
+var POSES2 = { standing: "Debout (lentille en haut)", lying: "Couch\xE9e au sol", hand: "En main (origine au manche)" };
+var STATES7 = { lit: "Allum\xE9e", off: "\xC9teinte" };
+var BEAM_LENGTH = 2.6;
+var params36 = {
+  seed: seedParam("Change la longueur du manche, les bandes de cuir et leur usure, une bague de plus, le crochet du talon."),
+  pose: choiceParam("Pose", POSES2, "Debout, couch\xE9e au sol, ou en main : origine au milieu du manche et faisceau vers +z (userData.grip, userData.beamDirection)."),
+  state: choiceParam("\xC9tat", STATES7, "Allum\xE9e (lentille vive) ou \xE9teinte (verre sombre)."),
+  glow: glowParam("Couleur de la lentille et de sa lumi\xE8re.", { only: ["amber", "cyan"] }),
+  halo: choiceParam("Halo", { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" }, "Allum\xE9e : \xE9claire le d\xE9cor devant elle dans le noir (une des lumi\xE8res de halo du moteur)."),
+  beam: choiceParam("Faisceau", { off: "Sans faisceau", on: "C\xF4ne tram\xE9" }, "Allum\xE9e : un c\xF4ne de lumi\xE8re tram\xE9 de 2,6 m, qui s'efface au loin.")
+};
+var meta36 = {
+  id: "props/tools/hand-lamp",
+  name: "Lampe portative",
+  nameEn: "Hand lamp",
+  category: "props",
+  subcategory: "tools",
+  description: "Lampe \xE0 main du Complexe : manche gain\xE9 de cuir, bague et t\xEAte de laiton, lentille qui luit en ambre ou en cyan, crochet au talon. Debout, couch\xE9e ou en main (point de prise fourni) ; halo qui \xE9claire le d\xE9cor dans le noir, faisceau tram\xE9 en option. Fiche SAS-16.",
+  tags: [
+    "lampe portative",
+    "lampe torche",
+    "lampe",
+    "lanterne de main",
+    "lentille",
+    "faisceau",
+    "cuir",
+    "laiton",
+    "outil",
+    "le complexe",
+    "complexe",
+    "ancien-tech",
+    "objet de main",
+    "lumi\xE8re",
+    "int\xE9rieur",
+    "hand lamp",
+    "flashlight",
+    "lamp",
+    "hand lantern",
+    "lens",
+    "light beam",
+    "leather",
+    "brass",
+    "tool",
+    "ancient complex",
+    "ancient-tech",
+    "handheld",
+    "light source",
+    "indoor",
+    "procedural"
+  ],
+  biomes: ["interior"],
+  version: 1,
+  added: "2026-11-18",
+  units: "1 unit\xE9 = 1 m\xE8tre ; debout et couch\xE9e : origine au sol ; en main : origine au milieu du manche, faisceau vers +z",
+  footprint: { radius: 0.14, height: 0.26 },
+  animated: ["glow"],
+  params: params36,
+  variants: variantsOf("pose", params36.pose)
+};
+function create36(given = {}) {
+  const p = resolveParams(meta36.params, given);
+  const rng = createRng(p.seed * 7919 + 67);
+  const lit5 = p.state === "lit";
+  const parts = [];
+  const handle = rng.range(0.14, 0.18);
+  const r = 0.02;
+  const tube = (r0, r1, z0, z1, tone, sides = 6) => {
+    const g = buildLathe([[0, z0], [r0, z0], [r1, z1], [0, z1]], { segments: sides, axis: "z", facets: true });
+    parts.push(withTone(g, tone));
+  };
+  tube(0.022, 0.022, 0, 0.016, 0.1);
+  const hook = ring({ radius: 0.012, height: PX * 0.5, thickness: PX * 0.4, segments: 6 });
+  hook.rotateZ(Math.PI / 2);
+  hook.rotateY(rng.range(-0.5, 0.5));
+  hook.translate(0, 0, -0.012);
+  parts.push(withTone(plain(hook), 0.2));
+  const bands = rng.int(5, 7);
+  const leather = -0.62;
+  for (let i = 0; i < bands; i++) {
+    const z0 = 0.016 + handle * i / bands, z1 = 0.016 + handle * (i + 1) / bands;
+    const wear = rng.chance(0.25) ? 0.12 : 0;
+    tube(r, r, z0, z1, leather + (i % 2 ? 0.1 : 0) + wear);
+  }
+  const z = 0.016 + handle;
+  tube(0.026, 0.026, z, z + 0.02, 0.25, 8);
+  if (rng.chance(0.5)) {
+    const zb = 0.016 + handle * rng.range(0.3, 0.6);
+    tube(0.024, 0.024, zb, zb + 0.012, 0.18, 8);
+  }
+  tube(0.028, 0.05, z + 0.02, z + 0.065, 0.05, 8);
+  tube(0.053, 0.053, z + 0.065, z + 0.08, 0.3, 8);
+  const lensZ = z + 0.078;
+  const total = lensZ + 6e-3;
+  const lens = buildLathe([[0, lensZ - 4e-3], [0.042, lensZ - 4e-3], [0.042, lensZ + 4e-3], [0, lensZ + 4e-3]], { segments: 8, axis: "z", facets: true });
+  let beamGeometry = null;
+  if (lit5 && p.beam === "on") {
+    const g = plain(new THREE37.CylinderGeometry(0.62, 0.045, BEAM_LENGTH, 10, 6, true));
+    g.rotateX(Math.PI / 2);
+    g.translate(0, 0, lensZ + BEAM_LENGTH / 2);
+    const pos = g.attributes.position;
+    const cover3 = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) cover3[i] = 0.42 * Math.max(0, 1 - (pos.getZ(i) - lensZ) / BEAM_LENGTH) ** 1.4;
+    g.setAttribute("aCover", new THREE37.BufferAttribute(cover3, 1));
+    beamGeometry = g;
+  }
+  const place = new THREE37.Matrix4();
+  if (p.pose === "standing") {
+    place.makeRotationX(-Math.PI / 2);
+  } else if (p.pose === "lying") {
+    const tilt = Math.atan2(0.053 - 0.022, total);
+    place.makeRotationX(-tilt).premultiply(new THREE37.Matrix4().makeTranslation(0, 0.022, -total / 2));
+  } else {
+    place.makeTranslation(0, 0, -(0.016 + handle / 2));
+  }
+  const group = new THREE37.Group();
+  group.name = meta36.name;
+  const bodyGeometry = mergeToned(parts);
+  bodyGeometry.applyMatrix4(place);
+  const body = new THREE37.Mesh(bodyGeometry, metalMaterial(METALS.blackenedBrass, { id: 21, tone: true }));
+  body.name = "body";
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+  lens.applyMatrix4(place);
+  const lensMaterial = glowMaterial(p.glow, { level: lit5 ? 3 : 0, id: 22 });
+  const lensMesh = new THREE37.Mesh(lens, lensMaterial);
+  lensMesh.name = "lens";
+  group.add(lensMesh);
+  if (beamGeometry) {
+    beamGeometry.applyMatrix4(place);
+    const color = GLOWS[p.glow].ramp[2];
+    const beamMesh = new THREE37.Mesh(beamGeometry, createToonMaterial({ ramp: [color, color], steps: [0.5], unlit: true, emissive: 0.01, glow: false, outline: false, dither: true, id: 23 }));
+    beamMesh.name = "beam";
+    group.add(beamMesh);
+  }
+  const toPlaced = (v) => v.applyMatrix4(place);
+  const lightPoint = toPlaced(new THREE37.Vector3(0, 0, lensZ));
+  const beamDirection = toPlaced(new THREE37.Vector3(0, 0, lensZ + 1)).sub(lightPoint).normalize();
+  group.userData.grip = toPlaced(new THREE37.Vector3(0, 0, 0.016 + handle / 2));
+  group.userData.beamDirection = beamDirection;
+  group.userData.lightPoint = lightPoint;
+  if (lit5 && p.halo === "on") {
+    const halo = createGlowLight();
+    lensMaterial.addEventListener("dispose", () => halo.release());
+    const color = rgb(GLOWS[p.glow].light);
+    const at = lightPoint.clone().addScaledVector(beamDirection, 0.6);
+    const world = new THREE37.Vector3();
+    const baseUpdate = group.updateMatrixWorld.bind(group);
+    group.updateMatrixWorld = (force) => {
+      baseUpdate(force);
+      halo.set(group.localToWorld(world.copy(at)), color, 2.4, 1.2);
+    };
+  }
+  group.userData.asset = { id: meta36.id, params: p };
+  return group;
+}
+
+// src/fx/lamp-dust.js
+import * as THREE38 from "three";
+var COLORS = ["#7a3c16", "#c97a2e", "#f2b764"];
+var SHADES = [0.15, 0.5, 0.85];
+var SPECK = { points: [[-1, -1], [1, -1], [1, 1], [-1, 1]], triangles: [0, 1, 2, 0, 2, 3] };
+var TAU = Math.PI * 2;
+var SIZE3 = 0.032;
+function createLampDust(sources, { perLamp = 10, lamps = 6, spread = 0.85, depth = 1.7 } = {}) {
+  const rng = createRng(7331);
+  const slots = Math.min(lamps, sources.length);
+  const grains = [];
+  const sprites = [];
+  const origin = new THREE38.Vector3();
+  for (let s = 0; s < slots; s++) {
+    for (let i = 0; i < perLamp; i++) {
+      grains.push({
+        slot: s,
+        angle: rng.range(0, TAU),
+        distance: Math.sqrt(rng.next()) * spread,
+        height: rng.range(-depth, 0.25),
+        speed: rng.range(0.25, 0.6),
+        phase: rng.range(0, TAU),
+        drift: rng.range(0.08, 0.22)
+      });
+      sprites.push({ position: origin, ...SPECK, size: SIZE3, occlusion: SHADES[rng.int(0, 2)], phase: rng.next(), flex: 1 });
+    }
+  }
+  const geometry = buildSpriteGeometry(sprites.length ? sprites : [{ position: origin, ...SPECK, size: 0 }]);
+  const positions = geometry.attributes.position;
+  const corners = geometry.attributes.aCorner;
+  positions.setUsage(THREE38.DynamicDrawUsage);
+  corners.setUsage(THREE38.DynamicDrawUsage);
+  const rest = corners.array.slice();
+  const material = createToonMaterial({ ramp: COLORS, steps: [0.33, 0.66], foliage: true, unlit: true, leafShade: [0, 1], twinkle: 0.5, id: 43, outline: false });
+  const mesh = new THREE38.Mesh(geometry, material);
+  mesh.name = "lamp dust";
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  const order = sources.map((_, i) => i);
+  const served = new Array(slots).fill(-1);
+  const VERTICES = SPECK.points.length;
+  let lastBeat = -1;
+  let lastPick = -1;
+  return {
+    mesh,
+    /**
+     * @param {THREE.Vector3} focus point regardé
+     * @param {THREE.Camera} [camera] en perspective (3e personne), un grain proche garderait sa taille dans le monde
+     *   et deviendrait un gros carré : il est réduit pour rester d'un pixel d'art environ.
+     */
+    update(focus, camera) {
+      const beat = sharedUniforms.uTime.value;
+      if (beat === lastBeat && !camera?.isPerspectiveCamera) return;
+      lastBeat = beat;
+      const perspective = Boolean(camera?.isPerspectiveCamera);
+      const perMeter = perspective ? 2 * Math.tan(THREE38.MathUtils.degToRad(camera.fov) / 2) / 300 : 0;
+      if (Math.floor(beat * 2) !== lastPick) {
+        lastPick = Math.floor(beat * 2);
+        order.sort((a, b) => {
+          const da = sources[a].on === false ? Infinity : sources[a].position.distanceToSquared(focus);
+          const db = sources[b].on === false ? Infinity : sources[b].position.distanceToSquared(focus);
+          return da - db;
+        });
+        for (let s = 0; s < slots; s++) {
+          const source = sources[order[s]];
+          served[s] = source && source.on !== false && source.position.distanceTo(focus) < 16 ? order[s] : -1;
+        }
+      }
+      let vertex = 0;
+      for (let g = 0; g < grains.length; g++) {
+        const grain = grains[g];
+        const index = served[grain.slot];
+        const source = index >= 0 ? sources[index] : null;
+        const wanted = source ? source.dust ?? perLamp : 0;
+        const visible = source && g % perLamp < wanted;
+        const a = grain.angle + beat * grain.drift;
+        const r = grain.distance * (0.8 + 0.2 * Math.sin(beat * grain.speed + grain.phase));
+        const x = source ? source.position.x + Math.cos(a) * r : 0;
+        const z = source ? source.position.z + Math.sin(a) * r : 0;
+        const y = source ? source.position.y + grain.height + Math.sin(beat * grain.speed * 0.7 + grain.phase * 2) * 0.18 : 0;
+        let scale = visible ? 1 : 0;
+        if (perspective && visible) {
+          const d = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+          scale = Math.min(1, d * perMeter * 0.8 / SIZE3);
+        }
+        for (let k = 0; k < VERTICES; k++, vertex++) {
+          positions.setXYZ(vertex, x, y, z);
+          corners.setXYZ(vertex, rest[vertex * 3] * scale, rest[vertex * 3 + 1] * scale, rest[vertex * 3 + 2]);
+        }
+      }
+      positions.needsUpdate = true;
+      corners.needsUpdate = true;
+    },
+    /** Une lampe s'est allumée ou éteinte : refaire le choix tout de suite. */
+    refresh() {
+      lastPick = -1;
+      lastBeat = -1;
+    },
+    dispose() {
+      geometry.dispose();
+      material.userData.depthMaterial?.dispose();
+      material.dispose();
+    }
+  };
+}
+
+// src/worlds/kit/sky.js
+import * as THREE40 from "three";
+
+// src/assets/nature/sky/cloud.js
+import * as THREE39 from "three";
+var KINDS4 = {
+  cumulus: {
+    label: "Cumulus",
+    ramp: ["#7f8fbf", "#b0bddd", "#e3e8f4", "#fffdf5"],
+    puffs: [4, 6],
+    radius: [0.2, 0.3],
+    squash: 0.9,
+    towers: [1, 3],
+    depth: 0.75
+  },
+  stratus: {
+    label: "Stratus",
+    ramp: ["#8c95bd", "#b9c1dc", "#e0e4ef", "#f8f7f2"],
+    puffs: [7, 10],
+    radius: [0.1, 0.15],
+    squash: 0.62,
+    towers: [0, 1],
+    depth: 0.45
+  },
+  storm: {
+    label: "Orage",
+    ramp: ["#2a2c48", "#43486a", "#646a8c", "#9498b2"],
+    puffs: [5, 7],
+    radius: [0.2, 0.28],
+    squash: 0.95,
+    towers: [3, 5],
+    depth: 0.85
+  }
+};
+var params37 = {
+  seed: seedParam("Change la silhouette : nombre, taille et place des boules, tours qui montent, longueur du nuage."),
+  kind: choiceParam("Type", KINDS4, "Cumulus blanc et bomb\xE9, stratus en long banc plat, ou nuage d'orage sombre et haut."),
+  size: numberParam("Longueur", 5, 2.5, 9, "Longueur du nuage ; toute la forme garde ses proportions.", { step: 0.5, unit: "m" })
+};
+var meta37 = {
+  id: "nature/sky/cloud",
+  name: "Nuage",
+  nameEn: "Cloud",
+  category: "nature",
+  subcategory: "sky",
+  description: "Nuage en boules lisses au dessous plat, \xE9clair\xE9 par le soleil et qui projette son ombre. Cumulus, stratus ou nuage d'orage ; la graine change le nombre et la place des boules et des tours.",
+  tags: [
+    "nuage",
+    "ciel",
+    "m\xE9t\xE9o",
+    "cumulus",
+    "stratus",
+    "orage",
+    "blanc",
+    "ombre port\xE9e",
+    "ext\xE9rieur",
+    "cloud",
+    "sky",
+    "weather",
+    "storm",
+    "white",
+    "puffy",
+    "cast shadow",
+    "outdoor",
+    "procedural"
+  ],
+  biomes: ["forest", "meadow", "garden", "village", "desert", "snow", "swamp", "beach", "mountain"],
+  version: 1,
+  added: "2026-11-16",
+  units: "1 unit\xE9 = 1 m\xE8tre (taille de pr\xE9sentation : un monde l'agrandit et le place haut) ; l'origine est au sol, le dessous du nuage flotte \xE0 1,2 m",
+  footprint: { radius: 3, height: 4 },
+  animated: [],
+  params: params37,
+  variants: variantsOf("kind", params37.kind)
+};
+
+// src/worlds/kit/sky.js
+var WORLD_UP = new THREE40.Vector3(0, 1, 0);
+function createDaylight({ azimuth = THREE40.MathUtils.degToRad(-17), elevation = THREE40.MathUtils.degToRad(44), mapSize = 1024 } = {}) {
+  const light = new THREE40.DirectionalLight(16777215, 1);
+  light.castShadow = true;
+  light.shadow.mapSize.set(mapSize, mapSize);
+  light.shadow.bias = -15e-4;
+  light.shadow.normalBias = 0.05;
+  const direction = new THREE40.Vector3();
+  const right = new THREE40.Vector3();
+  const up = new THREE40.Vector3();
+  const DISTANCE = 140;
+  let radius = 0;
+  const daylight = {
+    light,
+    /** Direction vers l'astre. */
+    direction,
+    azimuth,
+    elevation,
+    /** Change la position de l'astre (heure du jour). Angles en radians. */
+    setSun(nextAzimuth, nextElevation) {
+      daylight.azimuth = nextAzimuth;
+      daylight.elevation = nextElevation;
+      direction.set(
+        Math.sin(nextAzimuth) * Math.cos(nextElevation),
+        Math.sin(nextElevation),
+        Math.cos(nextAzimuth) * Math.cos(nextElevation)
+      );
+      right.crossVectors(WORLD_UP, direction).normalize();
+      up.crossVectors(direction, right).normalize();
+    },
+    /**
+     * Cadre la carte d'ombre sur un disque de `reach` mètres autour de `target`.
+     * @param {THREE.Vector3} target point regardé
+     * @param {number} reach rayon à couvrir (m)
+     */
+    update(target, reach) {
+      const wanted = Math.ceil(THREE40.MathUtils.clamp(reach, 16, 90) / 8) * 8;
+      const camera = light.shadow.camera;
+      if (wanted !== radius) {
+        radius = wanted;
+        camera.left = -radius;
+        camera.right = radius;
+        camera.top = radius;
+        camera.bottom = -radius;
+        camera.near = 1;
+        camera.far = DISTANCE * 2.5;
+        camera.updateProjectionMatrix();
+      }
+      const texel = radius * 2 / light.shadow.mapSize.x;
+      const x = Math.round(target.dot(right) / texel) * texel;
+      const y = Math.round(target.dot(up) / texel) * texel;
+      const z = target.dot(direction);
+      light.target.position.set(0, 0, 0).addScaledVector(right, x).addScaledVector(up, y).addScaledVector(direction, z);
+      light.position.copy(light.target.position).addScaledVector(direction, DISTANCE);
+      light.target.updateMatrixWorld();
+    },
+    dispose() {
+      light.shadow.map?.dispose();
+      light.dispose();
+    }
+  };
+  daylight.setSun(azimuth, elevation);
+  return daylight;
+}
+
+// src/worlds/ancient-complex-archives.js
+import * as THREE53 from "three";
+
 // src/assets/furniture/tables/card-catalogue.js
+import * as THREE41 from "three";
 var STATES8 = { tidy: "Rang\xE9", consulted: "Consult\xE9 (tiroirs tir\xE9s, cassettes sur le plateau)", dusty: "Abandonn\xE9 (poussi\xE8re)" };
 var LAMPS = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte", none: "Sans lampe" };
 var HALOS3 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
@@ -6867,13 +10155,13 @@ var FACE_H = 0.15;
 var RD = 1.6;
 var DEPTH5 = 0.5;
 var TRAVEL = 0.42;
-var TOP2 = 0.98;
+var TOP3 = 0.98;
 var ROT = SECTORS * PER * ROWS.length;
 var FIXED4 = 255;
 var GLOW_COLORS = [["amber", 2], [DATA_GLOWS.amber, 2], [DATA_GLOWS.cyan, 2], [DATA_GLOWS.green, 2], [DATA_GLOWS.red, 2], ["amber", 0]];
 var G_GLYPH = 0;
 var G_DIM = 5;
-var params21 = {
+var params38 = {
   seed: seedParam("Change les tiroirs tir\xE9s, le contenu des casiers (couleurs, vides), les tons des dalles et des plaques, les glyphes, la pose de la lampe, le rythme de la vie."),
   state: choiceParam("\xC9tat", STATES8, "Rang\xE9, consult\xE9 (deux ou trois tiroirs tir\xE9s, cassettes et carnet pos\xE9s sur le plateau), ou abandonn\xE9 (poussi\xE8re, lampe \xE9teinte, glyphes \xE9teints, casiers \xE0 moiti\xE9 vides)."),
   lamp: choiceParam("Lampe", LAMPS, "La lampe de lecture articul\xE9e suspendue au-dessus : allum\xE9e, en veille, \xE9teinte, ou pas de lampe (le monde en pose une \xE0 part)."),
@@ -6881,7 +10169,7 @@ var params21 = {
   stem: numberParam("Tige", 0.6, 0.2, 4.2, "Longueur de la tige de la lampe, de son attache (2,8 m) au plafond (4,2 m sous la vo\xFBte des Archives).", { step: 0.1, unit: "m" }),
   life: choiceParam("Vie", LIVES, "Le pupitre central tourne d'un cran de temps en temps et un tiroir sort puis rentre ; ou immobile (le sc\xE9nario pilote).")
 };
-var meta21 = {
+var meta38 = {
   id: "furniture/tables/card-catalogue",
   name: "Meuble-catalogue",
   nameEn: "Card catalogue",
@@ -6932,22 +10220,22 @@ var meta21 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol au centre ; plateau \xE0 0,98 m, pupitre \xE0 1,6 m, lampe attach\xE9e \xE0 2,8 m",
   footprint: { radius: 2.1, height: 3.2 },
   animated: ["life"],
-  params: params21,
-  variants: variantsOf("state", params21.state)
+  params: params38,
+  variants: variantsOf("state", params38.state)
 };
-function create21(given = {}) {
-  const p = resolveParams(meta21.params, given);
+function create38(given = {}) {
+  const p = resolveParams(meta38.params, given);
   const rng = createRng(p.seed * 7919 + 233);
   const dusty = p.state === "dusty";
-  const at = (r, a, y) => new THREE27.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
+  const at = (r, a, y) => new THREE41.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
   const stone = [], bronze = [], glow = [];
   const sector = Math.PI * 2 / SECTORS;
   const pil = 0.09 / RD;
-  const socle = plain(new THREE27.CylinderGeometry(1.48, 1.52, 0.22, 24));
+  const socle = plain(new THREE41.CylinderGeometry(1.48, 1.52, 0.22, 24));
   socle.translate(0, 0.11, 0);
   stone.push([withTone(socle, (x, y, z, nx, ny) => ny > 0.5 ? -0.15 : -0.32), FIXED4]);
   bronze.push([withTone(ring({ radius: RD - 0.04, height: 0.1, y: 0.22, thickness: 0.07, segments: 24 }), -0.1), FIXED4]);
-  const core = plain(new THREE27.CylinderGeometry(RD - 0.035, RD - 0.035, 0.42, 24, 1, true));
+  const core = plain(new THREE41.CylinderGeometry(RD - 0.035, RD - 0.035, 0.42, 24, 1, true));
   core.translate(0, 0.32 + 0.21, 0);
   bronze.push([withTone(core, -0.75), FIXED4]);
   for (let s = 0; s < SECTORS; s++) {
@@ -6971,23 +10259,23 @@ function create21(given = {}) {
     const base = rng.range(-0.08, 0.06) + (dusty ? 0.12 : 0);
     slabs.push(base);
     for (const [k0, k1] of [[0, 1], [1, 2], [2, 3]]) {
-      stone.push([withTone(buildPrism(half(k0, k1), TOP2 - 0.1, () => TOP2), (x, y, z, nx, ny) => ny > 0.5 ? base : base - 0.18), FIXED4]);
+      stone.push([withTone(buildPrism(half(k0, k1), TOP3 - 0.1, () => TOP3), (x, y, z, nx, ny) => ny > 0.5 ? base : base - 0.18), FIXED4]);
     }
   }
-  bronze.push([withTone(ring({ radius: 0.6, height: 0.13, y: TOP2 - 0.11, thickness: 0.06, segments: 16 }), 0.1), FIXED4]);
+  bronze.push([withTone(ring({ radius: 0.6, height: 0.13, y: TOP3 - 0.11, thickness: 0.06, segments: 16 }), 0.1), FIXED4]);
   const glyphs = glyphStrip(rng, { length: Math.PI * 2 * 1.56 - 0.1, rows: 2, depth: 6e-3 });
   glyphs.rotateX(-Math.PI / 2);
   bendAroundY(glyphs, 1.6, { concave: false });
-  glyphs.translate(0, TOP2 - 2e-3, 0);
+  glyphs.translate(0, TOP3 - 2e-3, 0);
   glow.push([withShade(glyphs, dusty ? G_DIM : G_GLYPH, GLOW_COLORS.length), FIXED4]);
   for (let s = 0; s < SECTORS; s++) {
     const a = s * sector;
-    const inlay = buildBlock([PX * 0.6, 6e-3, 1.72 - 0.66 - 0.04], [0, TOP2 + 1e-3, (1.72 + 0.66) / 2]);
+    const inlay = buildBlock([PX * 0.6, 6e-3, 1.72 - 0.66 - 0.04], [0, TOP3 + 1e-3, (1.72 + 0.66) / 2]);
     inlay.rotateY(a);
     bronze.push([withTone(inlay, 0.4 - (dusty ? 0.2 : 0)), FIXED4]);
   }
-  bronze.push([withTone(ring({ radius: 0.92, height: 6e-3, y: TOP2 - 3e-3, thickness: PX * 0.6, segments: 24 }), 0.35 - (dusty ? 0.2 : 0)), FIXED4]);
-  bronze.push([withTone(ring({ radius: 1.72, height: PX * 0.6, y: TOP2 - 0.03, thickness: 6e-3, segments: 24 }), 0.3), FIXED4]);
+  bronze.push([withTone(ring({ radius: 0.92, height: 6e-3, y: TOP3 - 3e-3, thickness: PX * 0.6, segments: 24 }), 0.35 - (dusty ? 0.2 : 0)), FIXED4]);
+  bronze.push([withTone(ring({ radius: 1.72, height: PX * 0.6, y: TOP3 - 0.03, thickness: 6e-3, segments: 24 }), 0.3), FIXED4]);
   const drawerInfo = [];
   const span = (sector - pil) / PER;
   const faceW = 2 * RD * Math.sin(span / 2) - 0.035;
@@ -7013,15 +10301,15 @@ function create21(given = {}) {
       }
     }
   });
-  const turntable = plain(new THREE27.CylinderGeometry(0.58, 0.58, 0.04, 16));
-  turntable.translate(0, TOP2 + 0.02, 0);
+  const turntable = plain(new THREE41.CylinderGeometry(0.58, 0.58, 0.04, 16));
+  turntable.translate(0, TOP3 + 0.02, 0);
   bronze.push([withTone(turntable, 0.05), ROT]);
   const octo = (r, y0, y1, tone) => {
     const pts = [];
     for (let f = 0; f < 8; f++) pts.push([Math.sin((f + 0.5) * sector) * r, Math.cos((f + 0.5) * sector) * r]);
     bronze.push([withTone(buildPrism(pts, y0, () => y1), tone), ROT]);
   };
-  const B0 = TOP2 + 0.04, B1 = 1.42;
+  const B0 = TOP3 + 0.04, B1 = 1.42;
   octo(0.46 / Math.cos(sector / 2), B0, B1, -0.6);
   const apo = 0.46;
   const faceWidth = 2 * apo * Math.tan(sector / 2);
@@ -7060,10 +10348,10 @@ function create21(given = {}) {
   }
   octo(0.52 / Math.cos(sector / 2), B1, B1 + 0.05, 0.12);
   octo(0.3 / Math.cos(sector / 2), B1 + 0.05, B1 + 0.09, -0.05);
-  const knob = plain(new THREE27.SphereGeometry(0.07, 8, 5));
+  const knob = plain(new THREE41.SphereGeometry(0.07, 8, 5));
   knob.translate(0, B1 + 0.16, 0);
   bronze.push([withTone(knob, 0.45), ROT]);
-  const stemK = plain(new THREE27.CylinderGeometry(0.025, 0.035, 0.08, 6));
+  const stemK = plain(new THREE41.CylinderGeometry(0.025, 0.035, 0.08, 6));
   stemK.translate(0, B1 + 0.11, 0);
   bronze.push([withTone(stemK, 0.2), ROT]);
   const pulledAtStart = p.state === "consulted" ? [rng.int(0, 47), rng.int(0, 47), ...rng.chance(0.5) ? [rng.int(0, 47)] : []] : dusty ? [rng.int(24, 47)] : [];
@@ -7071,18 +10359,18 @@ function create21(given = {}) {
     const near = drawerInfo[pulledAtStart[0]].angle;
     for (let c = 0; c < rng.int(2, 4); c++) {
       const a2 = near + rng.range(-0.25, 0.25), r = rng.range(1.15, 1.5);
-      const cas = buildBlock([0.18, 0.02, 0.1], [0, TOP2 + 0.01, 0]);
+      const cas = buildBlock([0.18, 0.02, 0.1], [0, TOP3 + 0.01, 0]);
       cas.rotateY(rng.range(0, Math.PI)).translate(...at(r, a2, 0).toArray());
       bronze.push([withTone(cas, -0.45), FIXED4]);
-      const edge = buildBlock([0.18, 6e-3, 0.012], [0, TOP2 + 0.022, 0.045]);
+      const edge = buildBlock([0.18, 6e-3, 0.012], [0, TOP3 + 0.022, 0.045]);
       edge.rotateY(rng.range(0, Math.PI)).translate(...at(r, a2, 0).toArray());
       glow.push([withShade(edge, rng.pick(kinds), GLOW_COLORS.length), FIXED4]);
     }
     const a = rng.chance(0.5) ? 0.35 : -0.35;
     const book = [
-      withTone(buildBlock([0.34, 0.025, 0.24], [0, TOP2 + 0.0125, 0]), -0.6),
-      withTone(buildBlock([0.15, 0.012, 0.21], [-0.08, TOP2 + 0.031, 0], [0, 0, 0.05]), 0.45),
-      withTone(buildBlock([0.15, 0.012, 0.21], [0.08, TOP2 + 0.031, 0], [0, 0, -0.05]), 0.4)
+      withTone(buildBlock([0.34, 0.025, 0.24], [0, TOP3 + 0.0125, 0]), -0.6),
+      withTone(buildBlock([0.15, 0.012, 0.21], [-0.08, TOP3 + 0.031, 0], [0, 0, 0.05]), 0.45),
+      withTone(buildBlock([0.15, 0.012, 0.21], [0.08, TOP3 + 0.031, 0], [0, 0, -0.05]), 0.4)
     ];
     const spin = rng.range(0, Math.PI);
     for (const g of book) {
@@ -7090,16 +10378,16 @@ function create21(given = {}) {
       bronze.push([g, FIXED4]);
     }
   }
-  const group = new THREE27.Group();
-  group.name = meta21.name;
+  const group = new THREE41.Group();
+  group.name = meta38.name;
   const order = (list) => [...list.filter(([, k]) => k === FIXED4), ...list.filter(([, k]) => k !== FIXED4)];
-  const stoneMesh = new THREE27.Mesh(mergeParts(stone).geometry, stoneMaterial(STONES.smoked, { seed: p.seed, id: 20 }));
+  const stoneMesh = new THREE41.Mesh(mergeParts(stone).geometry, stoneMaterial(STONES.smoked, { seed: p.seed, id: 20 }));
   stoneMesh.name = "stone";
   const bronzeMerged = mergeParts(order(bronze));
-  const bronzeMesh = new THREE27.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const bronzeMesh = new THREE41.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronzeMesh.name = "bronze";
   const glowMerged = mergeParts(order(glow));
-  const glowMesh = new THREE27.Mesh(glowMerged.geometry, glowMixMaterial(GLOW_COLORS, { id: 40 }));
+  const glowMesh = new THREE41.Mesh(glowMerged.geometry, glowMixMaterial(GLOW_COLORS, { id: 40 }));
   glowMesh.name = "glow";
   for (const mesh of [stoneMesh, bronzeMesh]) {
     mesh.castShadow = true;
@@ -7109,7 +10397,7 @@ function create21(given = {}) {
   const rigs = [createRigidParts(bronzeMerged.geometry, bronzeMerged.partOf, ROT + 1), createRigidParts(glowMerged.geometry, glowMerged.partOf, ROT + 1)];
   let lamp = null;
   if (p.lamp !== "none") {
-    lamp = create20({
+    lamp = create21({
       seed: p.seed,
       kind: "reading",
       mount: "hanging",
@@ -7135,18 +10423,18 @@ function create21(given = {}) {
     setDrawer(i, u) {
       const d = drawerInfo[i];
       if (!d) return;
-      d.u = THREE27.MathUtils.clamp(u, 0, 1);
+      d.u = THREE41.MathUtils.clamp(u, 0, 1);
       d.tween = null;
       dirty = true;
     },
     slide(i, u, seconds = 1) {
       const d = drawerInfo[i];
       if (!d) return;
-      d.tween = { from: d.u, to: THREE27.MathUtils.clamp(u, 0, 1), start: time(), seconds, then: null };
+      d.tween = { from: d.u, to: THREE41.MathUtils.clamp(u, 0, 1), start: time(), seconds, then: null };
     },
     /** Tourne le pupitre jusqu'au casier k (0..7) face à +z. */
     turnTo(k, seconds = 1.2) {
-      const cur = turn.from + (turn.to - turn.from) * ease2(THREE27.MathUtils.clamp((time() - turn.start) / Math.max(1e-3, turn.seconds), 0, 1));
+      const cur = turn.from + (turn.to - turn.from) * ease2(THREE41.MathUtils.clamp((time() - turn.start) / Math.max(1e-3, turn.seconds), 0, 1));
       let target = -((k % 8 + 8) % 8) * sector;
       while (target - cur > Math.PI) target -= Math.PI * 2;
       while (cur - target > Math.PI) target += Math.PI * 2;
@@ -7174,7 +10462,7 @@ function create21(given = {}) {
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
   let lastAngle = NaN;
-  const m = new THREE27.Matrix4();
+  const m = new THREE41.Matrix4();
   group.updateMatrixWorld = (force) => {
     const now = time();
     if (now !== lastTime || dirty) {
@@ -7194,7 +10482,7 @@ function create21(given = {}) {
       }
       drawerInfo.forEach((d, i) => {
         if (d.tween) {
-          const k = THREE27.MathUtils.clamp((now - d.tween.start) / d.tween.seconds, 0, 1);
+          const k = THREE41.MathUtils.clamp((now - d.tween.start) / d.tween.seconds, 0, 1);
           d.u = d.tween.from + (d.tween.to - d.tween.from) * ease2(k);
           if (k >= 1) {
             const then = d.tween.then;
@@ -7205,7 +10493,7 @@ function create21(given = {}) {
         const out = at(d.u * TRAVEL, d.angle, 0);
         for (const rig of rigs) rig.matrices[i].makeTranslation(out.x, 0, out.z);
       });
-      const tk = THREE27.MathUtils.clamp((now - turn.start) / Math.max(1e-3, turn.seconds), 0, 1);
+      const tk = THREE41.MathUtils.clamp((now - turn.start) / Math.max(1e-3, turn.seconds), 0, 1);
       const angle = turn.from + (turn.to - turn.from) * ease2(tk);
       for (const rig of rigs) rig.matrices[ROT].copy(m.makeRotationY(angle));
       if (dirty || angle !== lastAngle) {
@@ -7218,23 +10506,23 @@ function create21(given = {}) {
   };
   group.updateMatrixWorld(true);
   group.userData.catalogue = catalogue;
-  group.userData.surface = { height: TOP2, radius: 1.7, inner: 0.66 };
+  group.userData.surface = { height: TOP3, radius: 1.7, inner: 0.66 };
   if (lamp) group.userData.lightPoint = lamp.userData.lightPoint;
-  group.userData.asset = { id: meta21.id, params: p };
+  group.userData.asset = { id: meta38.id, params: p };
   return group;
 }
 
 // src/assets/buildings/structure/grating-walkway.js
 var grating_walkway_exports = {};
 __export(grating_walkway_exports, {
-  create: () => create22,
+  create: () => create39,
   dispose: () => disposeObject,
-  meta: () => meta22,
+  meta: () => meta39,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE28 from "three";
-var MODELS7 = { mezzanine: "Mezzanine (lisse simple, plinthe)", ring: "Anneau (double lisse)" };
+import * as THREE42 from "three";
+var MODELS8 = { mezzanine: "Mezzanine (lisse simple, plinthe)", ring: "Anneau (double lisse)" };
 var SHAPES2 = { straight: "Droite", arc: "En arc de cercle" };
 var BACKS = { wall: "Adoss\xE9e \xE0 un mur (consoles)", free: "Libre (piliers, garde-corps des deux c\xF4t\xE9s)" };
 var ENDS = { closed: "Garde-corps aux deux bouts", open: "Bouts ouverts (contre les murs)" };
@@ -7242,9 +10530,9 @@ var OPENINGS2 = { none: "Aucune", start: "Au d\xE9but", middle: "Au milieu", end
 var RAIL_H = 1;
 var DECK = 0.06;
 var BAR = PX * 2;
-var params22 = {
+var params39 = {
   seed: seedParam("Change la patine barreau par barreau, une plaque remplac\xE9e, un barreau arrach\xE9, un poteau pench\xE9, le profil des consoles."),
-  model: choiceParam("Mod\xE8le", MODELS7, "Mezzanine (lisse simple, sous-lisse et plinthe : Archives, \xC9veil) ou anneau (double lisse : salle 6, C\u0153ur)."),
+  model: choiceParam("Mod\xE8le", MODELS8, "Mezzanine (lisse simple, sous-lisse et plinthe : Archives, \xC9veil) ou anneau (double lisse : salle 6, C\u0153ur)."),
   shape: choiceParam("Trac\xE9", SHAPES2, "Passerelle droite (le long d'un mur) ou en arc de cercle (balcon d'une salle ronde)."),
   back: choiceParam("Appui", BACKS, "Adoss\xE9e \xE0 un mur (c\xF4t\xE9 \u2212z, ou c\xF4t\xE9 ext\xE9rieur de l'arc) sur des consoles de pierre, ou libre sur des piliers."),
   length: numberParam("Longueur", 6, 2, 24, "Passerelle droite : longueur (18 m : mezzanine des Archives ; 12 m : galerie de l'\xC9veil).", { step: 0.5, unit: "m" }),
@@ -7255,7 +10543,7 @@ var params22 = {
   ends: choiceParam("Bouts", ENDS, "Garde-corps en travers des deux bouts, ou bouts ouverts (la passerelle va d'un mur \xE0 l'autre)."),
   opening: choiceParam("Trou\xE9e", OPENINGS2, "Une trou\xE9e de 1 m dans le garde-corps c\xF4t\xE9 vide, pour l'arriv\xE9e d'un escalier (le monde peut en donner d'autres : `openings`).")
 };
-var meta22 = {
+var meta39 = {
   id: "buildings/structure/grating-walkway",
   name: "Passerelle en caillebotis",
   nameEn: "Grating walkway",
@@ -7306,15 +10594,15 @@ var meta22 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; droite : origine au sol sous le milieu du plancher, longueur le long de x, c\xF4t\xE9 mur en \u2212z ; en arc : origine au sol au centre du cercle, arc centr\xE9 sur +z, c\xF4t\xE9 mur \xE0 l'ext\xE9rieur",
   footprint: { radius: 5.7, height: 4.45 },
   animated: [],
-  params: params22,
+  params: params39,
   variants: [
     { id: "mezzanine", name: "Mezzanine (droite, au mur)", params: {} },
     { id: "free", name: "Libre, trou\xE9e au milieu", params: { back: "free", opening: "middle", length: 5, height: 3 } },
     { id: "ring", name: "Anneau du C\u0153ur (arc de 150\xB0)", params: { model: "ring", shape: "arc", width: 1.5, radius: 3, height: 3 } }
   ]
 };
-function create22(given = {}) {
-  const p = resolveParams(meta22.params, given);
+function create39(given = {}) {
+  const p = resolveParams(meta39.params, given);
   const rng = createRng(p.seed * 7919 + 227);
   const top = p.height;
   const W4 = p.width;
@@ -7322,13 +10610,13 @@ function create22(given = {}) {
   const ring2 = p.model === "ring";
   const free = p.back === "free";
   const closedEnds = p.ends === "closed";
-  const bronze = [], brass = [], stone = [];
+  const bronze = [], brass2 = [], stone = [];
   const patina = () => rng.range(-0.12, 0.06);
   const Ri = p.radius, Ro = p.radius + W4;
-  const A = THREE28.MathUtils.degToRad(p.angle);
+  const A = THREE42.MathUtils.degToRad(p.angle);
   const L2 = p.length;
   const u0 = arc ? -A / 2 : -L2 / 2, u1 = -u0;
-  const at = arc ? (u, v, y) => new THREE28.Vector3(Math.sin(u) * (Ri + v), y, Math.cos(u) * (Ri + v)) : (u, v, y) => new THREE28.Vector3(u, y, W4 / 2 - v);
+  const at = arc ? (u, v, y) => new THREE42.Vector3(Math.sin(u) * (Ri + v), y, Math.cos(u) * (Ri + v)) : (u, v, y) => new THREE42.Vector3(u, y, W4 / 2 - v);
   const along = (v) => arc ? Ri + v : 1;
   const pieces = (from, to, v, max = 0.5) => Math.max(1, Math.ceil(Math.abs(to - from) * along(v) / max));
   const strip = (from, to, v, y, w, h, tone, list = bronze, max = 1, make = beam) => {
@@ -7379,7 +10667,7 @@ function create22(given = {}) {
         const y1 = top - DECK - s * h, y0 = y1 - h;
         const c = at(u, W4 - depth / 2, 0);
         const dir = at(u, W4, 0).sub(at(u, 0, 0)).normalize();
-        const side = new THREE28.Vector3(dir.z, 0, -dir.x);
+        const side = new THREE42.Vector3(dir.z, 0, -dir.x);
         const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [c.x + side.x * a * 0.15 + dir.x * b * depth / 2, c.z + side.z * a * 0.15 + dir.z * b * depth / 2]);
         stone.push(withTone(buildPrism(pts, y0, () => y1), (x, y, z, nx, ny) => ny > 0.5 ? 0.05 : -0.08 * s));
       }
@@ -7390,7 +10678,7 @@ function create22(given = {}) {
       const u = u0 + (u1 - u0) * i / (count - 1) + (i === 0 ? 0.15 / along(0) : i === count - 1 ? -0.15 / along(0) : 0);
       for (const v of [0.06, W4 - 0.06]) {
         const pillar = at(u, v, 0);
-        bronze.push(withTone(buildBlock([0.1, top - DECK, 0.1], [pillar.x, (top - DECK) / 2, pillar.z]), (x, y, z, nx) => (Math.abs(nx) > 0.5 ? -0.05 : 0.05) - 0.12 * (1 - THREE28.MathUtils.smoothstep(y, 0, 1))));
+        bronze.push(withTone(buildBlock([0.1, top - DECK, 0.1], [pillar.x, (top - DECK) / 2, pillar.z]), (x, y, z, nx) => (Math.abs(nx) > 0.5 ? -0.05 : 0.05) - 0.12 * (1 - THREE42.MathUtils.smoothstep(y, 0, 1))));
         bronze.push(withTone(buildBlock([0.18, 0.08, 0.18], [pillar.x, 0.04, pillar.z]), -0.2));
       }
     }
@@ -7400,8 +10688,8 @@ function create22(given = {}) {
   const railLine = (from, to, v, withPosts = true) => {
     if (to - from < 1e-3) return;
     const y = top + RAIL_H;
-    strip(from, to, v, y, 0.05, 0.045, (x, py, z, nx, ny) => ny > 0.5 ? 0.2 : -0.1, brass);
-    if (ring2) strip(from, to, v, top + RAIL_H * 0.55, 0.045, 0.04, 0.05, brass);
+    strip(from, to, v, y, 0.05, 0.045, (x, py, z, nx, ny) => ny > 0.5 ? 0.2 : -0.1, brass2);
+    if (ring2) strip(from, to, v, top + RAIL_H * 0.55, 0.045, 0.04, 0.05, brass2);
     else {
       strip(from, to, v, top + RAIL_H * 0.5, PX, PX, -0.05);
       strip(from, to, v, top + 0.05, PX * 0.6, 0.1, -0.1);
@@ -7422,16 +10710,16 @@ function create22(given = {}) {
   if (closedEnds) {
     for (const u of [u0 + 0.02 / along(0), u1 - 0.02 / along(0)]) {
       const y = top + RAIL_H;
-      brass.push(withTone(beam(at(u, railV, y), at(u, W4 - railV, y), 0.05, 0.045), 0.15));
+      brass2.push(withTone(beam(at(u, railV, y), at(u, W4 - railV, y), 0.05, 0.045), 0.15));
       bronze.push(withTone(beam(at(u, railV, top + RAIL_H * 0.5), at(u, W4 - railV, top + RAIL_H * 0.5), PX, PX), -0.05));
       bronze.push(withTone(beam(at(u, W4 - railV, top), at(u, W4 - railV, top + RAIL_H), PX * 1.4, PX * 1.4), 0.02));
     }
   }
-  const group = new THREE28.Group();
-  group.name = meta22.name;
+  const group = new THREE42.Group();
+  group.name = meta39.name;
   const meshes = [
     ["bronze", bronze, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true })],
-    ["brass", brass, metalMaterial(METALS.blackenedBrass, { id: 31, tone: true })],
+    ["brass", brass2, metalMaterial(METALS.blackenedBrass, { id: 31, tone: true })],
     ["consoles", stone, stoneMaterial(STONES.smoked, { seed: p.seed, id: 20 })]
   ];
   for (const [name, parts, material] of meshes) {
@@ -7439,7 +10727,7 @@ function create22(given = {}) {
       material.dispose();
       continue;
     }
-    const mesh = new THREE28.Mesh(mergeToned(parts), material);
+    const mesh = new THREE42.Mesh(mergeToned(parts), material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -7476,33 +10764,33 @@ function create22(given = {}) {
   };
   group.userData.walk = walk;
   group.userData.walkway = { top, shape: p.shape, width: W4, length: arc ? null : L2, radius: arc ? Ri : null, angle: arc ? A : null, openings };
-  group.userData.asset = { id: meta22.id, params: p };
+  group.userData.asset = { id: meta39.id, params: p };
   return group;
 }
 
 // src/assets/buildings/structure/rolling-ladder.js
 var rolling_ladder_exports = {};
 __export(rolling_ladder_exports, {
-  create: () => create23,
+  create: () => create40,
   dispose: () => disposeObject,
-  meta: () => meta23,
+  meta: () => meta40,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE29 from "three";
+import * as THREE43 from "three";
 var RAILS = { on: "Avec son rail (3 m)", off: "Sans rail" };
 var PITCH = 0.3;
 var HALF2 = 0.27;
 var RAIL_Z = 0.1;
 var LADDER = 0;
 var FIXED5 = 255;
-var params23 = {
+var params40 = {
   seed: seedParam("Change l'inclinaison (9 \xE0 12\xB0), la marche us\xE9e, la place de l'\xE9chelle sur le rail, la patine du laiton."),
   height: numberParam("Hauteur", 5, 2.4, 5, "Hauteur du haut de l'\xE9chelle ; le rail est 0,2 m plus haut (5,2 m pour les rayonnages de 5,5 m).", { step: 0.3, unit: "m" }),
   rail: choiceParam("Rail", RAILS, "Avec son tron\xE7on de rail de 3 m et ses pattes (pos\xE9 sur la fa\xE7ade du rayonnage), ou l'\xE9chelle seule."),
   slide: numberParam("Position", 0, -1.2, 1.2, "Place de l'\xE9chelle le long du rail (0 : au milieu ; la graine la d\xE9cale un peu). Pilotable : group.userData.ladder.setSlide(x).", { step: 0.1, unit: "m" })
 };
-var meta23 = {
+var meta40 = {
   id: "buildings/structure/rolling-ladder",
   name: "\xC9chelle roulante",
   nameEn: "Rolling library ladder",
@@ -7545,38 +10833,38 @@ var meta23 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol au pied de la fa\xE7ade du rayonnage (z = 0), au milieu du rail ; l'\xE9chelle avance vers +z",
   footprint: { radius: 1.6, height: 5.25 },
   animated: [],
-  params: params23,
+  params: params40,
   variants: [
     { id: "full", name: "Grande, sur son rail", params: {} },
     { id: "short", name: "Courte (2,4 m)", params: { height: 2.4 } },
     { id: "alone", name: "Sans rail", params: { rail: "off" } }
   ]
 };
-function create23(given = {}) {
-  const p = resolveParams(meta23.params, given);
+function create40(given = {}) {
+  const p = resolveParams(meta40.params, given);
   const rng = createRng(p.seed * 7919 + 101);
   const H2 = p.height;
   const railY = H2 + 0.2;
-  const lean = THREE29.MathUtils.degToRad(rng.range(9, 12));
+  const lean = THREE43.MathUtils.degToRad(rng.range(9, 12));
   const wheelR = 0.05;
   const topZ = RAIL_Z + 0.05;
   const footZ = topZ + (H2 - wheelR) * Math.tan(lean);
   const zAt = (y) => footZ + (topZ - footZ) * (y - wheelR) / (H2 - wheelR);
-  const brass = [], iron = [];
+  const brass2 = [], iron = [];
   for (const s of [-1, 1]) {
-    const upright = beam([s * HALF2, wheelR, footZ], [s * HALF2, H2, topZ], 0.06, 0.04, 0, new THREE29.Vector3(1, 0, 0));
-    brass.push([withTone(upright, (x, y) => (y < 0.4 ? -0.12 : 0) - 0.12 * THREE29.MathUtils.smoothstep(y, 2, H2)), LADDER]);
-    brass.push([withTone(buildBlock([0.08, 0.08, 0.1], [s * HALF2, wheelR + 0.04, footZ]), -0.2), LADDER]);
-    const wheel = plain(new THREE29.CylinderGeometry(wheelR, wheelR, 0.035, 8));
+    const upright = beam([s * HALF2, wheelR, footZ], [s * HALF2, H2, topZ], 0.06, 0.04, 0, new THREE43.Vector3(1, 0, 0));
+    brass2.push([withTone(upright, (x, y) => (y < 0.4 ? -0.12 : 0) - 0.12 * THREE43.MathUtils.smoothstep(y, 2, H2)), LADDER]);
+    brass2.push([withTone(buildBlock([0.08, 0.08, 0.1], [s * HALF2, wheelR + 0.04, footZ]), -0.2), LADDER]);
+    const wheel = plain(new THREE43.CylinderGeometry(wheelR, wheelR, 0.035, 8));
     wheel.rotateZ(Math.PI / 2);
     wheel.translate(s * HALF2, wheelR, footZ + 0.01);
     iron.push([withTone(wheel, (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.1 : 0.15), LADDER]);
-    const a = new THREE29.Vector3(s * HALF2, H2 - 0.02, topZ);
-    const b = new THREE29.Vector3(s * HALF2, railY + 0.07, topZ - 0.01);
-    const c = new THREE29.Vector3(s * HALF2, railY + 0.07, RAIL_Z - 0.06);
-    const d = new THREE29.Vector3(s * HALF2, railY - 0.03, RAIL_Z - 0.06);
-    for (const [u, v] of [[a, b], [b, c], [c, d]]) brass.push([withTone(beam(u, v, PX * 0.9, PX * 0.9), 0.08), LADDER]);
-    const roller = plain(new THREE29.CylinderGeometry(0.035, 0.035, 0.03, 8));
+    const a = new THREE43.Vector3(s * HALF2, H2 - 0.02, topZ);
+    const b = new THREE43.Vector3(s * HALF2, railY + 0.07, topZ - 0.01);
+    const c = new THREE43.Vector3(s * HALF2, railY + 0.07, RAIL_Z - 0.06);
+    const d = new THREE43.Vector3(s * HALF2, railY - 0.03, RAIL_Z - 0.06);
+    for (const [u, v] of [[a, b], [b, c], [c, d]]) brass2.push([withTone(beam(u, v, PX * 0.9, PX * 0.9), 0.08), LADDER]);
+    const roller = plain(new THREE43.CylinderGeometry(0.035, 0.035, 0.03, 8));
     roller.rotateZ(Math.PI / 2);
     roller.translate(s * HALF2, railY + 0.035 + PX * 0.4, RAIL_Z);
     iron.push([withTone(roller, 0.1), LADDER]);
@@ -7586,26 +10874,26 @@ function create23(given = {}) {
   const worn = rng.int(1, Math.max(1, Math.min(rungs.length - 1, 5)));
   rungs.forEach(({ y, z }, i) => {
     const tread = buildBlock([HALF2 * 2 - 0.04, PX * 0.8, 0.09], [0, y, z]);
-    brass.push([withTone(tread, (px, py, pz, nx, ny) => ny > 0.5 ? i === worn ? 0.35 : 0.12 : -0.18), LADDER]);
+    brass2.push([withTone(tread, (px, py, pz, nx, ny) => ny > 0.5 ? i === worn ? 0.35 : 0.12 : -0.18), LADDER]);
   });
   const brace = rungs[Math.min(2, rungs.length - 1)];
-  brass.push([withTone(beam([-HALF2, brace.y - 0.25, zAt(brace.y - 0.25) - 0.01], [HALF2, brace.y - 0.02, brace.z - 0.01], PX * 0.6, PX * 0.6), -0.15), LADDER]);
+  brass2.push([withTone(beam([-HALF2, brace.y - 0.25, zAt(brace.y - 0.25) - 0.01], [HALF2, brace.y - 0.02, brace.z - 0.01], PX * 0.6, PX * 0.6), -0.15), LADDER]);
   if (p.rail === "on") {
     const rail = buildBlock([3, PX, PX], [0, railY, RAIL_Z]);
-    brass.push([withTone(rail, (x, y, z, nx, ny) => ny > 0.5 ? 0.2 : -0.05), FIXED5]);
+    brass2.push([withTone(rail, (x, y, z, nx, ny) => ny > 0.5 ? 0.2 : -0.05), FIXED5]);
     for (const x of [-1.4, 0, 1.4]) {
       iron.push([withTone(buildBlock([0.05, 0.05, RAIL_Z + 0.02], [x, railY - PX * 0.4, RAIL_Z / 2 - 0.01]), -0.05), FIXED5]);
       iron.push([withTone(buildBlock([0.09, 0.14, 0.02], [x, railY - 0.03, 0.01]), -0.2), FIXED5]);
     }
     for (const x of [-1.5, 1.5]) iron.push([withTone(buildBlock([0.04, 0.07, 0.05], [x, railY, RAIL_Z]), 0.1), FIXED5]);
   }
-  const group = new THREE29.Group();
-  group.name = meta23.name;
-  const brassMerged = mergeParts(brass);
+  const group = new THREE43.Group();
+  group.name = meta40.name;
+  const brassMerged = mergeParts(brass2);
   const ironMerged = mergeParts(iron);
-  const brassMesh = new THREE29.Mesh(brassMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 30, tone: true }));
+  const brassMesh = new THREE43.Mesh(brassMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 30, tone: true }));
   brassMesh.name = "brass";
-  const ironMesh = new THREE29.Mesh(ironMerged.geometry, metalMaterial(METALS.castIron, { id: 31, tone: true }));
+  const ironMesh = new THREE43.Mesh(ironMerged.geometry, metalMaterial(METALS.castIron, { id: 31, tone: true }));
   ironMesh.name = "iron";
   for (const mesh of [brassMesh, ironMesh]) {
     mesh.castShadow = true;
@@ -7614,13 +10902,13 @@ function create23(given = {}) {
   }
   const rigs = [createRigidParts(brassMerged.geometry, brassMerged.partOf, 1), createRigidParts(ironMerged.geometry, ironMerged.partOf, 1)];
   const ladder = {
-    foot: new THREE29.Vector3(0, 0, footZ),
-    top: new THREE29.Vector3(0, H2, topZ),
+    foot: new THREE43.Vector3(0, 0, footZ),
+    top: new THREE43.Vector3(0, H2, topZ),
     rungs,
     railY,
     slide: 0,
     setSlide(x) {
-      ladder.slide = THREE29.MathUtils.clamp(x, -1.2, 1.2);
+      ladder.slide = THREE43.MathUtils.clamp(x, -1.2, 1.2);
       for (const rig of rigs) {
         rig.matrices[LADDER].makeTranslation(ladder.slide, 0, 0);
         rig.apply();
@@ -7629,37 +10917,37 @@ function create23(given = {}) {
   };
   ladder.setSlide(p.slide + rng.range(-0.25, 0.25));
   group.userData.ladder = ladder;
-  group.userData.asset = { id: meta23.id, params: p };
+  group.userData.asset = { id: meta40.id, params: p };
   return group;
 }
 
 // src/assets/buildings/structure/spiral-stair.js
 var spiral_stair_exports = {};
 __export(spiral_stair_exports, {
-  create: () => create24,
+  create: () => create41,
   dispose: () => disposeObject,
-  meta: () => meta24,
+  meta: () => meta41,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE30 from "three";
-var MODELS8 = { stone: "Pierre (Archives)", grating: "Caillebotis (salle 6, C\u0153ur)" };
+import * as THREE44 from "three";
+var MODELS9 = { stone: "Pierre (Archives)", grating: "Caillebotis (salle 6, C\u0153ur)" };
 var TURNS2 = { left: "Monte vers la gauche", right: "Monte vers la droite" };
 var R = 1.1;
 var CORE = 0.15;
 var RISE = 0.18;
-var LANDING = THREE30.MathUtils.degToRad(64);
-var MAX_STEP = THREE30.MathUtils.degToRad(18);
+var LANDING = THREE44.MathUtils.degToRad(64);
+var MAX_STEP = THREE44.MathUtils.degToRad(18);
 var RAIL_R = R - 0.05;
 var RAIL_H2 = 0.95;
-var GAP = THREE30.MathUtils.degToRad(26);
-var params24 = {
+var GAP2 = THREE44.MathUtils.degToRad(26);
+var params41 = {
   seed: seedParam("Change les tons des marches, une marche \xE9corn\xE9e, le pas des barreaux (2 ou 3 marches), un barreau tordu ou manquant, les bagues du noyau et son pommeau."),
-  model: choiceParam("Mod\xE8le", MODELS8, "Marches de pierre fum\xE9e \xE0 nez de laiton (Archives), ou marches en caillebotis de bronze (salle 6, C\u0153ur)."),
+  model: choiceParam("Mod\xE8le", MODELS9, "Marches de pierre fum\xE9e \xE0 nez de laiton (Archives), ou marches en caillebotis de bronze (salle 6, C\u0153ur)."),
   height: numberParam("Hauteur", 3.4, 2, 6, "Hauteur du palier (3,4 m : mezzanine des Archives ; 4 m : balcons de la salle 6 et du C\u0153ur). Le nombre de marches en d\xE9coule (19 pour 3,4 m, 22 pour 4 m).", { step: 0.1, unit: "m" }),
   turn: choiceParam("Sens", TURNS2, "En montant, l'escalier tourne vers la gauche (sens trigonom\xE9trique vu de dessus) ou vers la droite.")
 };
-var meta24 = {
+var meta41 = {
   id: "buildings/structure/spiral-stair",
   name: "Escalier \xE0 vis",
   nameEn: "Spiral staircase",
@@ -7708,14 +10996,14 @@ var meta24 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol sur l'axe du noyau ; le palier est en haut (`height`), ouvert vers +z",
   footprint: { radius: 1.15, height: 4.5 },
   animated: [],
-  params: params24,
+  params: params41,
   variants: [
-    ...variantsOf("model", params24.model),
+    ...variantsOf("model", params41.model),
     { id: "tall", name: "Haute (4 m, vers la droite)", params: { height: 4, turn: "right" } }
   ]
 };
-function create24(given = {}) {
-  const p = resolveParams(meta24.params, given);
+function create41(given = {}) {
+  const p = resolveParams(meta41.params, given);
   const rng = createRng(p.seed * 7919 + 211);
   const H2 = p.height;
   const n = Math.max(4, Math.round(H2 / RISE));
@@ -7723,17 +11011,17 @@ function create24(given = {}) {
   const step = Math.min(MAX_STEP, (Math.PI * 2 - LANDING) / (n - 1));
   const dir = p.turn === "left" ? 1 : -1;
   const t0 = -LANDING / 2 - (n - 1) * step;
-  const at = (r, t, y) => new THREE30.Vector3(Math.sin(dir * t) * r, y, Math.cos(dir * t) * r);
+  const at = (r, t, y) => new THREE44.Vector3(Math.sin(dir * t) * r, y, Math.cos(dir * t) * r);
   const xz = (r, t) => [Math.sin(dir * t) * r, Math.cos(dir * t) * r];
   const treads = [];
   for (let k = 1; k < n; k++) treads.push({ a0: t0 + (k - 1) * step, a1: t0 + k * step, top: k * rise });
   const landing = { a0: -LANDING / 2, a1: LANDING / 2, top: H2 };
   const lineAt = (t) => Math.min(H2, rise * ((t - t0) / step + 0.5));
-  const treadParts = [], bronze = [], brass = [];
+  const treadParts = [], bronze = [], brass2 = [];
   const grating = p.model === "grating";
   const chipped = rng.int(2, n - 2);
   const wedge = (r0, r1, a0, a1) => {
-    const segs = Math.max(1, Math.ceil((a1 - a0) / THREE30.MathUtils.degToRad(9)));
+    const segs = Math.max(1, Math.ceil((a1 - a0) / THREE44.MathUtils.degToRad(9)));
     const pts = [xz(r0, a0)];
     for (let s = 0; s <= segs; s++) pts.push(xz(r1, a0 + (a1 - a0) * s / segs));
     pts.push(xz(r0, a1));
@@ -7741,17 +11029,17 @@ function create24(given = {}) {
   };
   const slab = (a0, a1, top2, k) => {
     if (!grating) {
-      const g = buildPrism(wedge(CORE * 0.9, R, a0 - THREE30.MathUtils.degToRad(2.5), a1), top2 - 0.14, () => top2);
+      const g = buildPrism(wedge(CORE * 0.9, R, a0 - THREE44.MathUtils.degToRad(2.5), a1), top2 - 0.14, () => top2);
       const base = rng.range(-0.08, 0.06) + (k === chipped ? -0.18 : 0);
       treadParts.push(withTone(g, (x, y, z, nx, ny) => ny > 0.5 ? base : base - 0.2));
-      brass.push(withTone(beam(at(CORE + 0.03, a0, top2 - PX * 0.3), at(R - 0.03, a0, top2 - PX * 0.3), PX * 0.9, PX * 0.6), k === chipped ? -0.1 : 0.15));
+      brass2.push(withTone(beam(at(CORE + 0.03, a0, top2 - PX * 0.3), at(R - 0.03, a0, top2 - PX * 0.3), PX * 0.9, PX * 0.6), k === chipped ? -0.1 : 0.15));
     } else {
       const T2 = 0.05;
       const tone = rng.range(-0.08, 0.06);
       const edge = (u, v, w, h, extra = 0) => treadParts.push(withTone(beam(u, v, w, h), tone + extra));
       edge(at(CORE, a0, top2 - T2 / 2), at(R, a0, top2 - T2 / 2), PX * 1.4, T2, 0.1);
       edge(at(CORE, a1, top2 - T2 / 2), at(R, a1, top2 - T2 / 2), PX, T2);
-      const segs = Math.max(2, Math.ceil((a1 - a0) / THREE30.MathUtils.degToRad(9)));
+      const segs = Math.max(2, Math.ceil((a1 - a0) / THREE44.MathUtils.degToRad(9)));
       for (let s = 0; s < segs; s++) {
         const b0 = a0 + (a1 - a0) * s / segs, b1 = a0 + (a1 - a0) * (s + 1) / segs;
         edge(at(R - PX / 2, b0, top2 - T2 / 2), at(R - PX / 2, b1, top2 - T2 / 2), PX, T2);
@@ -7762,7 +11050,7 @@ function create24(given = {}) {
         edge(at(CORE + 0.02, b, top2 - T2 * 0.4), at(R - PX, b, top2 - T2 * 0.4), PX * 0.5, T2 * 0.8, -0.05);
       }
       for (const r of [0.45, 0.8]) edge(at(r, a0, top2 - T2 * 0.2), at(r, a1, top2 - T2 * 0.2), PX * 0.5, T2 * 0.4, -0.15);
-      brass.push(withTone(beam(at(CORE + 0.03, a0, top2 + 4e-3), at(R - 0.03, a0, top2 + 4e-3), PX * 0.9, PX * 0.3), 0.1));
+      brass2.push(withTone(beam(at(CORE + 0.03, a0, top2 + 4e-3), at(R - 0.03, a0, top2 + 4e-3), PX * 0.9, PX * 0.3), 0.1));
     }
   };
   treads.forEach((tr, i) => slab(tr.a0, tr.a1, tr.top, i + 1));
@@ -7772,28 +11060,28 @@ function create24(given = {}) {
     treadParts.push(withTone(g, -0.3));
   }
   const top = H2 + RAIL_H2 + 0.1;
-  const core = plain(new THREE30.CylinderGeometry(CORE, CORE, top, 8));
+  const core = plain(new THREE44.CylinderGeometry(CORE, CORE, top, 8));
   core.translate(0, top / 2, 0);
-  bronze.push(withTone(core, (x, y, z, nx) => (Math.abs(nx) > 0.7 ? -0.05 : 0.05) - 0.1 * THREE30.MathUtils.smoothstep(y, 0, 1)));
-  const plinth = plain(new THREE30.CylinderGeometry(CORE + 0.07, CORE + 0.09, 0.2, 8));
+  bronze.push(withTone(core, (x, y, z, nx) => (Math.abs(nx) > 0.7 ? -0.05 : 0.05) - 0.1 * THREE44.MathUtils.smoothstep(y, 0, 1)));
+  const plinth = plain(new THREE44.CylinderGeometry(CORE + 0.07, CORE + 0.09, 0.2, 8));
   plinth.translate(0, 0.1, 0);
   bronze.push(withTone(plinth, -0.15));
   const bands = rng.int(2, 4);
   for (let b = 0; b < bands; b++) {
     const y = 0.4 + (top - 0.6) * (b + rng.range(0.3, 0.7)) / bands;
-    brass.push(withTone(ring({ radius: CORE, height: PX * 1.5, y, thickness: PX * 0.8, segments: 8 }), 0.2));
+    brass2.push(withTone(ring({ radius: CORE, height: PX * 1.5, y, thickness: PX * 0.8, segments: 8 }), 0.2));
   }
   if (rng.chance(0.5)) {
-    const knob = plain(new THREE30.SphereGeometry(CORE * 1.1, 8, 5));
+    const knob = plain(new THREE44.SphereGeometry(CORE * 1.1, 8, 5));
     knob.translate(0, top + CORE * 0.8, 0);
-    brass.push(withTone(knob, 0.15));
+    brass2.push(withTone(knob, 0.15));
   } else {
-    const cone = plain(new THREE30.ConeGeometry(CORE * 1.2, 0.3, 8));
+    const cone = plain(new THREE44.ConeGeometry(CORE * 1.2, 0.3, 8));
     cone.translate(0, top + 0.15, 0);
-    brass.push(withTone(cone, 0.1));
+    brass2.push(withTone(cone, 0.1));
   }
   const tEnd = landing.a1;
-  const pieces = Math.ceil((tEnd - t0) / THREE30.MathUtils.degToRad(8));
+  const pieces = Math.ceil((tEnd - t0) / THREE44.MathUtils.degToRad(8));
   for (let s = 0; s < pieces; s++) {
     const u = t0 + (tEnd - t0) * s / pieces, v = t0 + (tEnd - t0) * (s + 1) / pieces;
     const yu = Math.max(0.12, lineAt(u) - rise * 0.5 - 0.1), yv = Math.max(0.12, lineAt(v) - rise * 0.5 - 0.1);
@@ -7812,34 +11100,34 @@ function create24(given = {}) {
   treads.forEach((tr, i) => {
     if (i % every === 0) baluster((tr.a0 + tr.a1) / 2, tr.top, lineAt((tr.a0 + tr.a1) / 2) + RAIL_H2, i);
   });
-  const railTo = landing.a0 + (LANDING / 2 - GAP);
-  const railPieces = Math.ceil((railTo - t0) / THREE30.MathUtils.degToRad(8));
-  const handrail = (u, v, yu, yv) => brass.push(withTone(beam(at(RAIL_R, u, yu), at(RAIL_R, v, yv), 0.05, 0.045), (x, y, z, nx, ny) => ny > 0.5 ? 0.2 : -0.1));
+  const railTo = landing.a0 + (LANDING / 2 - GAP2);
+  const railPieces = Math.ceil((railTo - t0) / THREE44.MathUtils.degToRad(8));
+  const handrail = (u, v, yu, yv) => brass2.push(withTone(beam(at(RAIL_R, u, yu), at(RAIL_R, v, yv), 0.05, 0.045), (x, y, z, nx, ny) => ny > 0.5 ? 0.2 : -0.1));
   for (let s = 0; s < railPieces; s++) {
     const u = t0 + (railTo - t0) * s / railPieces, v = t0 + (railTo - t0) * (s + 1) / railPieces;
     handrail(u, v, lineAt(u) + RAIL_H2, lineAt(v) + RAIL_H2);
   }
-  const post = (t, y, height) => bronze.push(withTone(beam(at(RAIL_R, t, y), at(RAIL_R, t, y + height), PX * 1.6, PX * 1.6), 0.05));
-  post(t0 + step * 0.15, 0, lineAt(t0 + step * 0.15) + RAIL_H2);
-  post(railTo, H2, RAIL_H2 + 0.05);
-  const railFrom = landing.a1 - (LANDING / 2 - GAP);
-  post(railFrom, H2, RAIL_H2 + 0.05);
+  const post2 = (t, y, height) => bronze.push(withTone(beam(at(RAIL_R, t, y), at(RAIL_R, t, y + height), PX * 1.6, PX * 1.6), 0.05));
+  post2(t0 + step * 0.15, 0, lineAt(t0 + step * 0.15) + RAIL_H2);
+  post2(railTo, H2, RAIL_H2 + 0.05);
+  const railFrom = landing.a1 - (LANDING / 2 - GAP2);
+  post2(railFrom, H2, RAIL_H2 + 0.05);
   handrail(railFrom, landing.a1, H2 + RAIL_H2, H2 + RAIL_H2);
   const edgeT = landing.a1 - 0.01;
-  brass.push(withTone(beam(at(CORE, edgeT, H2 + RAIL_H2), at(RAIL_R, edgeT, H2 + RAIL_H2), 0.045, 0.045), 0.1));
+  brass2.push(withTone(beam(at(CORE, edgeT, H2 + RAIL_H2), at(RAIL_R, edgeT, H2 + RAIL_H2), 0.045, 0.045), 0.1));
   for (const r of [0.45, 0.75]) bronze.push(withTone(beam(at(r, edgeT, H2), at(r, edgeT, H2 + RAIL_H2), PX, PX), 0));
   baluster(landing.a1, H2, H2 + RAIL_H2, -2);
   for (let t = landing.a0 + step; t < railTo - 0.05; t += step * every) baluster(t, H2, H2 + RAIL_H2, -3);
-  const group = new THREE30.Group();
-  group.name = meta24.name;
+  const group = new THREE44.Group();
+  group.name = meta41.name;
   const treadMaterial = grating ? metalMaterial(METALS.patinatedBronze, { id: 32, tone: true }) : stoneMaterial(STONES.smoked, { seed: p.seed, id: 20 });
   const meshes = [
     ["treads", treadParts, treadMaterial],
     ["bronze", bronze, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true })],
-    ["brass", brass, metalMaterial(METALS.blackenedBrass, { id: 31, tone: true })]
+    ["brass", brass2, metalMaterial(METALS.blackenedBrass, { id: 31, tone: true })]
   ];
   for (const [name, parts, material] of meshes) {
-    const mesh = new THREE30.Mesh(mergeToned(parts), material);
+    const mesh = new THREE44.Mesh(mergeToned(parts), material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -7889,35 +11177,35 @@ function create24(given = {}) {
   };
   group.userData.walk = walk;
   group.userData.stair = { height: H2, rise, radius: R, treads, landing, turn: p.turn };
-  group.userData.asset = { id: meta24.id, params: p };
+  group.userData.asset = { id: meta41.id, params: p };
   return group;
 }
 
 // src/assets/furniture/lighting/filament-chandelier.js
 var filament_chandelier_exports = {};
 __export(filament_chandelier_exports, {
-  create: () => create25,
+  create: () => create42,
   dispose: () => disposeObject,
-  meta: () => meta25,
+  meta: () => meta42,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE31 from "three";
-var MODELS9 = { lantern: "Lanterne (Archives)", rotunda: "Grand lustre (Rotonde)", vaultRing: "Anneau de vo\xFBte (Oracle)" };
+import * as THREE45 from "three";
+var MODELS10 = { lantern: "Lanterne (Archives)", rotunda: "Grand lustre (Rotonde)", vaultRing: "Anneau de vo\xFBte (Oracle)" };
 var STATES9 = { lit: "Allum\xE9", dim: "En veille", off: "\xC9teint" };
 var HALOS4 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var BASE4 = { lit: 2, dim: 1, off: 0 };
 var REACH = { lantern: 3.5, rotunda: 6.5, vaultRing: 4.5 };
-var params25 = {
+var params42 = {
   seed: seedParam("Change les ampoules faibles ou mortes, le rythme des scintillements, la l\xE9g\xE8re g\xEEte du cercle, les tons du bronze."),
-  model: choiceParam("Mod\xE8le", MODELS9, "Lanterne \xE0 6 ampoules et coupelle de verre, grand lustre de 3 m \xE0 24 ampoules, ou anneau de vo\xFBte \xE0 12 ampoules."),
+  model: choiceParam("Mod\xE8le", MODELS10, "Lanterne \xE0 6 ampoules et coupelle de verre, grand lustre de 3 m \xE0 24 ampoules, ou anneau de vo\xFBte \xE0 12 ampoules."),
   state: choiceParam("\xC9tat", STATES9, "Allum\xE9 (scintillement lent), en veille (lueur faible) ou \xE9teint."),
   glow: glowParam("Couleur des filaments."),
   halo: choiceParam("Halo", HALOS4, "\xC9claire le d\xE9cor autour de lui dans le noir (lumi\xE8re de halo : 12 pour toute la sc\xE8ne)."),
   height: numberParam("Hauteur", 3, 2, 12, "Hauteur du cercle d'ampoules au-dessus du sol.", { step: 0.1, unit: "m" }),
   chain: numberParam("Cha\xEEne", 1.5, 0.3, 5, "Longueur de la cha\xEEne principale, jusqu'\xE0 la rosace du plafond.", { step: 0.1, unit: "m" })
 };
-var meta25 = {
+var meta42 = {
   id: "furniture/lighting/filament-chandelier",
   name: "Lustre \xE0 filaments",
   nameEn: "Filament chandelier",
@@ -7964,11 +11252,11 @@ var meta25 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, \xE0 l'aplomb du centre ; `height` = hauteur du cercle d'ampoules",
   footprint: { radius: 1.6, height: 6.1 },
   animated: ["flicker", "glow"],
-  params: params25,
-  variants: variantsOf("model", params25.model)
+  params: params42,
+  variants: variantsOf("model", params42.model)
 };
-function create25(given = {}) {
-  const p = resolveParams(meta25.params, given);
+function create42(given = {}) {
+  const p = resolveParams(meta42.params, given);
   const shape = createRng(p.seed * 7919 + 17);
   const bulbsRng = createRng(p.seed * 104729 + 71);
   const h = p.height;
@@ -7990,12 +11278,12 @@ function create25(given = {}) {
       add(beam([dx * 0.37, h, dz * 0.37], [dx * 0.29, yt, dz * 0.29], PX * 0.8, PX * 0.8));
       const by = h + (i % 2 ? 0.05 : -0.05);
       add(beam([0, by - 0.06, 0], [dx * 0.15, by - 0.02, dz * 0.15], PX * 0.6, PX * 0.6));
-      bulbs.push(new THREE31.Vector3(dx * 0.17, by, dz * 0.17));
+      bulbs.push(new THREE45.Vector3(dx * 0.17, by, dz * 0.17));
     }
     add(beam([0, yb, 0], [0, yt, 0], PX, PX), -0.1);
     lathe([[0, yt], [0.32, yt], [0.32, yt + 0.03], [0.1, yt + 0.12], [0, yt + 0.12]], 12, 0.05);
     glassParts.push(buildLathe([[0, yt + 0.12], [0.2, yt + 0.12], [0.2, yt + 0.16], [0.12, yt + 0.27], [0, yt + 0.29]], { segments: 10, facets: true }));
-    hub = new THREE31.Vector3(0, yt + 0.32, 0);
+    hub = new THREE45.Vector3(0, yt + 0.32, 0);
     add(beam([0, yt + 0.12, 0], hub, PX, PX));
   } else {
     const rotunda = p.model === "rotunda";
@@ -8010,10 +11298,10 @@ function create25(given = {}) {
       const rr = R3 - 0.015;
       if (rotunda) {
         add(buildLathe([[0, 0], [0.03, 0], [0.03, 0.07], [0, 0.07]], { segments: 6, facets: true }).translate(dx * rr, h + 0.05, dz * rr), -0.15);
-        bulbs.push(new THREE31.Vector3(dx * rr, h + 0.17, dz * rr));
+        bulbs.push(new THREE45.Vector3(dx * rr, h + 0.17, dz * rr));
       } else {
         add(beam([dx * rr, h - 0.05, dz * rr], [dx * rr, h - 0.13, dz * rr], PX * 0.7, PX * 0.7));
-        bulbs.push(new THREE31.Vector3(dx * rr, h - 0.21, dz * rr));
+        bulbs.push(new THREE45.Vector3(dx * rr, h - 0.21, dz * rr));
       }
     }
     if (rotunda) {
@@ -8022,7 +11310,7 @@ function create25(given = {}) {
         add(beam([Math.cos(a) * (R3 - 0.42), h, Math.sin(a) * (R3 - 0.42)], [Math.cos(a) * (R3 - 0.05), h, Math.sin(a) * (R3 - 0.05)], PX, PX));
       }
     }
-    hub = new THREE31.Vector3(0, h + (rotunda ? 1.5 : 0.5), 0);
+    hub = new THREE45.Vector3(0, h + (rotunda ? 1.5 : 0.5), 0);
     for (let k = 0; k < chains; k++) {
       const a = k / chains * Math.PI * 2 + Math.PI / 4;
       add(chain([Math.cos(a) * (R3 - 0.03), h + 0.05, Math.sin(a) * (R3 - 0.03)], hub, { sag: 0.02, link: 0.08 }));
@@ -8032,19 +11320,19 @@ function create25(given = {}) {
   const end = hub.y + p.chain;
   add(chain(hub, [0, end, 0], { sag: 0, link: 0.08 }));
   lathe([[0, end], [0.12, end], [0.12, end + 0.03], [0, end + 0.05]], 8, 0.1);
-  const tilt = new THREE31.Matrix4().makeRotationAxis(new THREE31.Vector3(Math.cos(shape.range(0, 6.28)), 0, Math.sin(shape.range(0, 6.28))).normalize(), shape.range(0, 0.035));
-  const pivot = new THREE31.Matrix4().makeTranslation(0, -end, 0);
-  const back = new THREE31.Matrix4().makeTranslation(0, end, 0);
+  const tilt = new THREE45.Matrix4().makeRotationAxis(new THREE45.Vector3(Math.cos(shape.range(0, 6.28)), 0, Math.sin(shape.range(0, 6.28))).normalize(), shape.range(0, 0.035));
+  const pivot = new THREE45.Matrix4().makeTranslation(0, -end, 0);
+  const back = new THREE45.Matrix4().makeTranslation(0, end, 0);
   const lean = back.multiply(tilt).multiply(pivot);
-  const group = new THREE31.Group();
-  group.name = meta25.name;
+  const group = new THREE45.Group();
+  group.name = meta42.name;
   const bronzeGeometry = mergeToned(bronzeParts).applyMatrix4(lean);
-  const bronze = new THREE31.Mesh(bronzeGeometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const bronze = new THREE45.Mesh(bronzeGeometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronze.name = "frame";
   bronze.castShadow = true;
   group.add(bronze);
   if (glassParts.length) {
-    const glass = new THREE31.Mesh(mergeToned(glassParts).applyMatrix4(lean), createToonMaterial({ ramp: GLASSES.amber.ramp, ink: GLASSES.amber.ink, steps: [0.3, 0.55, 0.8], crease: true, rim: [0.25, 0.4], id: 32 }));
+    const glass = new THREE45.Mesh(mergeToned(glassParts).applyMatrix4(lean), createToonMaterial({ ramp: GLASSES.amber.ramp, ink: GLASSES.amber.ink, steps: [0.3, 0.55, 0.8], crease: true, rim: [0.25, 0.4], id: 32 }));
     glass.name = "glass-cup";
     group.add(glass);
   }
@@ -8066,15 +11354,15 @@ function create25(given = {}) {
   }
   const glowGeometry = mergeToned(glowParts).applyMatrix4(lean);
   const glowMaterial2 = glowMixMaterial(glowLevels(p.glow), { id: 31 });
-  const lights = new THREE31.Mesh(glowGeometry, glowMaterial2);
+  const lights = new THREE45.Mesh(glowGeometry, glowMaterial2);
   lights.name = "bulbs";
   group.add(lights);
   const flicker = createFlicker(glowGeometry, flickerBulbs);
   const halo = p.halo === "on" && p.state !== "off" ? createGlowLight() : null;
   if (halo) glowMaterial2.addEventListener("dispose", () => halo.release());
   const haloColor = rgb(GLOWS[p.glow].light);
-  const center = new THREE31.Vector3(0, h, 0).applyMatrix4(lean);
-  const haloAt = new THREE31.Vector3();
+  const center = new THREE45.Vector3(0, h, 0).applyMatrix4(lean);
+  const haloAt = new THREE45.Vector3();
   const reach = REACH[p.model] * (p.state === "lit" ? 1 : 0.6);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
@@ -8087,7 +11375,7 @@ function create25(given = {}) {
     baseUpdate(force);
     if (halo) halo.set(group.localToWorld(haloAt.copy(center)), haloColor, reach, 1.3);
   };
-  group.userData.asset = { id: meta25.id, params: p };
+  group.userData.asset = { id: meta42.id, params: p };
   group.userData.lightPoint = center.clone();
   return group;
 }
@@ -8095,22 +11383,22 @@ function create25(given = {}) {
 // src/assets/furniture/seating/bronze-stool.js
 var bronze_stool_exports = {};
 __export(bronze_stool_exports, {
-  create: () => create26,
+  create: () => create43,
   dispose: () => disposeObject,
-  meta: () => meta26,
+  meta: () => meta43,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE32 from "three";
-var MODELS10 = {
+import * as THREE46 from "three";
+var MODELS11 = {
   reading: "Lecture (cuir clout\xE9, pieds crois\xE9s)",
   workshop: "Atelier (bois, repose-pieds)"
 };
-var params26 = {
+var params43 = {
   seed: seedParam("Change l'\xE9cart et l'orientation des pieds, la hauteur, l'usure du cuir et les clous qui manquent, ou les planches et la fente du bois."),
-  model: choiceParam("Mod\xE8le", MODELS10, "Tabouret de lecture des Archives (cuir clout\xE9, trois pieds crois\xE9s) ou d'atelier (assise ronde de bois, repose-pieds).")
+  model: choiceParam("Mod\xE8le", MODELS11, "Tabouret de lecture des Archives (cuir clout\xE9, trois pieds crois\xE9s) ou d'atelier (assise ronde de bois, repose-pieds).")
 };
-var meta26 = {
+var meta43 = {
   id: "furniture/seating/bronze-stool",
   name: "Tabouret de bronze",
   nameEn: "Bronze stool",
@@ -8157,11 +11445,11 @@ var meta26 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, sous le centre de l'assise ; on s'y assoit face \xE0 +z",
   footprint: { radius: 0.3, height: 0.66 },
   animated: [],
-  params: params26,
-  variants: variantsOf("model", params26.model)
+  params: params43,
+  variants: variantsOf("model", params43.model)
 };
-function create26(given = {}) {
-  const p = resolveParams(meta26.params, given);
+function create43(given = {}) {
+  const p = resolveParams(meta43.params, given);
   const rng = createRng(p.seed * 7919 + 211);
   const reading = p.model === "reading";
   const bronze = [], seat = [];
@@ -8202,12 +11490,12 @@ function create26(given = {}) {
       bronze.push(withTone(beam(from, to, leg, leg, a), i % 2 ? 0.05 : -0.05));
       bronze.push(withTone(buildBlock([0.05, 0.02, 0.05], [to[0], 0.01, to[2]], [0, -a, 0]), -0.15));
     }
-    bronze.push(withTone(plain(new THREE32.CylinderGeometry(0.035, 0.035, 0.06, 8)).translate(0, cross, 0), 0.25));
+    bronze.push(withTone(plain(new THREE46.CylinderGeometry(0.035, 0.035, 0.06, 8)).translate(0, cross, 0), 0.25));
   } else {
     const R3 = 0.175, thick = 0.05;
     const planks = rng.int(2, 3);
     const cut = rng.range(0, Math.PI);
-    const dir = new THREE32.Vector2(Math.cos(cut), Math.sin(cut));
+    const dir = new THREE46.Vector2(Math.cos(cut), Math.sin(cut));
     const crack = rng.chance(0.5) ? rng.int(0, planks - 1) : -1;
     const plankTone = Array.from({ length: planks }, () => rng.range(-0.1, 0.1));
     const disc = buildLathe([[0, H2 - thick], [R3, H2 - thick], [R3, H2 - thick * 0.25], [R3 - 0.012, H2], [0, H2]], { segments: 14, facets: true });
@@ -8229,7 +11517,7 @@ function create26(given = {}) {
       const len = rng.range(0.08, 0.14);
       seat.push(withTone(buildBlock([len, 4e-3, PX * 0.3], [dir.x * off + dir.y * 0.04, H2 + 2e-3, dir.y * off - dir.x * 0.04], [0, -cut + Math.PI / 2, 0]), -0.6));
     }
-    bronze.push(withTone(plain(new THREE32.CylinderGeometry(0.09, 0.09, 0.03, 9)).translate(0, H2 - thick - 0.015, 0), -0.1));
+    bronze.push(withTone(plain(new THREE46.CylinderGeometry(0.09, 0.09, 0.03, 9)).translate(0, H2 - thick - 0.015, 0), -0.1));
     const splay = rng.range(0.21, 0.26);
     const topR = 0.07;
     const footY = 0.25 + rng.range(-0.02, 0.03);
@@ -8247,47 +11535,47 @@ function create26(given = {}) {
     const rr = Math.hypot(legAt(0, footY)[0], legAt(0, footY)[2]);
     bronze.push(withTone(ring({ radius: rr - PX * 0.3, height: PX * 0.55, y: footY - PX * 0.27, thickness: PX * 0.6, segments: 12 }), (x, y) => y > footY ? 0.3 : 0.05));
   }
-  const group = new THREE32.Group();
-  group.name = meta26.name;
-  const bronzeMesh = new THREE32.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const group = new THREE46.Group();
+  group.name = meta43.name;
+  const bronzeMesh = new THREE46.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronzeMesh.name = "frame";
   const seatMaterial = reading ? createToonMaterial({ ramp: FABRICS.tarredLeather.ramp, ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, crease: true, id: 31 }) : createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, id: 31 });
-  const seatMesh = new THREE32.Mesh(mergeToned(seat), seatMaterial);
+  const seatMesh = new THREE46.Mesh(mergeToned(seat), seatMaterial);
   seatMesh.name = "seat";
   for (const mesh of [bronzeMesh, seatMesh]) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  group.userData.seats = [{ position: new THREE32.Vector3(0, H2, 0), facing: new THREE32.Vector3(0, 0, 1) }];
-  group.userData.asset = { id: meta26.id, params: p };
+  group.userData.seats = [{ position: new THREE46.Vector3(0, H2, 0), facing: new THREE46.Vector3(0, 0, 1) }];
+  group.userData.asset = { id: meta43.id, params: p };
   return group;
 }
 
 // src/assets/furniture/storage/display-case.js
 var display_case_exports = {};
 __export(display_case_exports, {
-  create: () => create27,
+  create: () => create44,
   dispose: () => disposeObject,
-  meta: () => meta27,
+  meta: () => meta44,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE33 from "three";
-var MODELS11 = {
+import * as THREE47 from "three";
+var MODELS12 = {
   conservation: "De conservation (Archives, 1,2 m)",
   specimen: "Cuve \xE0 \xE9chantillon (salle 6)"
 };
 var CONTENTS2 = { tablet: "Tablette grav\xE9e", rolls: "Rouleaux-bandes", empty: "Vide" };
 var WALL2 = 0.36;
 var LIQUID = 0.48;
-var params27 = {
+var params44 = {
   seed: seedParam("Change le contenu et sa disposition, les glyphes de la tablette, le niveau du liquide, la forme du fruit, l'aiguille du cadran, les tons de la pierre."),
-  model: choiceParam("Mod\xE8le", MODELS11, "Vitrine de conservation des Archives, ou cuve \xE0 \xE9chantillon de la salle de l'Arbre de M\xE9moire."),
+  model: choiceParam("Mod\xE8le", MODELS12, "Vitrine de conservation des Archives, ou cuve \xE0 \xE9chantillon de la salle de l'Arbre de M\xE9moire."),
   content: choiceParam("Contenu", CONTENTS2, "Vitrine de conservation : une tablette grav\xE9e sur son lutrin, des rouleaux-bandes, ou rien."),
   count: numberParam("Cuves", 1, 1, 4, "Cuve \xE0 \xE9chantillon : nombre de cuves en rang (4 sur la table de la salle 6).", { step: 1 })
 };
-var meta27 = {
+var meta44 = {
   id: "furniture/storage/display-case",
   name: "Vitrine",
   nameEn: "Display case",
@@ -8344,7 +11632,7 @@ var meta27 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre (vitrine) ou sous le rang de cuves (\xE0 poser sur une table) ; face avant vers +z",
   footprint: { radius: 0.75, height: 1 },
   animated: [],
-  params: params27,
+  params: params44,
   variants: [
     { id: "tablet", name: "Conservation, tablette", params: {} },
     { id: "rolls", name: "Conservation, rouleaux", params: { content: "rolls" } },
@@ -8352,19 +11640,19 @@ var meta27 = {
     { id: "specimens", name: "Rang de 4 cuves", params: { model: "specimen", count: 4 } }
   ]
 };
-function cover(geometry, value) {
+function cover2(geometry, value) {
   const n = geometry.attributes.position.count;
-  geometry.setAttribute("aCover", new THREE33.BufferAttribute(new Float32Array(n).fill(value), 1));
+  geometry.setAttribute("aCover", new THREE47.BufferAttribute(new Float32Array(n).fill(value), 1));
   return geometry;
 }
-function create27(given = {}) {
-  const p = resolveParams(meta27.params, given);
+function create44(given = {}) {
+  const p = resolveParams(meta44.params, given);
   const rng = createRng(p.seed * 7919 + 607);
-  const group = new THREE33.Group();
-  group.name = meta27.name;
+  const group = new THREE47.Group();
+  group.name = meta44.name;
   if (p.model === "specimen") buildSpecimens(group, p, rng);
   else buildConservation(group, p, rng);
-  group.userData.asset = { id: meta27.id, params: p };
+  group.userData.asset = { id: meta44.id, params: p };
   return group;
 }
 function buildConservation(group, p, rng) {
@@ -8404,7 +11692,7 @@ function buildConservation(group, p, rng) {
     const len = Math.hypot(zb - za, yb - ya);
     const angle = Math.atan2(yb - ya, zb - za);
     const pane = buildBlock([gw, 6e-3, len], [0, (ya + yb) / 2, (za + zb) / 2], [-angle, 0, 0]);
-    glass.push(cover(pane, WALL2));
+    glass.push(cover2(pane, WALL2));
     for (const x of [-gw / 2, 0, gw / 2]) {
       if (x === 0 && i % 2) continue;
       metal.push(withTone(beam([x, ya + 8e-3, za], [x, yb + 8e-3, zb], 0.024, 0.02), x === 0 ? -0.05 : 0.15));
@@ -8419,14 +11707,14 @@ function buildConservation(group, p, rng) {
       pts.push([s * gw / 2, y1, 0], [s * gw / 2, ya, za], [s * gw / 2, yb, zb]);
     }
     for (const q of pts) pos.push(...q);
-    const g = new THREE33.BufferGeometry();
-    g.setAttribute("position", new THREE33.BufferAttribute(new Float32Array(pos), 3));
-    g.setAttribute("normal", new THREE33.BufferAttribute(new Float32Array(pos.length).map((_, k) => k % 3 === 0 ? s : 0), 3));
+    const g = new THREE47.BufferGeometry();
+    g.setAttribute("position", new THREE47.BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute("normal", new THREE47.BufferAttribute(new Float32Array(pos.length).map((_, k) => k % 3 === 0 ? s : 0), 3));
     plain(g);
     if (s < 0) g.index.array.reverse();
-    glass.push(cover(g, WALL2));
+    glass.push(cover2(g, WALL2));
   }
-  glass.push(cover(buildQuads([
+  glass.push(cover2(buildQuads([
     { position: [0, y0 + wallH / 2, gd / 2], size: [gw, wallH], normal: [0, 0, 1] },
     { position: [0, y0 + wallH / 2, -gd / 2], size: [gw, wallH], normal: [0, 0, -1] },
     { position: [gw / 2, y0 + wallH / 2, 0], size: [gd, wallH], normal: [1, 0, 0] },
@@ -8437,10 +11725,10 @@ function buildConservation(group, p, rng) {
     const tx = rng.range(-0.15, 0.15), yaw = rng.range(-0.25, 0.25);
     const tilt = 0.55;
     const tw = rng.range(0.38, 0.48), th = rng.range(0.24, 0.3);
-    const m = new THREE33.Matrix4().makeTranslation(tx, floor, 0).multiply(new THREE33.Matrix4().makeRotationY(yaw));
+    const m = new THREE47.Matrix4().makeTranslation(tx, floor, 0).multiply(new THREE47.Matrix4().makeRotationY(yaw));
     const stand = [buildBlock([tw * 0.7, 0.03, 0.2], [0, 0.015, -0.02]), beam([0, 0.03, -0.1], [0, 0.03 + Math.cos(tilt) * th * 0.6, -0.1 - Math.sin(tilt) * th * 0.3], 0.04, 0.03)];
     for (const g of stand) metal.push(withTone(g.applyMatrix4(m), -0.1));
-    const pose = new THREE33.Matrix4().makeTranslation(0, 0.03 + Math.cos(tilt) * th / 2, 0.02 - Math.sin(tilt) * th / 2).multiply(new THREE33.Matrix4().makeRotationX(-tilt));
+    const pose = new THREE47.Matrix4().makeTranslation(0, 0.03 + Math.cos(tilt) * th / 2, 0.02 - Math.sin(tilt) * th / 2).multiply(new THREE47.Matrix4().makeRotationX(-tilt));
     const slab = buildBlock([tw, th, 0.035]).applyMatrix4(pose).applyMatrix4(m);
     stone.push(withTone(slab, (x, y, z, nx, ny, nz) => 0.35 + (nz > 0.3 ? 0.1 : -0.15)));
     const marks = [];
@@ -8458,10 +11746,10 @@ function buildConservation(group, p, rng) {
     for (let i = 0; i < n; i++) {
       const z = -gd / 2 + 0.12 + i * (gd - 0.24) / Math.max(1, n - 1) + rng.range(-0.02, 0.02);
       const x = rng.range(-0.15, 0.15), r = rng.range(0.035, 0.05), len = rng.range(0.32, 0.42);
-      const coil = plain(new THREE33.CylinderGeometry(r, r, len, 10)).rotateZ(Math.PI / 2).translate(x, floor + 0.02 + r, z);
+      const coil = plain(new THREE47.CylinderGeometry(r, r, len, 10)).rotateZ(Math.PI / 2).translate(x, floor + 0.02 + r, z);
       metal.push(withTone(coil, (xx) => 0.2 + (Math.abs((xx - x) / (PX * 2) % 1) < 0.2 ? -0.3 : 0)));
       for (const s of [-1, 1]) {
-        const cap = plain(new THREE33.CylinderGeometry(r + 0.012, r + 0.012, 0.016, 8)).rotateZ(Math.PI / 2).translate(x + s * (len / 2 + 8e-3), floor + 0.02 + r, z);
+        const cap = plain(new THREE47.CylinderGeometry(r + 0.012, r + 0.012, 0.016, 8)).rotateZ(Math.PI / 2).translate(x + s * (len / 2 + 8e-3), floor + 0.02 + r, z);
         stone.push(withTone(cap, -0.3));
         stone.push(withTone(buildBlock([0.05, 0.02, 0.06], [x + s * len * 0.3, floor + 0.01, z]), -0.45));
       }
@@ -8474,9 +11762,9 @@ function buildConservation(group, p, rng) {
       }
     }
   }
-  const stoneMesh = new THREE33.Mesh(mergeToned(stone), stoneMaterial(STONES.smoked, { seed: rng.int(0, 96), id: 20 }));
+  const stoneMesh = new THREE47.Mesh(mergeToned(stone), stoneMaterial(STONES.smoked, { seed: rng.int(0, 96), id: 20 }));
   stoneMesh.name = "stone";
-  const metalMesh = new THREE33.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE47.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "bronze";
   for (const mesh of [stoneMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -8493,38 +11781,38 @@ function buildSpecimens(group, p, rng) {
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * spacing;
     const r = 0.12, base = 0.05, h = 0.48;
-    const foot = plain(new THREE33.CylinderGeometry(r + 0.02, r + 0.03, base, 12)).translate(x, base / 2, 0);
+    const foot = plain(new THREE47.CylinderGeometry(r + 0.02, r + 0.03, base, 12)).translate(x, base / 2, 0);
     metal.push(withTone(foot, (xx, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.1));
-    const lid = plain(new THREE33.CylinderGeometry(r + 0.015, r + 0.015, 0.035, 12)).translate(x, base + h + 0.0175, 0);
+    const lid = plain(new THREE47.CylinderGeometry(r + 0.015, r + 0.015, 0.035, 12)).translate(x, base + h + 0.0175, 0);
     metal.push(withTone(lid, (xx, y, z, nx, ny) => ny > 0.5 ? 0.15 : 0));
-    metal.push(withTone(plain(new THREE33.CylinderGeometry(0.02, 0.025, 0.03, 6)).translate(x, base + h + 0.05, 0), 0.3));
+    metal.push(withTone(plain(new THREE47.CylinderGeometry(0.02, 0.025, 0.03, 6)).translate(x, base + h + 0.05, 0), 0.3));
     metal.push(withTone(buildQuads([{ position: [x, base * 0.5, r + 0.026], size: [0.1, 0.03], normal: [0, 0.2, 1] }]), 0.7));
     const level = rng.range(0.55, 0.85) * h;
-    const liquid = plain(new THREE33.CylinderGeometry(r - 8e-3, r - 8e-3, level, 12)).translate(x, base + level / 2, 0);
-    glass.push(cover(withTone(liquid, (xx, y, z, nx, ny) => ny > 0.5 ? 0.25 : -0.2), LIQUID));
-    const wall = plain(new THREE33.CylinderGeometry(r, r, h, 14, 1, true)).translate(x, base + h / 2, 0);
-    glass.push(cover(withTone(wall, 0.1), WALL2));
+    const liquid = plain(new THREE47.CylinderGeometry(r - 8e-3, r - 8e-3, level, 12)).translate(x, base + level / 2, 0);
+    glass.push(cover2(withTone(liquid, (xx, y, z, nx, ny) => ny > 0.5 ? 0.25 : -0.2), LIQUID));
+    const wall = plain(new THREE47.CylinderGeometry(r, r, h, 14, 1, true)).translate(x, base + h / 2, 0);
+    glass.push(cover2(withTone(wall, 0.1), WALL2));
     const fy = base + rng.range(0.16, 0.24);
     const len = rng.range(0.12, 0.17);
-    const dir = new THREE33.Vector3(rng.range(-0.25, 0.25), 1, rng.range(-0.25, 0.25)).normalize();
-    glow.push(plain(buildGem({ length: len, radius: len * rng.range(0.32, 0.42), sides: rng.int(5, 6), waist: rng.range(0.38, 0.5), position: new THREE33.Vector3(x, fy, 0), direction: dir, spin: rng.range(0, 1) })));
+    const dir = new THREE47.Vector3(rng.range(-0.25, 0.25), 1, rng.range(-0.25, 0.25)).normalize();
+    glow.push(plain(buildGem({ length: len, radius: len * rng.range(0.32, 0.42), sides: rng.int(5, 6), waist: rng.range(0.38, 0.5), position: new THREE47.Vector3(x, fy, 0), direction: dir, spin: rng.range(0, 1) })));
     if (rng.chance(0.4)) {
       const l2 = len * 0.5;
-      glow.push(plain(buildGem({ length: l2, radius: l2 * 0.4, sides: 5, position: new THREE33.Vector3(x + rng.range(-0.05, 0.05), fy + len * 0.5, rng.range(-0.04, 0.04)), direction: new THREE33.Vector3(rng.range(-0.6, 0.6), 1, 0.2).normalize() })));
+      glow.push(plain(buildGem({ length: l2, radius: l2 * 0.4, sides: 5, position: new THREE47.Vector3(x + rng.range(-0.05, 0.05), fy + len * 0.5, rng.range(-0.04, 0.04)), direction: new THREE47.Vector3(rng.range(-0.6, 0.6), 1, 0.2).normalize() })));
     }
     metal.push(withTone(beam([x, base, 0], [x, fy - len * 0.4, 0], 0.016, 0.016), -0.2));
   }
-  const metalMesh = new THREE33.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE47.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "bronze";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
-  const fruit = new THREE33.Mesh(mergeToned(glow), glowMaterial("cyan", { level: 3, id: 40 }));
+  const fruit = new THREE47.Mesh(mergeToned(glow), glowMaterial("cyan", { level: 3, id: 40 }));
   fruit.name = "fruit";
   group.add(metalMesh, fruit, glassMesh(glass));
   group.userData.surface = null;
 }
 function glassMesh(parts) {
-  const mesh = new THREE33.Mesh(
+  const mesh = new THREE47.Mesh(
     mergeToned(parts),
     createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.8], tone: true, dither: true, outline: false, id: 32 })
   );
@@ -8536,13 +11824,13 @@ function glassMesh(parts) {
 // src/assets/furniture/storage/drawer-archive.js
 var drawer_archive_exports = {};
 __export(drawer_archive_exports, {
-  create: () => create28,
+  create: () => create45,
   dispose: () => disposeObject,
-  meta: () => meta28,
+  meta: () => meta45,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE34 from "three";
+import * as THREE48 from "three";
 var DRAWERS = { few: "Quelques tiroirs sortis", closed: "Tous ferm\xE9s", many: "Beaucoup de tiroirs sortis" };
 var GEARS = { on: "Rouages qui tournent", off: "Rouages \xE0 l'arr\xEAt" };
 var DEPTH6 = 0.8;
@@ -8553,7 +11841,7 @@ var SIDE = 0.07;
 var POOL = 6;
 var TRAVEL2 = 0.7;
 var FIXED6 = 255;
-var params28 = {
+var params45 = {
   seed: seedParam("Change les tiroirs sortis, les tons des colonnes, les tiroirs plus clairs ou plus sombres, la place et la taille des rouages, leur cadence."),
   width: numberParam("Largeur", 3, 1, 3, "Largeur du rayonnage (une colonne de tiroirs par 0,25 m ; 3 m = 12 colonnes).", { step: 0.25, unit: "m" }),
   height: numberParam("Hauteur", 5.5, 2, 5.5, "Hauteur totale, corniche comprise (5,5 m = 23 rang\xE9es ; les rangs hauts se lisent depuis la mezzanine).", { step: 0.1, unit: "m" }),
@@ -8561,7 +11849,7 @@ var params28 = {
   gears: choiceParam("Rouages", GEARS, "Les rouages de la frise avancent d'une dent de temps en temps, ou restent immobiles."),
   glow: glowParam("Couleur des tranches de cassettes, dans les tiroirs ouverts.", { only: ["amber", "cyan"] })
 };
-var meta28 = {
+var meta45 = {
   id: "furniture/storage/drawer-archive",
   name: "Rayonnage \xE0 tiroirs",
   nameEn: "Drawer archive",
@@ -8609,15 +11897,15 @@ var meta28 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du dos (le mur est en z = 0, la fa\xE7ade regarde +z)",
   footprint: { radius: 2, height: 5.5 },
   animated: ["gears", "drawers"],
-  params: params28,
+  params: params45,
   variants: [
     { id: "monumental", name: "Monumental (3 \xD7 5,5 m)", params: {} },
     { id: "low", name: "Bas (2 \xD7 2,4 m)", params: { width: 2, height: 2.4, drawers: "many" } },
     { id: "closed", name: "Tous ferm\xE9s", params: { drawers: "closed" } }
   ]
 };
-function create28(given = {}) {
-  const p = resolveParams(meta28.params, given);
+function create45(given = {}) {
+  const p = resolveParams(meta45.params, given);
   const rng = createRng(p.seed * 7919 + 61);
   const W4 = p.width, H2 = p.height, D2 = DEPTH6;
   const bronze = [];
@@ -8630,7 +11918,7 @@ function create28(given = {}) {
   const cols = Math.max(2, Math.round(innerW / 0.24));
   const rows = Math.max(3, Math.round(gridH / 0.198));
   const pitchX = innerW / cols, pitchY = gridH / rows;
-  const soot2 = (y) => -0.22 * THREE34.MathUtils.smoothstep(y, H2 * 0.45, H2);
+  const soot2 = (y) => -0.22 * THREE48.MathUtils.smoothstep(y, H2 * 0.45, H2);
   for (const s of [-1, 1]) {
     const side = buildBlock([SIDE, H2 - PLINTH + 0.02, D2 + 0.02], [s * (W4 / 2 - SIDE / 2), (H2 + PLINTH) / 2 - 0.01, (D2 + 0.02) / 2]);
     add(withTone(side, (x, y, z, nx) => (Math.abs(nx) > 0.5 ? -0.1 : 0.05) + soot2(y)));
@@ -8705,7 +11993,7 @@ function create28(given = {}) {
       if (prev) {
         const dist = prev.radius + radius;
         const lo = fc - 0.16 + radius, hi = fc + 0.14 - radius;
-        y = THREE34.MathUtils.clamp(prev.y + rng.range(-0.5, 0.5) * dist, Math.min(lo, hi), Math.max(lo, hi));
+        y = THREE48.MathUtils.clamp(prev.y + rng.range(-0.5, 0.5) * dist, Math.min(lo, hi), Math.max(lo, hi));
         const dy = y - prev.y;
         x = prev.x + Math.sqrt(Math.max(0, dist * dist - dy * dy));
         if (x + radius > -innerW / 2 + span * (t + 1) - 0.04) break;
@@ -8717,7 +12005,7 @@ function create28(given = {}) {
       g.translate(x, y, z);
       const part = POOL + gears.length;
       add(g, (t + i) % 2 ? 0.22 : 0.08, part);
-      const disc = plain(new THREE34.CylinderGeometry(radius * 0.62, radius * 0.62, 6e-3, 8));
+      const disc = plain(new THREE48.CylinderGeometry(radius * 0.62, radius * 0.62, 6e-3, 8));
       disc.rotateX(Math.PI / 2);
       disc.rotateZ(rng.range(0, 1));
       disc.translate(x, y, z + 0.022);
@@ -8733,12 +12021,12 @@ function create28(given = {}) {
   const plinth = gridBlock([W4 - 0.04, PLINTH, D2 - 0.04], [0, PLINTH / 2, (D2 - 0.04) / 2], { cell: 0.25 });
   withTone(plinth, (x, y, z, nx, ny, nz) => nz > 0.5 && y < 0.08 ? -0.25 : ny > 0.5 ? -0.12 : rng.range(-0.06, 0.06));
   const plinthTop = buildBlock([W4 - 0.02, 0.04, D2 - 0.02], [0, PLINTH - 0.02, (D2 - 0.02) / 2]);
-  const group = new THREE34.Group();
-  group.name = meta28.name;
+  const group = new THREE48.Group();
+  group.name = meta45.name;
   const bronzeMerged = mergeParts(bronze);
-  const bronzeMesh = new THREE34.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const bronzeMesh = new THREE48.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronzeMesh.name = "bronze";
-  const stoneMesh = new THREE34.Mesh(mergeToned([plinth, withTone(plinthTop, 0.1)]), stoneMaterial(STONES.blackBasalt, { seed: p.seed % 97, id: 20 }));
+  const stoneMesh = new THREE48.Mesh(mergeToned([plinth, withTone(plinthTop, 0.1)]), stoneMaterial(STONES.blackBasalt, { seed: p.seed % 97, id: 20 }));
   stoneMesh.name = "plinth";
   for (const m of [bronzeMesh, stoneMesh]) {
     m.castShadow = true;
@@ -8746,14 +12034,14 @@ function create28(given = {}) {
     group.add(m);
   }
   const glowMerged = mergeParts(glow);
-  const glowMesh = new THREE34.Mesh(glowMerged.geometry, glowMaterial(p.glow, { level: 2, id: 40 }));
+  const glowMesh = new THREE48.Mesh(glowMerged.geometry, glowMaterial(p.glow, { level: 2, id: 40 }));
   glowMesh.name = "cassettes";
   group.add(glowMesh);
   const rigs = [createRigidParts(bronzeMerged.geometry, bronzeMerged.partOf, POOL + gears.length), createRigidParts(glowMerged.geometry, glowMerged.partOf, POOL)];
   const positions = bronzeMerged.geometry.attributes.position;
   const frontBase = positions.array.slice(frontStart * 3, (frontStart + fronts.length * 4) * 3);
   const slots = Array.from({ length: POOL }, () => ({ cell: null, u: 0, tween: null }));
-  const cellCenter = (c, r) => new THREE34.Vector3(-innerW / 2 + (c + 0.5) * pitchX, gridY0 + (r + 0.5) * pitchY, 0);
+  const cellCenter = (c, r) => new THREE48.Vector3(-innerW / 2 + (c + 0.5) * pitchX, gridY0 + (r + 0.5) * pitchY, 0);
   const showFront = (key, visible) => {
     const q = cellQuad.get(key);
     const start = (frontStart + q * 4) * 3, count = 8 * 3;
@@ -8800,14 +12088,14 @@ function create28(given = {}) {
     setDrawer(c, r, u) {
       if (!valid(c, r)) return;
       const k = slotOf(c, r, true);
-      slots[k].u = THREE34.MathUtils.clamp(u, 0, 1);
+      slots[k].u = THREE48.MathUtils.clamp(u, 0, 1);
       slots[k].tween = null;
       dirty = true;
     },
     slide(c, r, u, seconds = 1) {
       if (!valid(c, r)) return;
       const k = slotOf(c, r, true);
-      slots[k].tween = { from: slots[k].u, to: THREE34.MathUtils.clamp(u, 0, 1), start: sharedUniforms.uTime.value, seconds };
+      slots[k].tween = { from: slots[k].u, to: THREE48.MathUtils.clamp(u, 0, 1), start: sharedUniforms.uTime.value, seconds };
     }
   };
   const pulled = { closed: 0, few: rng.int(1, 3), many: rng.int(5, 6) }[p.drawers];
@@ -8819,7 +12107,7 @@ function create28(given = {}) {
   const gearAngles = gears.map(() => NaN);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
-  const tmp = new THREE34.Matrix4();
+  const tmp = new THREE48.Matrix4();
   group.updateMatrixWorld = (force) => {
     const time = sharedUniforms.uTime.value;
     if (time !== lastTime || dirty) {
@@ -8853,240 +12141,35 @@ function create28(given = {}) {
   };
   group.updateMatrixWorld(true);
   group.userData.archive = archive;
-  group.userData.asset = { id: meta28.id, params: p };
-  return group;
-}
-
-// src/assets/furniture/tables/stone-table.js
-var stone_table_exports = {};
-__export(stone_table_exports, {
-  create: () => create29,
-  dispose: () => disposeObject,
-  meta: () => meta29,
-  setWind: () => setWind,
-  tick: () => tick
-});
-import * as THREE35 from "three";
-var KINDS4 = {
-  reading: "Lecture (Archives)",
-  observation: "Observation (salle d'\xE9tude)",
-  transcription: "Transcription (salle 2)",
-  dissection: "Dissection (salle 5)",
-  support: "Support (salle 6)"
-};
-var SIZES7 = {
-  reading: [2.4, 1, 0.85],
-  observation: [1.6, 0.8, 0.9],
-  transcription: [1.4, 0.7, 0.85],
-  dissection: [2, 0.8, 0.9],
-  support: [1.2, 0.6, 0.9]
-};
-var TOP3 = 0.08;
-var params29 = {
-  seed: seedParam("Change les dalles du plateau, l'angle \xE9corn\xE9, l'usure, le code des glyphes, la place des carnets et de l'encrier."),
-  kind: choiceParam("Mod\xE8le", KINDS4, "Lecture (Archives), observation (feutre et rebord), transcription (bois, carnets, encrier), dissection (rigoles, feutre), support (nue)."),
-  glow: glowParam("Couleur du trait de glyphes de la tranche.", { only: ["amber", "cyan"] })
-};
-var meta29 = {
-  id: "furniture/tables/stone-table",
-  name: "Table de pierre",
-  nameEn: "Stone table",
-  category: "furniture",
-  subcategory: "tables",
-  description: "Table du Complexe : plateau \xE9pais de pierre fum\xE9e sur deux pieds de bronze en patte, tiroir au milieu, trait de glyphes lumineux sur la tranche. Table de lecture des Archives, table d'observation (feutre, rebord), de transcription (bois noirci, carnets, plume, encrier), de dissection (rigoles, feutre) ou simple support. Fiches ARC-05, ETU-10, E2-04, E5-05, E6-06.",
-  tags: [
-    "table",
-    "table de lecture",
-    "\xE9tabli",
-    "plateau",
-    "pierre fum\xE9e",
-    "bronze",
-    "pattes",
-    "tiroir",
-    "glyphes",
-    "feutre",
-    "carnets",
-    "encrier",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "mobilier",
-    "int\xE9rieur",
-    "reading table",
-    "desk",
-    "stone top",
-    "smoked stone",
-    "bronze legs",
-    "paw feet",
-    "drawer",
-    "glyphs",
-    "felt mat",
-    "notebooks",
-    "inkwell",
-    "ancient complex",
-    "ancient-tech",
-    "furniture",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-18",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de la table (le tiroir et la tranche \xE0 glyphes regardent +z)",
-  footprint: { radius: 1.3, height: 0.95 },
-  animated: [],
-  params: params29,
-  variants: variantsOf("kind", params29.kind)
-};
-function create29(given = {}) {
-  const p = resolveParams(meta29.params, given);
-  const rng = createRng(p.seed * 7919 + 131);
-  const [W4, D2, H2] = SIZES7[p.kind];
-  const wooden = p.kind === "transcription";
-  const top = [], bronze = [], glow = [];
-  const y0 = H2 - TOP3;
-  const slabs = wooden ? 1 : rng.int(1, p.kind === "reading" ? 3 : 2);
-  const joints = Array.from({ length: slabs - 1 }, (_, i) => -W4 / 2 + (i + 1) * W4 / slabs + rng.range(-0.08, 0.08));
-  const chip = { x: rng.chance(0.5) ? 1 : -1, z: rng.chance(0.6) ? 1 : -1, size: rng.range(0.05, 0.1) };
-  const wear = { x: rng.range(-0.25, 0.25) * W4, z: D2 * 0.18 };
-  const mat = { observation: [0.82, 0.7], dissection: [0.45, 0.72] }[p.kind];
-  const matX = p.kind === "dissection" ? (rng.chance(0.5) ? 1 : -1) * W4 * 0.22 : 0;
-  const slab = gridBlock([W4, TOP3, D2], [0, y0 + TOP3 / 2, 0], { cell: 0.08 });
-  const pos = slab.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    if (x * chip.x > W4 / 2 - chip.size && z * chip.z > D2 / 2 - chip.size && y > y0 + TOP3 / 2) pos.setY(i, y - 0.035);
-  }
-  slab.computeVertexNormals();
-  const slabTone = Array.from({ length: slabs }, () => rng.range(-0.06, 0.06));
-  withTone(slab, (x, y, z, nx, ny) => {
-    let t = slabTone[joints.filter((j) => x > j).length];
-    if (joints.some((j) => Math.abs(x - j) < 0.03)) t -= 0.45;
-    if (ny > 0.5) {
-      t -= 0.12;
-      const d = Math.hypot((x - wear.x) / (W4 * 0.35), (z - wear.z) / (D2 * 0.4));
-      if (!wooden && d < 1) t += 0.1 * (1 - d);
-      if (mat && Math.abs(x - matX) < W4 * mat[0] / 2 && Math.abs(z) < D2 * mat[1] / 2) t = -0.75;
-    }
-    if (x * chip.x > W4 / 2 - chip.size - 0.02 && z * chip.z > D2 / 2 - chip.size - 0.02) t -= 0.25;
-    return t;
-  });
-  top.push(slab);
-  if (joints.length) {
-    top.push(buildQuads(joints.map((j) => ({ position: [j, H2 + 1e-3, 0], size: [PX * 0.5, D2 - 0.01], normal: [0, 1, 0], tone: -0.6 }))));
-  }
-  if (p.kind === "dissection") {
-    const x0 = matX > 0 ? -W4 / 2 + 0.08 : -W4 / 2 + W4 * 0.5, x1 = matX > 0 ? W4 * 0 - 0.02 : W4 / 2 - 0.08;
-    const lines = [];
-    for (let k = 0; k < 4; k++) lines.push({ position: [(x0 + x1) / 2, H2 + 15e-4, -D2 * 0.3 + k * D2 * 0.2], size: [x1 - x0, PX * 0.5], normal: [0, 1, 0], tone: -0.7 });
-    lines.push({ position: [x0 + 0.03, H2 + 15e-4, 0], size: [PX * 0.6, D2 * 0.65], normal: [0, 1, 0], tone: -0.7 });
-    top.push(buildQuads(lines));
-  }
-  const legX = W4 / 2 - Math.min(0.28, W4 * 0.14);
-  const footD = D2 * 0.82;
-  for (const s of [-1, 1]) {
-    const x = s * legX;
-    bronze.push(withTone(buildBlock([0.11, y0 - 0.16, 0.15], [x, 0.08 + (y0 - 0.16) / 2 + 0.02, 0], [0, 0, 0], { taper: 0.3 }), -0.02));
-    bronze.push(withTone(buildBlock([0.12, 0.09, footD], [x, 0.065, 0]), (px, py, pz, nx, ny) => ny > 0.5 ? 0.12 : -0.05));
-    for (const e of [-1, 1]) {
-      const zEnd = e * footD / 2;
-      bronze.push(withTone(buildBlock([0.15, 0.08, 0.08], [x, 0.05, zEnd + e * 0.02]), 0.05));
-      for (const t of [-1, 0, 1]) {
-        bronze.push(withTone(buildBlock([0.035, 0.045, 0.07], [x + t * 0.05, 0.0225, zEnd + e * 0.08], [0, t * e * 0.25, 0]), t ? -0.1 : 0.2));
-      }
-    }
-    bronze.push(withTone(buildBlock([0.14, 0.07, D2 * 0.72], [x, y0 - 0.035, 0]), -0.15));
-    bronze.push(withTone(buildBlock([0.14, 0.05, 0.05], [x, y0 - 0.1, 0]), 0.1));
-  }
-  bronze.push(withTone(beam([-legX, 0.24, 0], [legX, 0.24, 0], 0.05, 0.06), (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.12));
-  if (p.kind !== "support") {
-    const dw = Math.min(0.55, W4 * 0.3);
-    bronze.push(withTone(buildBlock([dw, 0.1, D2 * 0.62], [0, y0 - 0.05, D2 * 0.12]), -0.3));
-    bronze.push(withTone(buildBlock([dw - 0.02, 0.08, 0.015], [0, y0 - 0.05, D2 * 0.43 + 8e-3]), 0.08));
-    bronze.push(withTone(buildBlock([PX * 1.6, PX * 0.6, 0.02], [0, y0 - 0.055, D2 * 0.43 + 0.02]), 0.5));
-  }
-  if (p.kind === "observation") {
-    const b = PX * 0.6, h = 0.03;
-    bronze.push(withTone(buildBlock([W4 + 0.01, h, b], [0, H2 + h / 2, D2 / 2 - b / 2]), 0.15));
-    bronze.push(withTone(buildBlock([W4 + 0.01, h, b], [0, H2 + h / 2, -D2 / 2 + b / 2]), 0.05));
-    for (const s of [-1, 1]) bronze.push(withTone(buildBlock([b, h, D2 - 2 * b], [s * (W4 / 2 - b / 2), H2 + h / 2, 0]), 0.1));
-  }
-  if (wooden) {
-    const piles = rng.int(1, 2);
-    for (let k = 0; k < piles; k++) {
-      const px = -W4 * 0.32 + k * 0.24 + rng.range(-0.04, 0.04), pz = -D2 * 0.18 + rng.range(-0.05, 0.05);
-      const spin = rng.range(-0.3, 0.3);
-      const n = rng.int(1, 3);
-      for (let i = 0; i < n; i++) {
-        const y = H2 + 0.016 + i * 0.032;
-        const r = spin + rng.range(-0.12, 0.12);
-        bronze.push(withTone(buildBlock([0.17, 0.032, 0.23], [px, y, pz], [0, r, 0]), -0.62 + i % 2 * 0.08));
-        bronze.push(withTone(buildBlock([0.155, 0.022, 0.235], [px + 8e-3, y, pz], [0, r, 0]), 0.42));
-      }
-    }
-    const ox = rng.range(-0.05, 0.12), oz = D2 * 0.16;
-    bronze.push(withTone(buildBlock([0.36, 0.012, 0.24], [ox, H2 + 6e-3, oz], [0, rng.range(-0.15, 0.15), 0]), -0.62));
-    for (const s of [-1, 1]) bronze.push(withTone(buildBlock([0.165, 0.012, 0.22], [ox + s * 0.085, H2 + 0.018, oz], [0, 0, -s * 0.08]), 0.48));
-    const lines = [];
-    for (const s of [-1, 1]) for (let l = 0; l < 3; l++) lines.push({ position: [ox + s * 0.085, H2 + 0.0262 + s * 0, oz - 0.06 + l * 0.05], size: [0.11, PX * 0.35], normal: [0, 1, 0], tone: -0.55 });
-    bronze.push(buildQuads(lines));
-    const ix = W4 * 0.3 + rng.range(-0.05, 0.05), iz = -D2 * 0.12;
-    const well = plain(new THREE35.CylinderGeometry(0.035, 0.045, 0.06, 6));
-    well.translate(ix, H2 + 0.03, iz);
-    bronze.push(withTone(well, -0.7));
-    const cap = plain(new THREE35.CylinderGeometry(0.02, 0.02, 0.02, 6));
-    cap.translate(ix, H2 + 0.07, iz);
-    bronze.push(withTone(cap, 0.3));
-    bronze.push(withTone(beam([ix - 0.02, H2 + 0.075, iz + 0.01], [ix - 0.2, H2 + 0.012, iz + 0.12], PX * 0.5, PX * 0.35), 0.55));
-  }
-  const strip = glyphStrip(rng, { length: W4 - 0.16, rows: 1, depth: 6e-3 });
-  strip.translate(0, y0 + TOP3 / 2 - PX / 2, D2 / 2);
-  glow.push(strip);
-  const group = new THREE35.Group();
-  group.name = meta29.name;
-  const topMaterial = wooden ? createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, pattern: "speckle", patternParams: [16, 0.05, 0.12, 1], seed: p.seed % 97, id: 20 }) : stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 });
-  const topMesh = new THREE35.Mesh(mergeToned(top), topMaterial);
-  topMesh.name = "top";
-  const bronzeMesh = new THREE35.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
-  bronzeMesh.name = "bronze";
-  for (const mesh of [topMesh, bronzeMesh]) {
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-  const glyphs = new THREE35.Mesh(mergeToned(glow), glowMaterial(p.glow, { level: 2, id: 40 }));
-  glyphs.name = "glyphs";
-  group.add(glyphs);
-  group.userData.surface = { y: H2, size: [W4, D2] };
-  group.userData.asset = { id: meta29.id, params: p };
+  group.userData.asset = { id: meta45.id, params: p };
   return group;
 }
 
 // src/assets/props/books/data-cassette.js
 var data_cassette_exports = {};
 __export(data_cassette_exports, {
-  create: () => create30,
+  create: () => create46,
   dispose: () => disposeObject,
-  meta: () => meta30,
+  meta: () => meta46,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE36 from "three";
+import * as THREE49 from "three";
 var KINDS5 = { cassette: "Cassette de verre", roll: "Rouleau-bande de cuivre" };
-var POSES2 = { lying: "Couch\xE9e", standing: "Debout sur sa tranche", stack: "En pile" };
+var POSES3 = { lying: "Couch\xE9e", standing: "Debout sur sa tranche", stack: "En pile" };
 var WEARS = { used: "Servie", new: "Neuve", worn: "Us\xE9e" };
 var L = 0.18;
 var Wd = 0.1;
 var T = 0.024;
-var params30 = {
+var params46 = {
   seed: seedParam("Change le code lumineux de la tranche, l'\xE9raflure du verre, le d\xE9sordre d'une pile ; pour le rouleau, la longueur du bout, les traits grav\xE9s, la bande restante."),
   kind: choiceParam("Objet", KINDS5, "Cassette de verre sertie de cuivre (ARC-03), ou rouleau-bande de cuivre sur bobine de bois (ARC-12)."),
   color: choiceParam("Tranche", DATA_GLOWS, "Couleur de classement de la tranche lumineuse (cassette)."),
   wear: choiceParam("Usure", WEARS, "Neuve (cuivre vif, tranche vive), servie, ou us\xE9e (cuivre terni, verre \xE9rafl\xE9, tranche faible)."),
-  pose: choiceParam("Pose", POSES2, "Couch\xE9e \xE0 plat, debout sur sa tranche (lueur en haut), ou en pile."),
+  pose: choiceParam("Pose", POSES3, "Couch\xE9e \xE0 plat, debout sur sa tranche (lueur en haut), ou en pile."),
   count: numberParam("Pile", 5, 2, 8, "Nombre de cassettes dans une pile (pose \xAB En pile \xBB), ou de rouleaux (3 au plus).", { step: 1 })
 };
-var meta30 = {
+var meta46 = {
   id: "props/books/data-cassette",
   name: "Cassette de donn\xE9es",
   nameEn: "Data cassette",
@@ -9134,7 +12217,7 @@ var meta30 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de l'objet (la tranche lumineuse regarde +z, ou le haut debout)",
   footprint: { radius: 0.32, height: 0.12 },
   animated: [],
-  params: params30,
+  params: params46,
   variants: [
     { id: "lying", name: "Cassette couch\xE9e", params: {} },
     { id: "standing", name: "Cassette debout", params: { pose: "standing", color: "cyan" } },
@@ -9142,14 +12225,14 @@ var meta30 = {
     { id: "roll", name: "Rouleau-bande", params: { kind: "roll" } }
   ]
 };
-function create30(given = {}) {
-  const p = resolveParams(meta30.params, given);
+function create46(given = {}) {
+  const p = resolveParams(meta46.params, given);
   const rng = createRng(p.seed * 7919 + 83);
-  const group = new THREE36.Group();
-  group.name = meta30.name;
+  const group = new THREE49.Group();
+  group.name = meta46.name;
   if (p.kind === "roll") buildRolls(group, p, rng);
   else buildCassettes(group, p, rng);
-  group.userData.asset = { id: meta30.id, params: p };
+  group.userData.asset = { id: meta46.id, params: p };
   return group;
 }
 function buildCassettes(group, p, rng) {
@@ -9160,13 +12243,13 @@ function buildCassettes(group, p, rng) {
   const copper = [], glass = [], light = [];
   const count = p.pose === "stack" ? Math.round(p.count) : 1;
   for (let i = 0; i < count; i++) {
-    const m = new THREE36.Matrix4();
+    const m = new THREE49.Matrix4();
     if (p.pose === "standing") {
-      m.makeRotationY(rng.range(-0.3, 0.3)).multiply(new THREE36.Matrix4().makeTranslation(0, Wd / 2, 0)).multiply(new THREE36.Matrix4().makeRotationX(-Math.PI / 2));
+      m.makeRotationY(rng.range(-0.3, 0.3)).multiply(new THREE49.Matrix4().makeTranslation(0, Wd / 2, 0)).multiply(new THREE49.Matrix4().makeRotationX(-Math.PI / 2));
     } else {
       const spin = p.pose === "stack" ? rng.range(-0.12, 0.12) + (rng.chance(0.15) ? Math.PI : 0) : rng.range(-0.3, 0.3);
       m.makeTranslation(p.pose === "stack" ? rng.range(-0.012, 0.012) : 0, T / 2 + i * T, p.pose === "stack" ? rng.range(-0.01, 0.01) : 0);
-      m.multiply(new THREE36.Matrix4().makeRotationY(spin));
+      m.multiply(new THREE49.Matrix4().makeRotationY(spin));
     }
     copper.push(withTone(buildBlock([L, T, Wd]).applyMatrix4(m), wear + (i % 2 ? -0.06 : 0)));
     const faces = [
@@ -9175,20 +12258,20 @@ function buildCassettes(group, p, rng) {
     ];
     if (scratch !== null && i === count - 1) faces.push({ position: [scratch * 0.06, T / 2 + 2e-3, 0], size: [0.05, PX * 0.4], normal: [0, 1, 0], tone: 0.55 });
     glass.push(buildQuads(faces).applyMatrix4(m));
-    const bounds = [0, ...cuts, 1];
+    const bounds2 = [0, ...cuts, 1];
     const segs = [];
-    for (let k = 0; k < bounds.length - 1; k++) {
-      const a = -L / 2 + 0.012 + bounds[k] * (L - 0.024) + (k ? 8e-3 : 0);
-      const b = -L / 2 + 0.012 + bounds[k + 1] * (L - 0.024) - (k < bounds.length - 2 ? 8e-3 : 0);
+    for (let k = 0; k < bounds2.length - 1; k++) {
+      const a = -L / 2 + 0.012 + bounds2[k] * (L - 0.024) + (k ? 8e-3 : 0);
+      const b = -L / 2 + 0.012 + bounds2[k + 1] * (L - 0.024) - (k < bounds2.length - 2 ? 8e-3 : 0);
       segs.push({ position: [(a + b) / 2, 0, Wd / 2 + 15e-4], size: [b - a, T * 0.62] });
     }
     light.push(buildQuads(segs).applyMatrix4(m));
   }
-  const copperMesh = new THREE36.Mesh(mergeToned(copper), metalMaterial(METALS.copper, { id: 30, tone: true }));
+  const copperMesh = new THREE49.Mesh(mergeToned(copper), metalMaterial(METALS.copper, { id: 30, tone: true }));
   copperMesh.name = "rim";
-  const glassMesh2 = new THREE36.Mesh(mergeToned(glass), createToonMaterial({ ramp: GLASSES.smoky.ramp, ink: GLASSES.smoky.ink, steps: [0.3, 0.55, 0.85], tone: true, crease: true, id: 31 }));
+  const glassMesh2 = new THREE49.Mesh(mergeToned(glass), createToonMaterial({ ramp: GLASSES.smoky.ramp, ink: GLASSES.smoky.ink, steps: [0.3, 0.55, 0.85], tone: true, crease: true, id: 31 }));
   glassMesh2.name = "glass";
-  const slice = new THREE36.Mesh(mergeToned(light), glowMaterial(DATA_GLOWS[p.color], { level: p.wear === "worn" ? 1 : p.wear === "new" ? 3 : 2, id: 40 }));
+  const slice = new THREE49.Mesh(mergeToned(light), glowMaterial(DATA_GLOWS[p.color], { level: p.wear === "worn" ? 1 : p.wear === "new" ? 3 : 2, id: 40 }));
   slice.name = "slice";
   for (const mesh of [copperMesh, glassMesh2]) {
     mesh.castShadow = true;
@@ -9207,17 +12290,17 @@ function buildRolls(group, p, rng) {
     const turn = rng.range(0, Math.PI);
     const r = rng.range(0.034, 0.05);
     for (const s of [-1, 1]) {
-      const g = plain(new THREE36.CylinderGeometry(flange, flange, 0.02, 8));
+      const g = plain(new THREE49.CylinderGeometry(flange, flange, 0.02, 8));
       g.rotateZ(Math.PI / 2);
       g.rotateX(turn);
       g.translate(x + s * (axle / 2 - 0.01), y, z);
       wood.push(withTone(g, (px, py, pz, nx) => Math.abs(nx) > 0.5 ? 0.05 : -0.1));
-      const hub = plain(new THREE36.CylinderGeometry(0.016, 0.016, 0.03, 6));
+      const hub = plain(new THREE49.CylinderGeometry(0.016, 0.016, 0.03, 6));
       hub.rotateZ(Math.PI / 2);
       hub.translate(x + s * (axle / 2 + 5e-3), y, z);
       wood.push(withTone(hub, 0.2));
     }
-    const coil = plain(new THREE36.CylinderGeometry(r, r, axle - 0.04, 10));
+    const coil = plain(new THREE49.CylinderGeometry(r, r, axle - 0.04, 10));
     coil.rotateZ(Math.PI / 2);
     coil.rotateX(turn);
     coil.translate(x, y, z);
@@ -9260,9 +12343,9 @@ function buildRolls(group, p, rng) {
     if (engraved.length) tape.push(buildQuads(engraved));
   });
   const woodEntry = WOODS.blackenedOak;
-  const woodMesh = new THREE36.Mesh(mergeToned(wood), createToonMaterial({ ramp: woodEntry.ramp, ink: woodEntry.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, id: 20 }));
+  const woodMesh = new THREE49.Mesh(mergeToned(wood), createToonMaterial({ ramp: woodEntry.ramp, ink: woodEntry.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, id: 20 }));
   woodMesh.name = "spool";
-  const tapeMesh = new THREE36.Mesh(mergeToned(tape), metalMaterial(METALS.copper, { id: 30, tone: true, steps: [0.34, 0.56, 0.8, 0.97] }));
+  const tapeMesh = new THREE49.Mesh(mergeToned(tape), metalMaterial(METALS.copper, { id: 30, tone: true, steps: [0.34, 0.56, 0.8, 0.97] }));
   tapeMesh.name = "tape";
   for (const mesh of [woodMesh, tapeMesh]) {
     mesh.castShadow = true;
@@ -9274,14 +12357,14 @@ function buildRolls(group, p, rng) {
 // src/assets/props/machines/complex-cart.js
 var complex_cart_exports = {};
 __export(complex_cart_exports, {
-  create: () => create31,
+  create: () => create47,
   dispose: () => disposeObject,
-  meta: () => meta31,
+  meta: () => meta47,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE37 from "three";
-var MODELS12 = {
+import * as THREE50 from "three";
+var MODELS13 = {
   cassettes: "\xC0 cassettes (Archives, 3 plateaux)",
   instruments: "D'instruments (Galerie, 2 plateaux)",
   heavy: "\xC0 pi\xE8ces lourdes (Atelier, madriers, timon)"
@@ -9296,13 +12379,13 @@ var SIZES8 = {
 var COLORS2 = ["amber", "cyan", "green", "red"];
 var FIXED7 = 255;
 var DRAWBAR = 6;
-var params31 = {
+var params47 = {
   seed: seedParam("Change la charge (piles, rang\xE9es, couleurs des tranches, objets pos\xE9s), l'orientation des roulettes, l'usure, la place du timon."),
-  model: choiceParam("Mod\xE8le", MODELS12, "Chariot \xE0 cassettes des Archives, chariot d'instruments de la Galerie, ou chariot \xE0 pi\xE8ces lourdes de l'Atelier."),
+  model: choiceParam("Mod\xE8le", MODELS13, "Chariot \xE0 cassettes des Archives, chariot d'instruments de la Galerie, ou chariot \xE0 pi\xE8ces lourdes de l'Atelier."),
   load: choiceParam("Charge", LOADS, "Plateaux pleins, \xE0 moiti\xE9 pleins, ou vides."),
   drawbar: choiceParam("Timon", DRAWBARS, "Chariot lourd : timon baiss\xE9, pos\xE9 au sol devant le chariot, ou relev\xE9 contre le plateau.")
 };
-var meta31 = {
+var meta47 = {
   id: "props/machines/complex-cart",
   name: "Chariot du Complexe",
   nameEn: "Complex cart",
@@ -9356,7 +12439,7 @@ var meta31 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; le chariot roule le long de x (poign\xE9e c\xF4t\xE9 \u2212x, timon c\xF4t\xE9 +x)",
   footprint: { radius: 1.9, height: 1.15 },
   animated: ["wheels", "drawbar"],
-  params: params31,
+  params: params47,
   variants: [
     { id: "cassettes", name: "\xC0 cassettes", params: {} },
     { id: "instruments", name: "D'instruments", params: { model: "instruments" } },
@@ -9364,14 +12447,14 @@ var meta31 = {
     { id: "heavy-up", name: "Lourd vide, timon relev\xE9", params: { model: "heavy", load: "empty", drawbar: "up" } }
   ]
 };
-function create31(given = {}) {
-  const p = resolveParams(meta31.params, given);
+function create47(given = {}) {
+  const p = resolveParams(meta47.params, given);
   const rng = createRng(p.seed * 7919 + 401);
   const S = SIZES8[p.model];
   const heavy = p.model === "heavy";
   const metal = [], wood = [], glow = [];
   const fill = { full: 1, half: 0.5, empty: 0 }[p.load];
-  const heavyPivot = new THREE37.Vector3(), heavyTip = new THREE37.Vector3();
+  const heavyPivot = new THREE50.Vector3(), heavyTip = new THREE50.Vector3();
   const wheels = [];
   const addWheel = (A, r, w, part, spokes) => {
     const rim = buildLathe([[r - Math.max(0.022, r * 0.14), -w / 2], [r, -w / 2], [r, w / 2], [r - Math.max(0.022, r * 0.14), w / 2]], { segments: r > 0.15 ? 16 : 12, axis: "z", facets: true });
@@ -9382,13 +12465,13 @@ function create31(given = {}) {
         const tip = [A.x + Math.cos(a) * (r - 0.02), A.y + Math.sin(a) * (r - 0.02), A.z];
         wood.push([withTone(beam([A.x, A.y, A.z], tip, 0.035, 0.035), k % 2 ? 0.08 : -0.08), part]);
       }
-      const hub = plain(new THREE37.CylinderGeometry(0.055, 0.055, w + 0.04, 8)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
+      const hub = plain(new THREE50.CylinderGeometry(0.055, 0.055, w + 0.04, 8)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
       wood.push([withTone(hub, 0.1), part]);
     } else {
-      const web = plain(new THREE37.CylinderGeometry(r - 0.015, r - 0.015, w * 0.55, 10)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
+      const web = plain(new THREE50.CylinderGeometry(r - 0.015, r - 0.015, w * 0.55, 10)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
       metal.push([withTone(web, -0.5), part]);
     }
-    const cap = plain(new THREE37.CylinderGeometry(r * 0.28, r * 0.28, w + 0.05, 8)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
+    const cap = plain(new THREE50.CylinderGeometry(r * 0.28, r * 0.28, w + 0.05, 8)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
     metal.push([withTone(cap, heavy ? 0.05 : 0.25), part]);
     for (const s of [-1, 1]) {
       metal.push([withTone(buildBlock([PX * 0.6, PX * 0.6, 0.01], [A.x + r * 0.55, A.y, A.z + s * (w * 0.3 + 5e-3)]), 0.55), part]);
@@ -9416,21 +12499,21 @@ function create31(given = {}) {
     for (const sz of [-1, 1]) {
       metal.push([withTone(beam([-xEnd, top - 0.03, sz * (zEnd - 0.04)], [hx, S.handle, sz * (zEnd - 0.04)], PX * 0.55, PX * 0.55), 0.2), FIXED7]);
     }
-    const bar = plain(new THREE37.CylinderGeometry(0.022, 0.022, D2 - 0.02, 8)).rotateX(Math.PI / 2).translate(hx, S.handle, 0);
+    const bar = plain(new THREE50.CylinderGeometry(0.022, 0.022, D2 - 0.02, 8)).rotateX(Math.PI / 2).translate(hx, S.handle, 0);
     metal.push([withTone(bar, (x, y) => y > S.handle ? 0.45 : 0.3), FIXED7]);
     const axleY = r;
     for (const sz of [-1, 1]) {
-      const A = new THREE37.Vector3(-xEnd + 0.05, axleY, sz * (zEnd - 0.01));
+      const A = new THREE50.Vector3(-xEnd + 0.05, axleY, sz * (zEnd - 0.01));
       metal.push([withTone(buildBlock([0.06, bottom - axleY + 0.01, 0.015], [A.x, (bottom + axleY) / 2, A.z - sz * (w / 2 + 0.012)]), -0.1), FIXED7]);
       addWheel(A, r, w, sz < 0 ? 0 : 1);
     }
     [-1, 1].forEach((sz, k) => {
-      const pivot = new THREE37.Vector3(xEnd - 0.06, bottom - 0.01, sz * (zEnd - 0.01));
+      const pivot = new THREE50.Vector3(xEnd - 0.06, bottom - 0.01, sz * (zEnd - 0.01));
       const trail = 0.045;
-      const A = new THREE37.Vector3(pivot.x - trail, axleY, pivot.z);
+      const A = new THREE50.Vector3(pivot.x - trail, axleY, pivot.z);
       const part = 4 + k;
       metal.push([withTone(buildBlock([0.08, 0.015, 0.08], [pivot.x, pivot.y + 75e-4, pivot.z]), 0.05), FIXED7]);
-      metal.push([withTone(plain(new THREE37.CylinderGeometry(0.014, 0.014, 0.04, 6)).translate(pivot.x, pivot.y - 0.02, pivot.z), 0.2), part]);
+      metal.push([withTone(plain(new THREE50.CylinderGeometry(0.014, 0.014, 0.04, 6)).translate(pivot.x, pivot.y - 0.02, pivot.z), 0.2), part]);
       metal.push([withTone(buildBlock([0.07, 0.014, w + 0.04], [pivot.x - trail / 2, pivot.y - 0.045, pivot.z]), -0.05), part]);
       for (const s of [-1, 1]) {
         metal.push([withTone(beam([pivot.x - 5e-3, pivot.y - 0.045, pivot.z + s * (w / 2 + 0.014)], [A.x, A.y, A.z + s * (w / 2 + 0.014)], 0.03, 0.012), -0.12), part]);
@@ -9487,18 +12570,18 @@ function create31(given = {}) {
     const top = shelves[1], low = shelves[0];
     const add = (g, tone) => metal.push([withTone(g, tone), FIXED7]);
     const coil = (x, y, z, R3) => {
-      const g = plain(new THREE37.TorusGeometry(R3, 0.024, 4, 12)).rotateX(Math.PI / 2).translate(x, y + 0.024, z);
+      const g = plain(new THREE50.TorusGeometry(R3, 0.024, 4, 12)).rotateX(Math.PI / 2).translate(x, y + 0.024, z);
       add(g, (xx, yy) => -0.62 + (yy > y + 0.03 ? 0.12 : 0));
       add(buildBlock([0.05, 0.03, 0.03], [x + R3 * 0.7, y + 0.06, z + R3 * 0.7]), 0.3);
     };
-    const probe = (x, y, z, len, yaw) => {
-      const dir = new THREE37.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
-      const a = new THREE37.Vector3(x, y + 0.02, z).addScaledVector(dir, -len / 2);
-      const b = new THREE37.Vector3(x, y + 0.02, z).addScaledVector(dir, len / 2);
+    const probe2 = (x, y, z, len, yaw) => {
+      const dir = new THREE50.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
+      const a = new THREE50.Vector3(x, y + 0.02, z).addScaledVector(dir, -len / 2);
+      const b = new THREE50.Vector3(x, y + 0.02, z).addScaledVector(dir, len / 2);
       add(beam(a, b, PX * 0.42, PX * 0.42), 0.35);
       const grip = a.clone().addScaledVector(dir, 0.12);
       add(beam(a, grip, PX * 0.75, PX * 0.75), -0.55);
-      const tip = plain(new THREE37.ConeGeometry(0.018, 0.06, 6));
+      const tip = plain(new THREE50.ConeGeometry(0.018, 0.06, 6));
       tip.rotateZ(-Math.PI / 2).rotateY(-yaw).translate(b.x + dir.x * 0.03, b.y, b.z + dir.z * 0.03);
       add(tip, 0.55);
     };
@@ -9507,9 +12590,9 @@ function create31(given = {}) {
     const d = dial({ radius: 0.05, position: [bx - 0.04, top + 0.09, bz + 0.1], normal: [0, 0, 1], ticks: 8, needle: rng.range(-1.2, 1.2) });
     add(d.face, 0.45);
     add(d.marks, -0.7);
-    glow.push(withShade(plain(new THREE37.SphereGeometry(0.014, 6, 4)).translate(bx + 0.08, top + 0.12, bz + 0.1), 0, 1));
+    glow.push(withShade(plain(new THREE50.SphereGeometry(0.014, 6, 4)).translate(bx + 0.08, top + 0.12, bz + 0.1), 0, 1));
     const probes = fill === 1 ? rng.int(2, 3) : 1;
-    for (let i = 0; i < probes; i++) probe(rng.range(0.05, 0.3) * L2, top, -D2 / 4 + i * 0.12 + rng.range(-0.02, 0.02), rng.range(0.42, 0.55), rng.range(-0.15, 0.15));
+    for (let i = 0; i < probes; i++) probe2(rng.range(0.05, 0.3) * L2, top, -D2 / 4 + i * 0.12 + rng.range(-0.02, 0.02), rng.range(0.42, 0.55), rng.range(-0.15, 0.15));
     if (fill === 1) coil(rng.range(0.15, 0.3) * L2, top, D2 / 4, 0.09);
     const coils = fill === 1 ? rng.int(2, 3) : 1;
     const cx = rng.range(-0.25, -0.1) * L2;
@@ -9544,12 +12627,12 @@ function create31(given = {}) {
       for (let i = 0; i < planks; i++) metal.push([withTone(buildBlock([PX * 0.45, 8e-3, PX * 0.45], [x, deck + 0.016, -D2 / 2 + (i + 0.5) * pw]), 0.45), FIXED7]);
     }
     let part = 0;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addWheel(new THREE37.Vector3(sx * axleX, r, sz * (D2 / 2 + 0.07)), r, w, part++, 6);
-    const pivot = new THREE37.Vector3(L2 / 2 - 0.02, r + 0.12, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addWheel(new THREE50.Vector3(sx * axleX, r, sz * (D2 / 2 + 0.07)), r, w, part++, 6);
+    const pivot = new THREE50.Vector3(L2 / 2 - 0.02, r + 0.12, 0);
     const length = 1;
     for (const sz of [-1, 1]) {
       metal.push([withTone(beam([pivot.x, pivot.y, sz * 0.22], [pivot.x + length - 0.12, pivot.y, sz * 0.03], 0.04, 0.035), sz < 0 ? 0.05 : -0.05), DRAWBAR]);
-      metal.push([withTone(plain(new THREE37.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(pivot.x, pivot.y, sz * 0.22), 0.2), DRAWBAR]);
+      metal.push([withTone(plain(new THREE50.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(pivot.x, pivot.y, sz * 0.22), 0.2), DRAWBAR]);
     }
     metal.push([withTone(beam([pivot.x + length - 0.14, pivot.y, 0], [pivot.x + length - 0.06, pivot.y, 0], 0.05, 0.04), 0), DRAWBAR]);
     const loop = buildLathe([[0.045, -0.012], [0.07, -0.012], [0.07, 0.012], [0.045, 0.012]], { segments: 10, facets: true });
@@ -9565,7 +12648,7 @@ function create31(given = {}) {
       for (let i = 0; i < n; i++) ingot(ix + rng.range(-0.01, 0.01), deck + l * 0.07, iz + (i - (n - 1) / 2) * 0.13, (l % 2 ? Math.PI / 2 : 0) + rng.range(-0.06, 0.06));
     }
     const gx = rng.range(0.5, 0.62), gz = rng.range(-0.18, 0.18);
-    const blank = plain(new THREE37.CylinderGeometry(0.2, 0.2, 0.06, 14));
+    const blank = plain(new THREE50.CylinderGeometry(0.2, 0.2, 0.06, 14));
     metal.push([withTone(blank.translate(gx, deck + 0.03, gz), (x, y, z) => y > deck + 0.05 ? Math.hypot(x - gx, z - gz) < 0.06 ? 0.4 : 0.15 : -0.1), FIXED7]);
     if (fill === 1) {
       const cx = rng.range(-0.55, -0.35), cz = rng.range(-0.08, 0.08), yaw = rng.range(-0.15, 0.15);
@@ -9578,10 +12661,10 @@ function create31(given = {}) {
       }
     }
   }
-  const group = new THREE37.Group();
-  group.name = meta31.name;
+  const group = new THREE50.Group();
+  group.name = meta47.name;
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE37.Mesh(metalMerged.geometry, metalMaterial(heavy ? METALS.castIron : METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE50.Mesh(metalMerged.geometry, metalMaterial(heavy ? METALS.castIron : METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "frame";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
@@ -9589,7 +12672,7 @@ function create31(given = {}) {
   const rigs = [createRigidParts(metalMerged.geometry, metalMerged.partOf, 7)];
   if (wood.length) {
     const woodMerged = mergeParts(wood);
-    const woodMesh = new THREE37.Mesh(woodMerged.geometry, createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.28, 0.5, 0.76], tone: true, crease: true, id: 31 }));
+    const woodMesh = new THREE50.Mesh(woodMerged.geometry, createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.28, 0.5, 0.76], tone: true, crease: true, id: 31 }));
     woodMesh.name = "planks";
     woodMesh.castShadow = true;
     woodMesh.receiveShadow = true;
@@ -9598,18 +12681,18 @@ function create31(given = {}) {
   }
   if (glow.length) {
     const colors = p.model === "cassettes" ? COLORS2.map((c) => [DATA_GLOWS[c], 2]) : [["amber", 2]];
-    const glowMesh = new THREE37.Mesh(mergeParts(glow.map((g) => [g, FIXED7])).geometry, glowMixMaterial(colors, { id: 40 }));
+    const glowMesh = new THREE50.Mesh(mergeParts(glow.map((g) => [g, FIXED7])).geometry, glowMixMaterial(colors, { id: 40 }));
     glowMesh.name = "lights";
     group.add(glowMesh);
   }
   const swivel = [rng.range(-Math.PI, Math.PI), rng.range(-Math.PI, Math.PI)];
-  const tmp = new THREE37.Matrix4();
+  const tmp = new THREE50.Matrix4();
   const turnAbout = (m, point, rotation) => m.multiply(tmp.makeTranslation(point.x, point.y, point.z)).multiply(rotation).multiply(tmp.makeTranslation(-point.x, -point.y, -point.z));
-  const rot = new THREE37.Matrix4();
+  const rot = new THREE50.Matrix4();
   const cart = {
     distance: 0,
     drawbar: 0,
-    handle: heavy ? new THREE37.Vector3() : new THREE37.Vector3(-S.L / 2 - 0.07, S.handle, 0),
+    handle: heavy ? new THREE50.Vector3() : new THREE50.Vector3(-S.L / 2 - 0.07, S.handle, 0),
     /** Le chariot a avancé de `d` m le long de son x local : les roues tournent, les roulettes suivent la marche. */
     roll(d) {
       cart.distance += d;
@@ -9634,7 +12717,7 @@ function create31(given = {}) {
       if (heavy) turnAbout(rig.matrices[DRAWBAR].identity(), heavyPivot, rot.makeRotationZ(cart.drawbar));
       rig.apply();
     }
-    if (heavy) cart.handle.copy(heavyTip).sub(heavyPivot).applyAxisAngle(new THREE37.Vector3(0, 0, 1), cart.drawbar).add(heavyPivot);
+    if (heavy) cart.handle.copy(heavyTip).sub(heavyPivot).applyAxisAngle(new THREE50.Vector3(0, 0, 1), cart.drawbar).add(heavyPivot);
   }
   cart.distance = rng.range(0, 3);
   if (heavy) {
@@ -9645,20 +12728,20 @@ function create31(given = {}) {
   group.userData.cart = cart;
   group.userData.surfaces = S.shelves.map((y) => ({ y, size: [S.L - 0.06, S.D - 0.06], center: [0, 0] }));
   group.userData.surface = group.userData.surfaces[group.userData.surfaces.length - 1];
-  group.userData.asset = { id: meta31.id, params: p };
+  group.userData.asset = { id: meta47.id, params: p };
   return group;
 }
 
 // src/assets/props/machines/crank-recorder.js
 var crank_recorder_exports = {};
 __export(crank_recorder_exports, {
-  create: () => create32,
+  create: () => create48,
   dispose: () => disposeObject,
-  meta: () => meta32,
+  meta: () => meta48,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE38 from "three";
+import * as THREE51 from "three";
 var KINDS6 = {
   viewer: "Visionneuse (fen\xEAtre ambre, oculaires)",
   drum: "Enregistreur \xE0 tambour (papier enfum\xE9)",
@@ -9669,12 +12752,12 @@ var PAPER = { ramp: ["#2c2d36", "#8a8c96", "#b8b8bc", "#e2e0d8"], ink: "#24252c"
 var WAX = { ramp: ["#4e3020", "#86562f", "#b88447", "#e0b778"], ink: "#2a180f" };
 var FIXED8 = 255;
 var TURN = Math.PI * 2 / 1.6;
-var params32 = {
+var params48 = {
   seed: seedParam("Change la trace du tambour, les traits de la bande, l'orientation du pavillon, la place du stylet, la manivelle \xE0 l'arr\xEAt, les tons du bois."),
   kind: choiceParam("Appareil", KINDS6, "Visionneuse des Archives, enregistreur \xE0 tambour du kit d'\xE9tude, ou enregistreur \xE0 cylindre de la salle 4."),
   state: choiceParam("\xC9tat", STATES10, "\xC0 l'arr\xEAt, ou en marche : la manivelle tourne, le tambour ou le cylindre aussi, la bande d\xE9file.")
 };
-var meta32 = {
+var meta48 = {
   id: "props/machines/crank-recorder",
   name: "Appareil \xE0 manivelle",
   nameEn: "Crank recorder",
@@ -9731,28 +12814,28 @@ var meta32 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au centre du dessous (\xE0 poser sur un plateau) ; face avant vers +z, manivelle c\xF4t\xE9 +x",
   footprint: { radius: 0.42, height: 0.6 },
   animated: ["crank"],
-  params: params32,
+  params: params48,
   variants: [
     { id: "viewer", name: "Visionneuse", params: {} },
     { id: "drum", name: "Tambour", params: { kind: "drum" } },
     { id: "cylinder", name: "Cylindre", params: { kind: "cylinder" } }
   ]
 };
-function create32(given = {}) {
-  const p = resolveParams(meta32.params, given);
+function create48(given = {}) {
+  const p = resolveParams(meta48.params, given);
   const rng = createRng(p.seed * 7919 + 503);
   const metal = [], body = [], wax = [], glow = [];
-  const rotor = new THREE38.Vector3();
-  const crank = new THREE38.Vector3();
+  const rotor = new THREE51.Vector3();
+  const crank = new THREE51.Vector3();
   const reels = [];
   const stripes = [];
   let strip = null;
   const addCrank = (at, arm = 0.15, part = 7) => {
     crank.copy(at);
-    const hub = plain(new THREE38.CylinderGeometry(0.026, 0.026, 0.03, 8)).rotateZ(Math.PI / 2).translate(at.x + 0.015, at.y, at.z);
+    const hub = plain(new THREE51.CylinderGeometry(0.026, 0.026, 0.03, 8)).rotateZ(Math.PI / 2).translate(at.x + 0.015, at.y, at.z);
     metal.push([withTone(hub, 0.2), part]);
     metal.push([withTone(beam([at.x + 0.032, at.y, at.z], [at.x + 0.032, at.y - arm, at.z], 0.02, 0.018), 0.05), part]);
-    const knob = plain(new THREE38.CylinderGeometry(0.016, 0.018, 0.06, 6)).rotateZ(Math.PI / 2).translate(at.x + 0.07, at.y - arm, at.z);
+    const knob = plain(new THREE51.CylinderGeometry(0.016, 0.018, 0.06, 6)).rotateZ(Math.PI / 2).translate(at.x + 0.07, at.y - arm, at.z);
     metal.push([withTone(knob, -0.55), part]);
   };
   if (p.kind === "viewer") {
@@ -9764,19 +12847,19 @@ function create32(given = {}) {
     }
     metal.push([withTone(buildBlock([0.41, 0.025, 0.31], [0, 0.39, 0]), 0.1), FIXED8]);
     body.push([withTone(buildBlock([0.3, 0.07, 0.19], [0, 0.437, 0.02]), woodTone + 0.05), FIXED8]);
-    const eyeDir = new THREE38.Vector3(0, 0.55, 0.83).normalize();
+    const eyeDir = new THREE51.Vector3(0, 0.55, 0.83).normalize();
     for (const s of [-1, 1]) {
-      const base = new THREE38.Vector3(s * 0.055, 0.46, 0.085);
+      const base = new THREE51.Vector3(s * 0.055, 0.46, 0.085);
       const tip = base.clone().addScaledVector(eyeDir, 0.09);
       metal.push([withTone(beam(base, tip, 0.05, 0.05), 0.15), FIXED8]);
-      const cup = plain(new THREE38.CylinderGeometry(0.028, 0.028, 0.02, 8));
-      cup.applyQuaternion(new THREE38.Quaternion().setFromUnitVectors(new THREE38.Vector3(0, 1, 0), eyeDir)).translate(tip.x, tip.y, tip.z);
+      const cup = plain(new THREE51.CylinderGeometry(0.028, 0.028, 0.02, 8));
+      cup.applyQuaternion(new THREE51.Quaternion().setFromUnitVectors(new THREE51.Vector3(0, 1, 0), eyeDir)).translate(tip.x, tip.y, tip.z);
       metal.push([withTone(cup, (x, y, z, nx, ny, nz) => nx * eyeDir.x + ny * eyeDir.y + nz * eyeDir.z > 0.7 ? -0.95 : -0.2), FIXED8]);
     }
     [-1, 1].forEach((s, k) => {
-      const c = new THREE38.Vector3(s * 0.1, 0.5, -0.1);
+      const c = new THREE51.Vector3(s * 0.1, 0.5, -0.1);
       reels.push(c);
-      const disc = plain(new THREE38.CylinderGeometry(0.075, 0.075, 0.025, 12)).rotateX(Math.PI / 2).translate(c.x, c.y, c.z);
+      const disc = plain(new THREE51.CylinderGeometry(0.075, 0.075, 0.025, 12)).rotateX(Math.PI / 2).translate(c.x, c.y, c.z);
       metal.push([withTone(disc, (x, y, z, nx, ny, nz) => Math.abs(nz) > 0.5 ? -0.05 : 0.1), 5 + k]);
       const holes = [];
       for (let i = 0; i < 3; i++) {
@@ -9798,7 +12881,7 @@ function create32(given = {}) {
       metal.push([withTone(buildBlock([PX * (rng.chance(0.4) ? 0.7 : 0.35), wh - 0.012, 4e-3], [0, wy, wz + 5e-3]), -0.95), 1 + i]);
     }
     metal.push([withTone(buildBlock([0.12, 0.035, 8e-3], [0, 0.14, wz + 4e-3]), 0.2), FIXED8]);
-    addCrank(new THREE38.Vector3(0.2, 0.26, 0.02), 0.13);
+    addCrank(new THREE51.Vector3(0.2, 0.26, 0.02), 0.13);
   } else if (p.kind === "drum") {
     metal.push([withTone(buildBlock([0.6, 0.04, 0.36], [0, 0.03, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0 : -0.15), FIXED8]);
     for (const sx2 of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(buildBlock([0.06, 0.012, 0.06], [sx2 * 0.26, 6e-3, sz * 0.14]), -0.3), FIXED8]);
@@ -9806,12 +12889,12 @@ function create32(given = {}) {
     rotor.set(0, ay, 0);
     for (const sx2 of [-1, 1]) {
       metal.push([withTone(buildBlock([0.03, ay - 0.05 + 0.03, 0.07], [sx2 * 0.2, (ay + 0.05) / 2 + 0.01, 0], [0, 0, 0], { taper: 0.3 }), -0.05), FIXED8]);
-      metal.push([withTone(plain(new THREE38.CylinderGeometry(0.03, 0.03, 0.04, 8)).rotateZ(Math.PI / 2).translate(sx2 * 0.2, ay, 0), 0.15), FIXED8]);
+      metal.push([withTone(plain(new THREE51.CylinderGeometry(0.03, 0.03, 0.04, 8)).rotateZ(Math.PI / 2).translate(sx2 * 0.2, ay, 0), 0.15), FIXED8]);
     }
-    const drum2 = plain(new THREE38.CylinderGeometry(R3, R3, 2 * half, 20, 1, true)).rotateZ(Math.PI / 2).translate(0, ay, 0);
+    const drum2 = plain(new THREE51.CylinderGeometry(R3, R3, 2 * half, 20, 1, true)).rotateZ(Math.PI / 2).translate(0, ay, 0);
     body.push([withTone(drum2, 0.1), 0]);
     for (const sx2 of [-1, 1]) {
-      const cheek = plain(new THREE38.CylinderGeometry(R3 + 8e-3, R3 + 8e-3, 0.016, 20)).rotateZ(Math.PI / 2).translate(sx2 * (half + 8e-3), ay, 0);
+      const cheek = plain(new THREE51.CylinderGeometry(R3 + 8e-3, R3 + 8e-3, 0.016, 20)).rotateZ(Math.PI / 2).translate(sx2 * (half + 8e-3), ay, 0);
       metal.push([withTone(cheek, (x, y, z, nx) => Math.abs(nx) > 0.5 ? 0.12 : 0.2), 0]);
     }
     metal.push([withTone(beam([-0.24, ay, 0], [0.22, ay, 0], 0.018, 0.018, Math.PI / 4), 0.1), 0]);
@@ -9823,24 +12906,24 @@ function create32(given = {}) {
       let w = 0.018 * Math.sin(a * f1 / turns + ph) + 0.01 * Math.sin(a * f2 / turns);
       for (const [sa, h] of spikes) w += h * Math.max(0, 1 - Math.abs(a - sa) / 0.12);
       const x = -half + 0.03 + t * (2 * half - 0.06) + w;
-      return new THREE38.Vector3(x, ay + Math.cos(a) * (R3 + 2e-3), Math.sin(a) * (R3 + 2e-3));
+      return new THREE51.Vector3(x, ay + Math.cos(a) * (R3 + 2e-3), Math.sin(a) * (R3 + 2e-3));
     };
     const pts = [], nrm = [];
     for (let i = 0; i <= steps; i++) {
       const q = at(i / steps);
       pts.push(q);
-      nrm.push(new THREE38.Vector3(0, q.y - ay, q.z).normalize());
+      nrm.push(new THREE51.Vector3(0, q.y - ay, q.z).normalize());
     }
     body.push([withTone(buildRibbon(pts, nrm, 0.03), -1.2), 0]);
     const sx = rng.range(-0.08, 0.08);
-    const pivot = new THREE38.Vector3(sx, ay + R3 + 0.07, -0.17);
+    const pivot = new THREE51.Vector3(sx, ay + R3 + 0.07, -0.17);
     metal.push([withTone(beam([sx, 0.05, -0.17], [sx, pivot.y + 0.02, -0.17], 0.03, 0.03), 0), FIXED8]);
-    const tipPoint = new THREE38.Vector3(sx, ay + R3 + 8e-3, 0.012);
-    metal.push([withTone(beam(pivot, tipPoint.clone().add(new THREE38.Vector3(0, 0.012, -0.01)), 0.014, 0.012), 0.3), FIXED8]);
-    metal.push([withTone(beam(tipPoint.clone().add(new THREE38.Vector3(0, 0.02, -0.012)), tipPoint, PX * 0.3, PX * 0.3), 0.5), FIXED8]);
+    const tipPoint = new THREE51.Vector3(sx, ay + R3 + 8e-3, 0.012);
+    metal.push([withTone(beam(pivot, tipPoint.clone().add(new THREE51.Vector3(0, 0.012, -0.01)), 0.014, 0.012), 0.3), FIXED8]);
+    metal.push([withTone(beam(tipPoint.clone().add(new THREE51.Vector3(0, 0.02, -0.012)), tipPoint, PX * 0.3, PX * 0.3), 0.5), FIXED8]);
     metal.push([withTone(beam(pivot, [sx, pivot.y + 0.02, -0.26], 0.014, 0.012), 0.2), FIXED8]);
-    metal.push([withTone(plain(new THREE38.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(sx, pivot.y + 0.025, -0.27), -0.6), FIXED8]);
-    addCrank(new THREE38.Vector3(0.235, ay, 0), 0.15);
+    metal.push([withTone(plain(new THREE51.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(sx, pivot.y + 0.025, -0.27), -0.6), FIXED8]);
+    addCrank(new THREE51.Vector3(0.235, ay, 0), 0.15);
   } else {
     const woodTone = rng.range(-0.06, 0.08);
     body.push([withTone(buildBlock([0.45, 0.11, 0.3], [0, 0.055, 0]), (x, y, z, nx, ny) => woodTone + (ny > 0.5 ? 0.12 : 0)), FIXED8]);
@@ -9851,37 +12934,37 @@ function create32(given = {}) {
       metal.push([withTone(buildBlock([0.025, ay - 0.11 + 0.02, 0.05], [sx * 0.15, (ay + 0.11) / 2 + 0.01, rotor.z]), 0), FIXED8]);
     }
     metal.push([withTone(beam([-0.16, ay, rotor.z], [0.16, ay, rotor.z], 0.016, 0.016, Math.PI / 4), 0.15), 0]);
-    const cylinder2 = plain(new THREE38.CylinderGeometry(R3, R3, 2 * half, 14, 12)).rotateZ(Math.PI / 2).translate(0, ay, rotor.z);
+    const cylinder2 = plain(new THREE51.CylinderGeometry(R3, R3, 2 * half, 14, 12)).rotateZ(Math.PI / 2).translate(0, ay, rotor.z);
     wax.push([withTone(cylinder2, (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.15 : Math.abs((x + half) / 0.033 % 1 - 0.5) < 0.17 ? -0.3 : 0.05), 0]);
     wax.push([buildQuads([{ position: [-half + 0.04, ay + R3 + 2e-3, rotor.z], size: [0.05, PX * 0.6], normal: [0, 1, 0], tone: 0.5 }]), 0]);
     const hx = rng.range(-0.05, 0.05);
-    const head = new THREE38.Vector3(hx, ay + R3 + 0.025, rotor.z);
+    const head = new THREE51.Vector3(hx, ay + R3 + 0.025, rotor.z);
     metal.push([withTone(beam([hx, 0.11, -0.12], [hx, head.y + 0.01, -0.12], 0.025, 0.025), 0), FIXED8]);
     metal.push([withTone(beam([hx, head.y + 0.01, -0.12], [hx, head.y + 0.01, head.z - 0.02], 0.02, 0.018), 0.1), FIXED8]);
-    metal.push([withTone(plain(new THREE38.CylinderGeometry(0.035, 0.035, 0.022, 10)).translate(head.x, head.y, head.z), 0.2), FIXED8]);
+    metal.push([withTone(plain(new THREE51.CylinderGeometry(0.035, 0.035, 0.022, 10)).translate(head.x, head.y, head.z), 0.2), FIXED8]);
     const horn = buildLathe([[0.012, 0], [0.018, 0.08], [0.03, 0.15], [0.06, 0.21], [0.095, 0.24], [0.088, 0.245], [0.052, 0.215], [0.022, 0.15], [6e-3, 0.08], [4e-3, 0]], { segments: 12, facets: true });
-    horn.applyMatrix4(new THREE38.Matrix4().makeRotationX(-0.75).premultiply(new THREE38.Matrix4().makeRotationY(rng.range(-0.6, 0.6))));
+    horn.applyMatrix4(new THREE51.Matrix4().makeRotationX(-0.75).premultiply(new THREE51.Matrix4().makeRotationY(rng.range(-0.6, 0.6))));
     horn.translate(head.x, head.y + 0.01, head.z);
     metal.push([withTone(horn, (x, y, z, nx, ny) => ny < -0.2 ? -0.5 : 0.1), FIXED8]);
-    addCrank(new THREE38.Vector3(0.225, 0.06, 0.02), 0.11);
+    addCrank(new THREE51.Vector3(0.225, 0.06, 0.02), 0.11);
   }
-  const group = new THREE38.Group();
-  group.name = meta32.name;
+  const group = new THREE51.Group();
+  group.name = meta48.name;
   const metalMerged = mergeParts(metal);
   const metalEntry = p.kind === "cylinder" ? METALS.blackenedBrass : METALS.patinatedBronze;
-  const metalMesh = new THREE38.Mesh(metalMerged.geometry, metalMaterial(metalEntry, { id: 30, tone: true }));
+  const metalMesh = new THREE51.Mesh(metalMerged.geometry, metalMaterial(metalEntry, { id: 30, tone: true }));
   metalMesh.name = "metal";
   const rigs = [createRigidParts(metalMerged.geometry, metalMerged.partOf, 8)];
   const meshes = [metalMesh];
   const bodyMerged = mergeParts(body);
   const bodyMaterial = p.kind === "drum" ? createToonMaterial({ ramp: PAPER.ramp, ink: PAPER.ink, steps: [0.3, 0.52, 0.78], tone: true, id: 31 }) : createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.28, 0.5, 0.76], tone: true, crease: true, id: 31 });
-  const bodyMesh = new THREE38.Mesh(bodyMerged.geometry, bodyMaterial);
+  const bodyMesh = new THREE51.Mesh(bodyMerged.geometry, bodyMaterial);
   bodyMesh.name = p.kind === "drum" ? "paper" : "wood";
   meshes.push(bodyMesh);
   rigs.push(createRigidParts(bodyMerged.geometry, bodyMerged.partOf, 8));
   if (wax.length) {
     const waxMerged = mergeParts(wax);
-    const waxMesh = new THREE38.Mesh(waxMerged.geometry, createToonMaterial({ ramp: WAX.ramp, ink: WAX.ink, steps: [0.28, 0.5, 0.78], tone: true, id: 32 }));
+    const waxMesh = new THREE51.Mesh(waxMerged.geometry, createToonMaterial({ ramp: WAX.ramp, ink: WAX.ink, steps: [0.28, 0.5, 0.78], tone: true, id: 32 }));
     waxMesh.name = "wax";
     meshes.push(waxMesh);
     rigs.push(createRigidParts(waxMerged.geometry, waxMerged.partOf, 8));
@@ -9889,7 +12972,7 @@ function create32(given = {}) {
   let glowGeometry = null;
   if (glow.length) {
     glowGeometry = mergeParts(glow.map((g) => [withShade(g, 1, 4), FIXED8])).geometry;
-    const glowMesh = new THREE38.Mesh(glowGeometry, glowMixMaterial(glowLevels("amber"), { id: 40 }));
+    const glowMesh = new THREE51.Mesh(glowGeometry, glowMixMaterial(glowLevels("amber"), { id: 40 }));
     glowMesh.name = "window";
     meshes.push(glowMesh);
   }
@@ -9900,9 +12983,9 @@ function create32(given = {}) {
     }
     group.add(mesh);
   }
-  const tmp = new THREE38.Matrix4();
+  const tmp = new THREE51.Matrix4();
   const turnAbout = (m, point, rotation) => m.identity().multiply(tmp.makeTranslation(point.x, point.y, point.z)).multiply(rotation).multiply(tmp.makeTranslation(-point.x, -point.y, -point.z));
-  const rot = new THREE38.Matrix4();
+  const rot = new THREE51.Matrix4();
   const recorder = {
     running: p.state === "running",
     angle: rng.range(0, Math.PI * 2),
@@ -9952,38 +13035,38 @@ function create32(given = {}) {
     baseUpdate(force);
   };
   group.userData.recorder = recorder;
-  group.userData.asset = { id: meta32.id, params: p };
+  group.userData.asset = { id: meta48.id, params: p };
   return group;
 }
 
 // src/assets/props/tools/arm-magnifier.js
 var arm_magnifier_exports = {};
 __export(arm_magnifier_exports, {
-  create: () => create33,
+  create: () => create49,
   dispose: () => disposeObject,
-  meta: () => meta33,
+  meta: () => meta49,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE39 from "three";
+import * as THREE52 from "three";
 var KINDS7 = {
   reading: "Lecture (\xD8 0,20 m, bras de 0,6 m)",
   binocular: "Binoculaire (horloger, bras de 0,4 m)",
   observation: "Observation (\xD8 0,15 m, bras court)"
 };
-var MOUNTS4 = { desk: "Pos\xE9e sur un socle lest\xE9", clamp: "Serr\xE9e par un \xE9tau (bord de table)" };
+var MOUNTS5 = { desk: "Pos\xE9e sur un socle lest\xE9", clamp: "Serr\xE9e par un \xE9tau (bord de table)" };
 var SIZES9 = {
   reading: { post: 0.3, boom: 0.6, lens: 0.1, back: 0.2 },
   binocular: { post: 0.24, boom: 0.4, lens: 0.042, back: 0.14 },
   observation: { post: 0.22, boom: 0.35, lens: 0.075, back: 0.13 }
 };
 var FIXED9 = 255;
-var params33 = {
+var params49 = {
   seed: seedParam("Change l'orientation et la plong\xE9e du bras, l'inclinaison de la lentille, le jaunissement du verre, la patine de la monture."),
   kind: choiceParam("Mod\xE8le", KINDS7, "Loupe de lecture des Archives, loupe binoculaire de l'\xE9tabli d'horloger, ou loupe de la table d'observation."),
-  mount: choiceParam("Pose", MOUNTS4, "Sur un socle lest\xE9, ou serr\xE9e par un \xE9tau au bord d'une table (origine au ras du plateau, le plateau du c\xF4t\xE9 z < 0).")
+  mount: choiceParam("Pose", MOUNTS5, "Sur un socle lest\xE9, ou serr\xE9e par un \xE9tau au bord d'une table (origine au ras du plateau, le plateau du c\xF4t\xE9 z < 0).")
 };
-var meta33 = {
+var meta49 = {
   id: "props/tools/arm-magnifier",
   name: "Loupe sur bras",
   nameEn: "Arm magnifier",
@@ -10035,15 +13118,15 @@ var meta33 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine sous le socle (sur le plateau), ou au ras du bord de la table pour l'\xE9tau (le plateau est en y = 0, c\xF4t\xE9 z < 0) ; le bras part vers +z avant la rotation de la graine",
   footprint: { radius: 0.8, height: 0.5 },
   animated: ["arm"],
-  params: params33,
+  params: params49,
   variants: [
     { id: "reading", name: "Lecture, sur socle", params: {} },
     { id: "binocular", name: "Binoculaire, \xE0 l'\xE9tau", params: { kind: "binocular", mount: "clamp" } },
     { id: "observation", name: "Observation, \xE0 l'\xE9tau", params: { kind: "observation", mount: "clamp" } }
   ]
 };
-function create33(given = {}) {
-  const p = resolveParams(meta33.params, given);
+function create49(given = {}) {
+  const p = resolveParams(meta49.params, given);
   const rng = createRng(p.seed * 7919 + 307);
   const S = SIZES9[p.kind];
   const metal = [], glass = [];
@@ -10059,34 +13142,34 @@ function create33(given = {}) {
   } else {
     const r = p.kind === "reading" ? 0.11 : 0.085;
     metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.03], [r * 0.7, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.35 : -0.55), FIXED9]);
-    metal.push([withTone(plain(new THREE39.CylinderGeometry(0.03, 0.035, 0.03, 8)).translate(0, 0.06, 0), 0.15), FIXED9]);
+    metal.push([withTone(plain(new THREE52.CylinderGeometry(0.03, 0.035, 0.03, 8)).translate(0, 0.06, 0), 0.15), FIXED9]);
     p0y = 0.07;
   }
-  const Q = new THREE39.Vector3(0, p0y + S.post, 0);
+  const Q = new THREE52.Vector3(0, p0y + S.post, 0);
   metal.push([withTone(beam([0, p0y - 0.01, 0], [0, Q.y - 0.02, 0], PX * 0.7, PX * 0.7), 0), FIXED9]);
-  metal.push([withTone(plain(new THREE39.CylinderGeometry(0.025, 0.025, 0.02, 8)).translate(0, Q.y - 0.03, 0), 0.25), FIXED9]);
-  const end = new THREE39.Vector3(0, Q.y, S.boom);
-  const knuckle = plain(new THREE39.CylinderGeometry(PX * 0.75, PX * 0.75, 0.06, 8));
+  metal.push([withTone(plain(new THREE52.CylinderGeometry(0.025, 0.025, 0.02, 8)).translate(0, Q.y - 0.03, 0), 0.25), FIXED9]);
+  const end = new THREE52.Vector3(0, Q.y, S.boom);
+  const knuckle = plain(new THREE52.CylinderGeometry(PX * 0.75, PX * 0.75, 0.06, 8));
   knuckle.rotateZ(Math.PI / 2);
   knuckle.translate(0, Q.y, 0);
   metal.push([withTone(knuckle, 0.2), 0]);
   metal.push([withTone(beam([0, Q.y, -S.back + 0.03], [0, Q.y, S.boom - 0.02], rod, rod), 0.05), 0]);
-  const weight = plain(new THREE39.CylinderGeometry(0.04, 0.04, 0.1, 8));
+  const weight = plain(new THREE52.CylinderGeometry(0.04, 0.04, 0.1, 8));
   weight.rotateX(Math.PI / 2);
   weight.translate(0, Q.y, -S.back);
   metal.push([withTone(weight, -0.6), 0]);
-  metal.push([withTone(plain(new THREE39.CylinderGeometry(0.043, 0.043, 0.012, 8)).rotateX(Math.PI / 2).translate(0, Q.y, -S.back + 0.05), 0.1), 0]);
+  metal.push([withTone(plain(new THREE52.CylinderGeometry(0.043, 0.043, 0.012, 8)).rotateX(Math.PI / 2).translate(0, Q.y, -S.back + 0.05), 0.1), 0]);
   const head = 1;
-  const yoke = plain(new THREE39.CylinderGeometry(PX * 0.65, PX * 0.65, 0.05, 8));
+  const yoke = plain(new THREE52.CylinderGeometry(PX * 0.65, PX * 0.65, 0.05, 8));
   yoke.rotateZ(Math.PI / 2);
   yoke.translate(end.x, end.y, end.z);
   metal.push([withTone(yoke, 0.25), head]);
-  const lensCenter = new THREE39.Vector3();
+  const lensCenter = new THREE52.Vector3();
   const rim = (cx, cz, r, t, d) => {
     metal.push([withTone(buildLathe([[r, -d / 2], [r + t, -d / 2], [r + t, d / 2], [r, d / 2]], { segments: r > 0.06 ? 14 : 10, facets: true }).translate(cx, end.y, cz), (x, y) => y > end.y ? 0.25 : -0.15), head]);
   };
   const lens = (cx, cz, r) => {
-    const disc = plain(new THREE39.CylinderGeometry(r, r, 0.012, r > 0.06 ? 14 : 10));
+    const disc = plain(new THREE52.CylinderGeometry(r, r, 0.012, r > 0.06 ? 14 : 10));
     disc.translate(cx, end.y, cz);
     glass.push([withTone(disc, (x, y, z) => -0.25 * Math.hypot(x - cx, z - cz) / r), head]);
     glass.push([buildQuads([{ position: [cx - r * 0.38, end.y + 65e-4, cz - r * 0.38], size: [PX * 0.75, PX * 0.75], normal: [0, 1, 0], tone: 0.9 }]), head]);
@@ -10099,10 +13182,10 @@ function create33(given = {}) {
       const x = s * 0.052;
       rim(x, cz, S.lens, 0.012, 0.02);
       lens(x, cz, S.lens);
-      const eye = plain(new THREE39.CylinderGeometry(0.02, 0.024, 0.07, 8));
+      const eye = plain(new THREE52.CylinderGeometry(0.02, 0.024, 0.07, 8));
       eye.translate(x, end.y + 0.065, cz);
       metal.push([withTone(eye, (xx, y) => y > end.y + 0.09 ? 0.3 : -0.1), head]);
-      metal.push([withTone(plain(new THREE39.CylinderGeometry(0.014, 0.014, 4e-3, 8)).translate(x, end.y + 0.1, cz), -0.85), head]);
+      metal.push([withTone(plain(new THREE52.CylinderGeometry(0.014, 0.014, 4e-3, 8)).translate(x, end.y + 0.1, cz), -0.85), head]);
     }
     lensCenter.set(0, end.y, cz);
   } else {
@@ -10113,29 +13196,29 @@ function create33(given = {}) {
     lens(0, cz, r);
     lensCenter.set(0, end.y, cz);
   }
-  const group = new THREE39.Group();
-  group.name = meta33.name;
+  const group = new THREE52.Group();
+  group.name = meta49.name;
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE39.Mesh(metalMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 30, tone: true }));
+  const metalMesh = new THREE52.Mesh(metalMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 30, tone: true }));
   metalMesh.name = "arm";
   const yellow = rng.range(-0.08, 0.1);
   const glassMerged = mergeParts(glass.map(([g, k]) => [withTone(g, yellow), k]));
-  const glassMesh2 = new THREE39.Mesh(glassMerged.geometry, createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.8], tone: true, crease: true, id: 31 }));
+  const glassMesh2 = new THREE52.Mesh(glassMerged.geometry, createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.8], tone: true, crease: true, id: 31 }));
   glassMesh2.name = "lens";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
   glassMesh2.receiveShadow = true;
   group.add(metalMesh, glassMesh2);
   const rigs = [createRigidParts(metalMerged.geometry, metalMerged.partOf, 2), createRigidParts(glassMerged.geometry, glassMerged.partOf, 2)];
-  const tmp = new THREE39.Matrix4();
-  const lensInfo = { center: new THREE39.Vector3(), normal: new THREE39.Vector3() };
+  const tmp = new THREE52.Matrix4();
+  const lensInfo = { center: new THREE52.Vector3(), normal: new THREE52.Vector3() };
   const arm = {
     yaw: 0,
     pitch: 0,
     tilt: 0,
     setPose({ yaw = arm.yaw, pitch: pitch2 = arm.pitch, tilt = arm.tilt } = {}) {
       Object.assign(arm, { yaw, pitch: pitch2, tilt });
-      const boom = new THREE39.Matrix4().makeTranslation(Q.x, Q.y, Q.z).multiply(tmp.makeRotationY(yaw)).multiply(tmp.makeRotationX(pitch2)).multiply(tmp.makeTranslation(-Q.x, -Q.y, -Q.z));
+      const boom = new THREE52.Matrix4().makeTranslation(Q.x, Q.y, Q.z).multiply(tmp.makeRotationY(yaw)).multiply(tmp.makeRotationX(pitch2)).multiply(tmp.makeTranslation(-Q.x, -Q.y, -Q.z));
       const tip = boom.clone().multiply(tmp.makeTranslation(end.x, end.y, end.z)).multiply(tmp.makeRotationX(tilt)).multiply(tmp.makeTranslation(-end.x, -end.y, -end.z));
       for (const rig of rigs) {
         rig.matrices[0].copy(boom);
@@ -10150,14 +13233,14 @@ function create33(given = {}) {
   arm.setPose({ yaw: rng.range(-0.9, 0.9), pitch, tilt: -pitch + rng.range(-0.45, 0.15) });
   group.userData.arm = arm;
   group.userData.lens = lensInfo;
-  group.userData.asset = { id: meta33.id, params: p };
+  group.userData.asset = { id: meta49.id, params: p };
   return group;
 }
 
 // src/worlds/ancient-complex-archives.js
 var ARCHIVES = { name: "Archives", x0: -3, x1: 15, z0: -12, z1: 0, h: 7 };
 var HALF_PI = Math.PI / 2;
-var AMBER = GLOWS.amber.light;
+var AMBER2 = GLOWS.amber.light;
 var WALL_CUT = { rule: "wall", height: -1 };
 var CORNER_CUT = { rule: "corner", height: -1 };
 var COLUMN_CUT = { rule: "view", height: 1.2 };
@@ -10170,7 +13253,7 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
   const rng = createRng(seed * 7919 + 777);
   const r = ARCHIVES;
   const kit = new InteriorKit();
-  const group = new THREE40.Group();
+  const group = new THREE53.Group();
   group.name = "Archives";
   const objects = [];
   const asleep = state === "asleep";
@@ -10179,9 +13262,9 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
     const swap = Math.abs(s) > 0.5;
     colliders.add(x + s * oz, z + c * oz, (swap ? d : w) / 2, (swap ? w : d) / 2, null, top);
   };
-  const put = (key, x, z, rotY = 0, box2 = null, y = 0) => {
+  const put = (key, x, z, rotY = 0, box3 = null, y = 0) => {
     const index = kit.place(key, x, z, rotY, y);
-    if (box2) addBox(x, z, rotY, box2);
+    if (box3) addBox(x, z, rotY, box3);
     return index;
   };
   const alone = (object, x, z, rotY = 0, y = 0) => {
@@ -10235,7 +13318,7 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
   }
   kit.model("pillar", glyph_column_exports, { seed: seed + 721, shape: "square", height: r.h, diameter: 0.9, glyphs: "dim" }, { cut: CORNER_CUT, castShadow: true });
   for (const [x, z] of [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]]) put("pillar", x, z, 0, [0.9, 0.9]);
-  const eastObject = create3({ seed: seed * 31 + 21, model: "standard", height: r.h, state: "closed", glyphs: "dim" });
+  const eastObject = create26({ seed: seed * 31 + 21, model: "standard", height: r.h, state: "closed", glyphs: "dim" });
   alone(eastObject, r.x1, EAST_DOOR_Z, -HALF_PI);
   cutObject(eastObject);
   const eastOpen = eastObject.userData.door.opening.width;
@@ -10255,7 +13338,7 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
   for (let i = 0; i < 6; i++) {
     const x = r.x0 + 0.45 + northPitch * (i + 0.5);
     if (i === 3) {
-      live = alone(create28({ seed: seed + 735, width: SHELF_W, drawers: "few" }), x, northFace, 0);
+      live = alone(create45({ seed: seed + 735, width: SHELF_W, drawers: "few" }), x, northFace, 0);
       live.traverse((child) => child.castShadow = false);
       addBox(x, northFace, 0, [SHELF_W, 0.8, 0.4]);
     } else put(i % 2 ? "shelf-b" : "shelf-a", x, northFace, 0, [SHELF_W, 0.8, 0.4]);
@@ -10298,13 +13381,13 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
   counts.furniture += 2;
   kit.model("column", glyph_column_exports, { seed: seed + 761, shape: "fluted", height: r.h, diameter: 1, glyphs: "lit" }, { cut: COLUMN_CUT, castShadow: true });
   for (const z of [-8.6, -2.2]) for (const x of [1, 6, 11]) put("column", x, z, 0, [1, 1]);
-  const catalogue = alone(create21({ seed: seed + 771, state: "tidy", lamp: asleep ? "off" : "lit", stem: r.h - 2.8 }), CATALOGUE.x, CATALOGUE.z, rng.range(0, Math.PI * 2));
+  const catalogue = alone(create38({ seed: seed + 771, state: "tidy", lamp: asleep ? "off" : "lit", stem: r.h - 2.8 }), CATALOGUE.x, CATALOGUE.z, rng.range(0, Math.PI * 2));
   addBox(CATALOGUE.x, CATALOGUE.z, 0, [3.3, 1.5]);
   addBox(CATALOGUE.x, CATALOGUE.z, 0, [1.5, 3.3]);
   addBox(CATALOGUE.x, CATALOGUE.z, 0, [2.5, 2.5]);
   if (!asleep) {
-    const light = catalogue.userData.lightPoint.clone().applyAxisAngle(new THREE40.Vector3(0, 1, 0), catalogue.rotation.y);
-    sources.push({ position: new THREE40.Vector3(CATALOGUE.x + light.x, light.y - 0.4, CATALOGUE.z + light.z), color: AMBER, radius: 3.4, strength: 0.7, dust: 8 });
+    const light = catalogue.userData.lightPoint.clone().applyAxisAngle(new THREE53.Vector3(0, 1, 0), catalogue.rotation.y);
+    sources.push({ position: new THREE53.Vector3(CATALOGUE.x + light.x, light.y - 0.4, CATALOGUE.z + light.z), color: AMBER2, radius: 3.4, strength: 0.7, dust: 8 });
   }
   counts.furniture += 1;
   const SMALL = { castShadow: false };
@@ -10328,7 +13411,7 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
       put("stool", x + dx, z + 0.95 * side, facing + Math.PI + rng.range(-0.3, 0.3), [0.45, 0.45]);
     }
     if (!asleep) {
-      sources.push({ position: new THREE40.Vector3(x + 0.85 - 0.2, TOP4 + 0.35, z - 0.25 * side + 0.2 * side), color: AMBER, radius: 2.2, strength: 0.55, dust: 3 });
+      sources.push({ position: new THREE53.Vector3(x + 0.85 - 0.2, TOP4 + 0.35, z - 0.25 * side + 0.2 * side), color: AMBER2, radius: 2.2, strength: 0.55, dust: 3 });
     }
     counts.furniture += 5;
   });
@@ -10345,16 +13428,16 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
     const z = -5;
     put("lantern", x, z, 0);
     hooks.add(`${x},${z}`);
-    const light = lantern.userData.lightPoint ?? new THREE40.Vector3(0, 3.4, 0);
-    if (!asleep) sources.push({ position: new THREE40.Vector3(x + light.x, light.y - 0.8, z + light.z), color: AMBER, radius: 4.2, strength: 0.62, dust: 8 });
+    const light = lantern.userData.lightPoint ?? new THREE53.Vector3(0, 3.4, 0);
+    if (!asleep) sources.push({ position: new THREE53.Vector3(x + light.x, light.y - 0.8, z + light.z), color: AMBER2, radius: 4.2, strength: 0.62, dust: 8 });
     counts.lamps += 1;
   }
   kit.model("sconce", filament_lamp_exports, { seed: seed + 812, mount: "wall", height: 6, state: asleep ? "off" : "lit" }, { cut: WALL_CUT });
   const sconce = kit.models.get("sconce").prototype;
   for (const x of [1.3, 7, 12.7]) {
     put("sconce", x, northFace, 0);
-    const light = sconce.userData.lightPoint ?? new THREE40.Vector3(0, 6, 0.2);
-    if (!asleep) sources.push({ position: new THREE40.Vector3(x + light.x, light.y - 1.6, northFace + light.z + 0.9), color: AMBER, radius: 3.8, strength: 0.6, dust: 4 });
+    const light = sconce.userData.lightPoint ?? new THREE53.Vector3(0, 6, 0.2);
+    if (!asleep) sources.push({ position: new THREE53.Vector3(x + light.x, light.y - 1.6, northFace + light.z + 0.9), color: AMBER2, radius: 3.8, strength: 0.6, dust: 4 });
     counts.lamps += 1;
   }
   kit.build();
@@ -10414,19 +13497,19 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
 }
 
 // src/worlds/ancient-complex-atelier.js
-import * as THREE53 from "three";
+import * as THREE64 from "three";
 
 // src/assets/buildings/structure/riveted-beam.js
 var riveted_beam_exports = {};
 __export(riveted_beam_exports, {
-  create: () => create34,
+  create: () => create50,
   dispose: () => disposeObject,
-  meta: () => meta34,
+  meta: () => meta50,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE41 from "three";
-var MODELS13 = { beam: "Poutre en I", "beam-rail": "Poutre-rail (aile basse pour un palan)", rail: "Rail de laiton (profil en T)" };
+import * as THREE54 from "three";
+var MODELS14 = { beam: "Poutre en I", "beam-rail": "Poutre-rail (aile basse pour un palan)", rail: "Rail de laiton (profil en T)" };
 var SUPPORTS = {
   corbels: "Corbeaux de pierre aux bouts",
   brackets: "Consoles de bronze aux bouts",
@@ -10440,15 +13523,15 @@ var BEAM_METAL = { new: METALS.bronze, patinated: METALS.patinatedBronze, verdig
 var RAIL_METAL = { new: METALS.gold, patinated: METALS.blackenedBrass, verdigris: METALS.oxidizedCopper };
 var WALL3 = 0.42;
 var HANG = 0.5;
-var params34 = {
+var params50 = {
   seed: seedParam("Change la place des joints et des \xE9clisses, le pas des raidisseurs, le ton de chaque tron\xE7on, les coulures de vert-de-gris, quelques rivets manquants."),
-  model: choiceParam("Mod\xE8le", MODELS13, "Poutre en I de 0,2 \xD7 0,4 m, poutre-rail \xE0 aile basse \xE9largie et polie (un palan y roule), ou rail de laiton en T de 0,12 m (pont roulant, potence \xE0 sonde)."),
+  model: choiceParam("Mod\xE8le", MODELS14, "Poutre en I de 0,2 \xD7 0,4 m, poutre-rail \xE0 aile basse \xE9largie et polie (un palan y roule), ou rail de laiton en T de 0,12 m (pont roulant, potence \xE0 sonde)."),
   length: numberParam("Longueur", 12, 2, 24, "Longueur de la poutre ou du rail.", { step: 0.5, unit: "m" }),
   height: numberParam("Hauteur", 5, 0, 14, "Hauteur du dessous du profil (ignor\xE9e pos\xE9e au sol). Plafond de l'Atelier : 5,5 m, poutres \xE0 5,0 m.", { step: 0.1, unit: "m" }),
   support: choiceParam("Appui", SUPPORTS, "Corbeaux de pierre ou consoles de bronze aux deux bouts (les bouts entrent dans le mur), consoles tous les 2 m le long d'un mur (derri\xE8re, \xE0 0,42 m de l'axe), suspentes de 0,5 m sous un plafond, pos\xE9e au sol, ou rien."),
   patina: choiceParam("Patine", PATINAS, "Bronze ou laiton neuf, patin\xE9 (vert-de-gris dans l'ombre), ou couvert de vert-de-gris.", "patinated")
 };
-var meta34 = {
+var meta50 = {
   id: "buildings/structure/riveted-beam",
   name: "Poutre rivet\xE9e",
   nameEn: "Riveted beam",
@@ -10501,7 +13584,7 @@ var meta34 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol sous le milieu de la poutre, qui suit x ; `height` = dessous du profil ; les bouts (corbeaux, consoles de bout) entrent dans des murs en x = \xB1longueur/2 ; le mur des consoles est en z = \u22120,42",
   footprint: { radius: 6.1, height: 5.6 },
   animated: [],
-  params: params34,
+  params: params50,
   variants: [
     { id: "beam", name: "Poutre sur corbeaux", params: {} },
     { id: "beam-rail", name: "Poutre-rail, consoles", params: { model: "beam-rail", length: 8, support: "brackets" } },
@@ -10510,8 +13593,8 @@ var meta34 = {
     { id: "hung", name: "Suspendue, vert-de-gris", params: { length: 6, support: "hangers", patina: "verdigris" } }
   ]
 };
-function create34(given = {}) {
-  const p = resolveParams(meta34.params, given);
+function create50(given = {}) {
+  const p = resolveParams(meta50.params, given);
   const rng = createRng(p.seed * 6151 + 433);
   const L2 = p.length;
   const y0 = p.support === "floor" ? 0 : p.height;
@@ -10639,13 +13722,13 @@ function create34(given = {}) {
   const lift = p.support === "floor" && !rail ? 0.08 : 0;
   if (rivets.length) metal.push(buildQuads(rivets));
   const ramp = (rail ? RAIL_METAL : BEAM_METAL)[p.patina];
-  const group = new THREE41.Group();
-  group.name = meta34.name;
+  const group = new THREE54.Group();
+  group.name = meta50.name;
   const add = (name, geometries, material) => {
     if (!geometries.length) return;
     const geometry = mergeToned(geometries);
     if (lift) geometry.translate(0, lift, 0);
-    const mesh = new THREE41.Mesh(geometry, material);
+    const mesh = new THREE54.Mesh(geometry, material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -10655,15 +13738,15 @@ function create34(given = {}) {
   add("stone", stone, stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 }));
   const y = running + lift;
   group.userData.rail = {
-    start: new THREE41.Vector3(-L2 / 2, y, 0),
-    end: new THREE41.Vector3(L2 / 2, y, 0),
+    start: new THREE54.Vector3(-L2 / 2, y, 0),
+    end: new THREE54.Vector3(L2 / 2, y, 0),
     running: y,
     underside: y0 + lift,
     top: top + lift,
     length: L2,
     wall: -WALL3
   };
-  group.userData.asset = { id: meta34.id, params: p };
+  group.userData.asset = { id: meta50.id, params: p };
   return group;
 }
 function endBracket(metal, rivets, s, L2, y0, top, w) {
@@ -10679,411 +13762,27 @@ function endBracket(metal, rivets, s, L2, y0, top, w) {
   void top;
 }
 
-// src/assets/furniture/storage/parts-shelf.js
-var parts_shelf_exports = {};
-__export(parts_shelf_exports, {
-  create: () => create35,
-  dispose: () => disposeObject,
-  meta: () => meta35,
-  setWind: () => setWind,
-  tick: () => tick
-});
-import * as THREE42 from "three";
-var MODELS14 = {
-  parts: "Pi\xE8ces d\xE9tach\xE9es (Atelier, 2 m)",
-  prints: "Tirages (salle 2, 0,9 m)",
-  standards: "Armoire d'\xE9talons (kit d'\xE9tude)"
-};
-var FILLS = { full: "Plein", some: "Entam\xE9", empty: "Presque vide" };
-var DOORS2 = { closed: "Ferm\xE9e", open: "Ouverte" };
-var PRINT = { ramp: ["#5a3418", "#b06a28", "#d8c9a0", "#f1e7c8"], ink: "#3a2412" };
-var GLASS = { ramp: ["#3a4a4e", "#6c8888", "#a9c8c4", "#dcf4f0"], ink: "#1c2628" };
-var params35 = {
-  seed: seedParam("Change les bacs tir\xE9s ou manquants et leur contenu, les piles de cadres, les rangs de poids et de diapasons, les tons du bois."),
-  model: choiceParam("Mod\xE8le", MODELS14, "Grande \xE9tag\xE8re \xE0 bacs de l'Atelier, \xE9tag\xE8re de tirages encadr\xE9s, ou armoire vitr\xE9e d'\xE9talons."),
-  fill: choiceParam("Garni", FILLS, "Tout est en place, une partie a servi, ou presque tout a \xE9t\xE9 pris."),
-  door: choiceParam("Porte", DOORS2, "Armoire d'\xE9talons : porte vitr\xE9e ferm\xE9e ou ouverte (userData.shelf.setDoor).")
-};
-var meta35 = {
-  id: "furniture/storage/parts-shelf",
-  name: "\xC9tag\xE8re \xE0 pi\xE8ces",
-  nameEn: "Parts shelf",
-  category: "furniture",
-  subcategory: "storage",
-  description: "R\xE9serves du Complexe : grande \xE9tag\xE8re de l'Atelier \xE0 bacs de bois \xE9tiquet\xE9s (rouages, ressorts, bobines de cuivre, cristaux bruts) ; \xE9tag\xE8re de tirages en cadres de verre couch\xE9s en piles ; armoire vitr\xE9e d'\xE9talons (poids de laiton, diapasons, cristaux de r\xE9f\xE9rence). Plein, entam\xE9, presque vide. Fiches ATE-07, E2-05, ETU-14.",
-  tags: [
-    "\xE9tag\xE8re",
-    "bacs",
-    "pi\xE8ces d\xE9tach\xE9es",
-    "rouages",
-    "ressorts",
-    "bobines",
-    "cuivre",
-    "cristaux",
-    "\xE9tiquettes",
-    "tirages",
-    "cadres",
-    "verre",
-    "armoire",
-    "\xE9talons",
-    "poids",
-    "diapasons",
-    "porte vitr\xE9e",
-    "tiroir",
-    "bronze",
-    "ch\xEAne noirci",
-    "atelier",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "rangement",
-    "int\xE9rieur",
-    "shelf",
-    "bins",
-    "spare parts",
-    "gears",
-    "springs",
-    "coils",
-    "copper wire",
-    "crystals",
-    "labels",
-    "prints",
-    "picture frames",
-    "glass",
-    "cabinet",
-    "standards",
-    "brass weights",
-    "tuning forks",
-    "glass door",
-    "drawer",
-    "bronze fittings",
-    "blackened oak",
-    "workshop",
-    "ancient complex",
-    "ancient-tech",
-    "storage",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-20",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du dos (contre le mur, z = 0), la fa\xE7ade vers +z",
-  footprint: { radius: 1.1, height: 2.5 },
-  animated: [],
-  params: params35,
-  variants: [
-    { id: "parts", name: "Pi\xE8ces d\xE9tach\xE9es", params: {} },
-    { id: "parts-empty", name: "Pi\xE8ces, presque vide", params: { fill: "empty" } },
-    { id: "prints", name: "Tirages", params: { model: "prints" } },
-    { id: "standards", name: "\xC9talons", params: { model: "standards" } },
-    { id: "standards-open", name: "\xC9talons, porte ouverte", params: { model: "standards", door: "open", fill: "some" } }
-  ]
-};
-var lit = (t = 0, top = 0.14) => (x, y, z, nx, ny) => t + (ny > 0.5 ? top : ny < -0.5 ? -0.3 : 0);
-var box = (size, position, rotation) => buildBlock(size, position, rotation);
-var cylinder = (r, h, x, y, z, sides = 8) => plain(new THREE42.CylinderGeometry(r, r, h, sides)).translate(x, y + h / 2, z);
-var woodMaterial = (entry, seed) => createToonMaterial({
-  ramp: entry.ramp,
-  ink: entry.ink,
-  steps: [0.26, 0.48, 0.74],
-  tone: true,
-  crease: true,
-  pattern: "speckle",
-  patternParams: [16, 0.05, 0.12, 1],
-  seed: seed % 97,
-  id: 20
-});
-function create35(given = {}) {
-  const p = resolveParams(meta35.params, given);
-  const rng = createRng(p.seed * 6151 + 211);
-  const group = new THREE42.Group();
-  group.name = meta35.name;
-  if (p.model === "prints") buildPrints(group, p, rng);
-  else if (p.model === "standards") buildStandards(group, p, rng);
-  else buildParts(group, p, rng);
-  group.userData.asset = { id: meta35.id, params: p };
-  return group;
-}
-function addMeshes(group, entries) {
-  const meshes = [];
-  for (const [name, geometry, material, shadow] of entries) {
-    if (!geometry) continue;
-    const mesh = new THREE42.Mesh(geometry, material);
-    mesh.name = name;
-    mesh.castShadow = shadow;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    meshes.push(mesh);
-  }
-  return meshes;
-}
-function buildParts(group, p, rng) {
-  const W4 = 2, D2 = 0.5, H2 = 2.2;
-  const fixedWood = [], fixedMetal = [];
-  const tone = rng.range(-0.06, 0.06);
-  for (const x of [-W4 / 2 + 0.025, W4 / 2 - 0.025]) {
-    for (const z of [0.025, D2 - 0.025]) fixedMetal.push(withTone(box([0.05, H2, 0.05], [x, H2 / 2, z]), lit(0.05)));
-    fixedMetal.push(withTone(box([0.03, 0.05, D2 - 0.05], [x, H2 - 0.08, D2 / 2]), 0));
-    fixedMetal.push(withTone(box([0.03, 0.05, D2 - 0.05], [x, 0.12, D2 / 2]), 0));
-  }
-  fixedMetal.push(withTone(beam([-W4 / 2 + 0.05, 0.12, 0.015], [W4 / 2 - 0.05, H2 - 0.1, 0.015], 0.025, 0.025), -0.2));
-  fixedMetal.push(withTone(beam([-W4 / 2 + 0.05, H2 - 0.1, 0.012], [W4 / 2 - 0.05, 0.12, 0.012], 0.025, 0.025), -0.2));
-  const levels = [0.08, 0.5, 0.92, 1.34, 1.76];
-  for (const y of [...levels, H2 - 0.03]) {
-    fixedWood.push(withTone(box([W4 - 0.1, 0.03, D2 - 0.02], [0, y, D2 / 2]), lit(-0.78 + tone + rng.range(-0.04, 0.04), 0.1)));
-    fixedMetal.push(withTone(box([W4 - 0.1, 0.012, 0.01], [0, y - 4e-3, D2 - 5e-3]), 0.1));
-  }
-  const KINDS10 = ["gears", "springs", "coils", "crystals", "gears", "coils"];
-  const missChance = { full: 0.03, some: 0.22, empty: 0.7 }[p.fill];
-  const fullness = { full: 1, some: 0.6, empty: 0.25 }[p.fill];
-  const bins = [];
-  const binWood = [], binMetal = [], binGlow = [];
-  const BW = 0.25, BD = 0.35, BH = 0.15;
-  const gap = (W4 - 0.1 - 7 * BW) / 6;
-  levels.forEach((ly, level) => {
-    for (let i = 0; i < 7; i++) {
-      const k = bins.length;
-      const x = -W4 / 2 + 0.05 + BW / 2 + i * (BW + gap);
-      const y = ly + 0.015;
-      const present = !rng.chance(missChance);
-      const pulled = present && rng.chance(0.14) ? rng.range(0.08, 0.2) : 0;
-      const kind = rng.pick(KINDS10);
-      const z0 = 0.06;
-      bins.push({ kind, present, position: new THREE42.Vector3(x, y, z0 + BD / 2 + pulled), pulled });
-      if (!present) continue;
-      const t = tone + rng.range(-0.08, 0.08);
-      const zc = z0 + BD / 2;
-      binWood.push([withTone(box([BW, BH - 0.03, BD - 0.02], [x, y + (BH - 0.03) / 2, zc - 0.01]), (xx, yy, zz, nx, ny) => ny > 0.5 ? -0.7 : t + 0.05), k]);
-      binWood.push([withTone(box([BW, BH, 0.02], [x, y + BH / 2, z0 + BD - 0.01]), lit(t + 0.22, 0.2)), k]);
-      binMetal.push([withTone(box([0.07, 0.045, 8e-3], [x, y + BH * 0.6, z0 + BD + 4e-3]), 0.7), k]);
-      const top = y + BH - 0.03;
-      const count = Math.max(0, Math.round(rng.range(1.6, 3.4) * fullness));
-      for (let c = 0; c < count; c++) {
-        const cx = x + rng.range(-0.08, 0.08), cz = zc + rng.range(-0.11, 0.11);
-        if (kind === "gears") {
-          const g = plain(new THREE42.CylinderGeometry(0.055, 0.055, 0.016, 7));
-          g.rotateX(rng.range(-0.3, 0.3));
-          g.translate(cx, top + 0.012 + c * 6e-3, cz);
-          binMetal.push([withTone(g, lit(0.3, 0.15)), k]);
-        } else if (kind === "springs") {
-          binMetal.push([withTone(cylinder(0.02, rng.range(0.05, 0.08), cx, top - 0.02, cz, 5), (xx, yy) => Math.floor(yy / 0.012) % 2 ? -0.35 : -0.1), k]);
-        } else if (kind === "coils") {
-          const g = plain(new THREE42.CylinderGeometry(0.045, 0.045, 0.05, 7));
-          g.rotateZ(Math.PI / 2);
-          g.rotateY(rng.range(-0.6, 0.6));
-          g.translate(cx, top + 0.03, cz);
-          binWood.push([withTone(g, lit(0.32, 0.12)), k]);
-        } else {
-          const g = plain(buildGem({ length: rng.range(0.06, 0.1), radius: 0.022, sides: 5, waist: 0.3, position: new THREE42.Vector3(cx, top + 0.02, cz), direction: new THREE42.Vector3(rng.range(-0.5, 0.5), 1, rng.range(-0.5, 0.5)) }));
-          binGlow.push([g, k]);
-        }
-      }
-    }
-  });
-  if (rng.chance(0.6)) fixedWood.push(withTone(box([0.5, 0.3, 0.4], [rng.range(-0.6, 0.6), H2 + 0.15, D2 / 2]), lit(-0.15)));
-  else {
-    const g = plain(new THREE42.CylinderGeometry(0.16, 0.16, 0.22, 10));
-    g.rotateZ(Math.PI / 2);
-    g.translate(rng.range(-0.6, 0.6), H2 + 0.16, D2 / 2);
-    fixedWood.push(withTone(g, lit(0.3, 0.1)));
-  }
-  const n = bins.length;
-  const woodParts = mergeParts([...fixedWood.map((g) => [g, 255]), ...binWood]);
-  const metalParts = mergeParts([...fixedMetal.map((g) => [g, 255]), ...binMetal]);
-  const glowParts = binGlow.length ? mergeParts(binGlow) : null;
-  const [woodMesh, metalMesh, glowMesh] = addMeshes(group, [
-    ["wood", woodParts.geometry, woodMaterial(WOODS.oak, p.seed), true],
-    ["bronze", metalParts.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }), true],
-    ["crystals", glowParts?.geometry, glowMaterial("cyan", { level: 2, id: 40 }), false]
-  ]);
-  const rigs = [createRigidParts(woodMesh.geometry, woodParts.partOf, n), createRigidParts(metalMesh.geometry, metalParts.partOf, n)];
-  if (glowMesh) rigs.push(createRigidParts(glowMesh.geometry, glowParts.partOf, n));
-  const slide = (i, d) => {
-    const bin = bins[i];
-    if (!bin) return;
-    bin.pulled = THREE42.MathUtils.clamp(d, 0, 0.3);
-    bin.position.z = 0.06 + BD / 2 + bin.pulled;
-    for (const rig of rigs) {
-      rig.matrices[i].makeTranslation(0, 0, bin.pulled);
-      rig.apply();
-    }
-  };
-  bins.forEach((bin, i) => {
-    for (const rig of rigs) rig.matrices[i].makeTranslation(0, 0, bin.pulled);
-  });
-  for (const rig of rigs) rig.apply();
-  group.userData.shelf = { bins, slide };
-  group.userData.surface = { y: H2, size: [W4, D2] };
-}
-function buildPrints(group, p, rng) {
-  const W4 = 0.9, D2 = 0.3, H2 = 1.5;
-  const wood = [], metal = [], paper = [];
-  const tone = rng.range(-0.05, 0.08);
-  for (const s of [-1, 1]) wood.push(withTone(box([0.03, H2, D2], [s * (W4 / 2 - 0.015), H2 / 2, D2 / 2]), lit(tone)));
-  wood.push(withTone(box([W4 - 0.06, H2 - 0.04, 0.015], [0, H2 / 2, 75e-4]), -0.5));
-  const levels = [0.05, 0.34, 0.63, 0.92, 1.21];
-  for (const y of [...levels, H2 - 0.02]) wood.push(withTone(box([W4 - 0.06, 0.025, D2 - 0.01], [0, y, D2 / 2]), lit(tone + 0.05, 0.12)));
-  wood.push(withTone(box([W4 + 0.02, 0.03, D2 + 0.02], [0, H2 + 0.015, D2 / 2]), lit(tone + 0.1)));
-  const fullness = { full: [3, 6], some: [1, 4], empty: [0, 1] }[p.fill];
-  const stacks = [];
-  const frame = (x, y, z, ry, showPrint) => {
-    metal.push(withTone(box([0.4, 0.022, 0.26], [x, y + 0.011, z], [0, ry, 0]), lit(-0.05, 0.25)));
-    const label = box([0.05, 0.012, 4e-3], [0, 0, 0]);
-    label.rotateY(ry);
-    label.translate(x + Math.sin(ry) * 0.13, y + 0.011, z + Math.cos(ry) * 0.132);
-    paper.push(withTone(label, 0.3));
-    if (showPrint) printFace(paper, rng, new THREE42.Matrix4().makeRotationY(ry).setPosition(x, y + 0.023, z));
-  };
-  levels.forEach((ly) => {
-    for (const sx of [-0.215, 0.215]) {
-      const count = rng.int(fullness[0], fullness[1]);
-      stacks.push({ x: sx, y: ly + 0.0125, count });
-      for (let c = 0; c < count; c++) frame(sx + rng.range(-0.012, 0.012), ly + 0.0125 + c * 0.024, D2 / 2 + 5e-3, rng.range(-0.04, 0.04), c === count - 1);
-    }
-  });
-  for (let i = 0; i < rng.int(p.fill === "full" ? 0 : 1, 2); i++) {
-    const m = new THREE42.Matrix4().makeTranslation(rng.range(-0.3, 0.3), 0, D2 + 0.08 + i * 0.03).multiply(new THREE42.Matrix4().makeRotationY(rng.range(-0.15, 0.15))).multiply(new THREE42.Matrix4().makeRotationX(Math.PI / 2 - 0.22)).multiply(new THREE42.Matrix4().makeTranslation(0, 0, -0.15));
-    metal.push(withTone(box([0.4, 0.022, 0.3], [0, 0.011, 0]).applyMatrix4(m), lit(-0.05, 0.25)));
-    printFace(paper, rng, m.clone().multiply(new THREE42.Matrix4().makeTranslation(0, 0.023, 0)), 0.3);
-  }
-  addMeshes(group, [
-    ["wood", mergeToned2(wood), woodMaterial(WOODS.blackenedOak, p.seed), true],
-    ["frames", mergeToned2(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }), true],
-    ["prints", mergeToned2(paper), createToonMaterial({ ramp: PRINT.ramp, ink: PRINT.ink, steps: [0.2, 0.42, 0.7], tone: true, id: 21 }), false]
-  ]);
-  group.userData.shelf = { stacks };
-  group.userData.surface = { y: H2 + 0.03, size: [W4 + 0.02, D2 + 0.02] };
-}
-function printFace(paper, rng, m, depth = 0.22) {
-  paper.push(withTone(box([0.34, 4e-3, depth], [0, 2e-3, 0]).applyMatrix4(m), 0.15));
-  const n = rng.int(3, 5);
-  for (let i = 0; i < n; i++) {
-    const horizontal = rng.chance(0.6);
-    const len = rng.range(0.1, 0.26);
-    const size = horizontal ? [len, 3e-3, 0.016] : [0.016, 3e-3, Math.min(len, depth - 0.06)];
-    const pos = [rng.range(-0.15 + size[0] / 2, 0.15 - size[0] / 2), 5e-3, rng.range(-depth / 2 + 0.03 + size[2] / 2, depth / 2 - 0.03 - size[2] / 2)];
-    paper.push(withTone(box(size, pos).applyMatrix4(m), -0.75));
-  }
-}
-function buildStandards(group, p, rng) {
-  const W4 = 0.7, D2 = 0.4, H2 = 1.6;
-  const wood = [], metal = [], glass = [];
-  const doorWood = [], doorMetal = [], doorGlass = [];
-  const tone = rng.range(-0.05, 0.08);
-  for (const s of [-1, 1]) wood.push(withTone(box([0.03, H2 - 0.06, D2], [s * (W4 / 2 - 0.015), (H2 - 0.06) / 2 + 0.06, D2 / 2]), lit(tone)));
-  wood.push(withTone(box([W4 - 0.06, H2 - 0.1, 0.015], [0, H2 / 2, 75e-4]), -0.25));
-  wood.push(withTone(box([W4 + 0.02, 0.06, D2 + 0.01], [0, 0.03, D2 / 2]), lit(tone - 0.1)));
-  wood.push(withTone(box([W4 + 0.04, 0.04, D2 + 0.03], [0, H2 - 0.02, D2 / 2 + 0.01]), lit(tone + 0.1)));
-  wood.push(withTone(box([W4 - 0.06, 0.22, D2 - 0.02], [0, 0.17, D2 / 2 - 0.01]), lit(tone - 0.05)));
-  wood.push(withTone(box([W4 - 0.08, 0.18, 0.015], [0, 0.17, D2 - 0.012]), lit(tone + 0.14, 0.2)));
-  metal.push(withTone(box([0.12, 0.025, 0.02], [0, 0.18, D2 + 5e-3]), lit(0.3)));
-  const shelves = [0.28, 0.6, 0.92, 1.24];
-  for (const y of shelves) wood.push(withTone(box([W4 - 0.06, 0.02, D2 - 0.06], [0, y, D2 / 2 - 0.02]), lit(tone + 0.05, 0.12)));
-  const kinds = ["weights", "weights", "forks", "crystals"];
-  for (let i = kinds.length - 1; i > 0; i--) {
-    const j = rng.int(0, i);
-    [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
-  }
-  const keep = { full: 1, some: 0.65, empty: 0.2 }[p.fill];
-  shelves.forEach((sy, level) => {
-    const y = sy + 0.01;
-    const kind = kinds[level];
-    if (kind === "weights") {
-      const count = rng.int(5, 7);
-      let x = -W4 / 2 + 0.08;
-      for (let i = 0; i < count; i++) {
-        const r = 0.055 - i * 65e-4;
-        if (rng.chance(keep)) {
-          const h = r * 1.5;
-          metal.push(withTone(plain(buildLathe([[0, 0], [r, 0], [r, h * 0.8], [r * 0.45, h * 0.85], [r * 0.45, h], [0, h]], { segments: 8, facets: true })).translate(x + r, y, D2 / 2 - 0.02 + rng.range(-0.03, 0.03)), lit(0.2, 0.15)));
-        }
-        x += r * 2 + 0.018;
-      }
-    } else if (kind === "forks") {
-      for (let i = 0; i < 4; i++) {
-        if (!rng.chance(keep)) continue;
-        const x = -W4 / 2 + 0.11 + i * 0.155, z = D2 / 2 - 0.02;
-        const h = 0.22 - i * 0.03;
-        wood.push(withTone(box([0.1, 0.03, 0.08], [x, y + 0.015, z]), lit(tone + 0.2)));
-        metal.push(withTone(box([0.012, 0.05, 0.012], [x, y + 0.055, z]), 0.2));
-        metal.push(withTone(box([0.05, 0.012, 0.012], [x, y + 0.085, z]), 0.2));
-        for (const s of [-1, 1]) metal.push(withTone(box([0.012, h, 0.012], [x + s * 0.019, y + 0.09 + h / 2, z]), lit(0.25)));
-      }
-    } else {
-      wood.push(withTone(box([W4 - 0.16, 0.025, D2 - 0.14], [0, y + 0.0125, D2 / 2 - 0.02]), -0.85));
-      for (let i = 0; i < 6; i++) {
-        if (!rng.chance(keep)) continue;
-        const x = -W4 / 2 + 0.13 + i * 0.09;
-        const len = rng.range(0.06, 0.11);
-        const g = plain(buildGem({ length: len, radius: 0.022, sides: 6, waist: 0.4, position: new THREE42.Vector3(x, y + 0.025 + len * 0.4, D2 / 2 - 0.02 + rng.range(-0.04, 0.04)), direction: new THREE42.Vector3(rng.range(-0.2, 0.2), 1, 0) }));
-        glass.push(cover2(withTone(g, 0.25), 1));
-      }
-    }
-  });
-  const y0 = 0.29, y1 = H2 - 0.045, dz = D2 + 0.012;
-  const dh = y1 - y0, dw = W4 - 0.04;
-  for (const [w, h, x, y] of [[0.05, dh, -dw / 2 + 0.025, y0 + dh / 2], [0.05, dh, dw / 2 - 0.025, y0 + dh / 2], [dw, 0.05, 0, y0 + 0.025], [dw, 0.05, 0, y1 - 0.025], [dw, 0.03, 0, y0 + dh * 0.5]]) {
-    doorWood.push(withTone(box([w, h, 0.025], [x, y, dz]), lit(tone + 0.08)));
-  }
-  doorMetal.push(withTone(plain(new THREE42.SphereGeometry(0.016, 6, 4)).translate(dw / 2 - 0.03, y0 + dh * 0.55, dz + 0.025), 0.3));
-  for (const y of [y0 + 0.12, y1 - 0.12]) metal.push(withTone(box([0.02, 0.06, 0.02], [-W4 / 2 + 0.01, y, dz]), 0.1));
-  doorGlass.push(cover2(withTone(box([dw - 0.08, dh - 0.08, 6e-3], [0, y0 + dh / 2, dz]), -0.2), 0.24));
-  const woodParts = mergeParts([...wood.map((g) => [g, 255]), ...doorWood.map((g) => [g, 0])]);
-  const metalParts = mergeParts([...metal.map((g) => [g, 255]), ...doorMetal.map((g) => [g, 0])]);
-  const glassParts = mergeParts([...glass.map((g) => [g, 255]), ...doorGlass.map((g) => [g, 0])]);
-  const [woodMesh, metalMesh, glassMesh2] = addMeshes(group, [
-    ["wood", woodParts.geometry, woodMaterial(WOODS.walnut, p.seed), true],
-    ["brass", metalParts.geometry, metalMaterial(METALS.bronze, { id: 30, tone: true }), true],
-    ["glass", glassParts.geometry, createToonMaterial({ ramp: GLASS.ramp, ink: GLASS.ink, steps: [0.25, 0.5, 0.8], tone: true, dither: true, outline: false, id: 32 }), false]
-  ]);
-  const rigs = [
-    createRigidParts(woodMesh.geometry, woodParts.partOf, 1),
-    createRigidParts(metalMesh.geometry, metalParts.partOf, 1),
-    createRigidParts(glassMesh2.geometry, glassParts.partOf, 1)
-  ];
-  const hinge = new THREE42.Vector3(-W4 / 2 + 0.01, 0, dz);
-  const setDoor = (t) => {
-    const a = -THREE42.MathUtils.clamp(t, 0, 1) * 1.9;
-    const m = new THREE42.Matrix4().makeTranslation(hinge.x, 0, hinge.z).multiply(new THREE42.Matrix4().makeRotationY(a)).multiply(new THREE42.Matrix4().makeTranslation(-hinge.x, 0, -hinge.z));
-    for (const rig of rigs) {
-      rig.matrices[0].copy(m);
-      rig.apply();
-    }
-  };
-  setDoor(p.door === "open" ? 1 : 0);
-  group.userData.shelf = { setDoor };
-  group.userData.surface = { y: H2, size: [W4 + 0.04, D2 + 0.03] };
-}
-function cover2(geometry, value) {
-  geometry.setAttribute("aCover", new THREE42.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(value), 1));
-  return geometry;
-}
-function mergeToned2(list) {
-  return mergeParts(list.map((g) => [g, 255])).geometry;
-}
-
 // src/assets/furniture/storage/tool-rack.js
 var tool_rack_exports = {};
 __export(tool_rack_exports, {
-  create: () => create36,
+  create: () => create51,
   dispose: () => disposeObject,
-  meta: () => meta36,
+  meta: () => meta51,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE43 from "three";
+import * as THREE55 from "three";
 var FILLS2 = {
   some: "Quelques outils pris",
   full: "Plein",
   empty: "Presque vide"
 };
-var PAINT = { ramp: ["#5f5a5c", "#948f86", "#bfb9a9", "#d9d2bc"] };
-var W = 2;
+var PAINT2 = { ramp: ["#5f5a5c", "#948f86", "#bfb9a9", "#d9d2bc"] };
+var W2 = 2;
 var H = 1.2;
 var BOTTOM = 1;
 var BOARD = 0.04;
-var TOOLS = {
+var TOOLS2 = {
   hammer: [[0.035, 0.28, 0, -0.14, 0, 0], [0.14, 0.05, 0, 0.02, 0, 1]],
   mallet: [[0.03, 0.24, 0, -0.14, 0, 0], [0.13, 0.08, 0, 0.02, 0, 0]],
   wrench: [[0.032, 0.26, 0, -0.13, 0, 1], [0.085, 0.04, 0, 0.02, 0, 1], [0.022, 0.05, -0.03, 0.06, 0, 1], [0.022, 0.05, 0.03, 0.06, 0, 1]],
@@ -11099,11 +13798,11 @@ var TOOLS = {
 };
 var ORDER = ["hammer", "mallet", "wrench", "pliers", "saw", "screwdriver", "file", "chisel", "compass", "square", "snips", "caliper"];
 var WIDTH = { saw: 0.44, square: 0.3 };
-var params36 = {
+var params51 = {
   seed: seedParam("Change l'ordre des emplacements, les outils manquants, les tons des planches, l'usure de la peinture, le pench\xE9 des outils."),
   fill: choiceParam("Garni", FILLS2, "Tous les outils \xE0 leur place, quelques-uns pris (leur silhouette peinte reste vide), ou presque tous pris.")
 };
-var meta36 = {
+var meta51 = {
   id: "furniture/storage/tool-rack",
   name: "R\xE2telier \xE0 outils",
   nameEn: "Tool rack",
@@ -11160,11 +13859,11 @@ var meta36 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au pied du mur, au milieu de la planche ; le dos contre le mur (z = 0), les outils vers +z ; le bas de la planche \xE0 1,0 m",
   footprint: { radius: 1.05, height: 2.2 },
   animated: [],
-  params: params36,
-  variants: variantsOf("fill", params36.fill)
+  params: params51,
+  variants: variantsOf("fill", params51.fill)
 };
-function create36(given = {}) {
-  const p = resolveParams(meta36.params, given);
+function create51(given = {}) {
+  const p = resolveParams(meta51.params, given);
   const rng = createRng(p.seed * 7919 + 733);
   const wood = [], metal = [], paint = [];
   const z0 = BOARD;
@@ -11172,23 +13871,23 @@ function create36(given = {}) {
   for (let k = 0; k < 3; k++) {
     const t = rng.range(-0.08, 0.08);
     const y = BOTTOM + plankH * (k + 0.5);
-    wood.push(withTone(buildBlock([W, plankH - 8e-3, BOARD], [0, y, BOARD / 2]), (x, yy, z, nx, ny) => t + (ny > 0.5 ? 0.12 : 0) - (nx || ny < -0.5 ? 0.12 : 0)));
+    wood.push(withTone(buildBlock([W2, plankH - 8e-3, BOARD], [0, y, BOARD / 2]), (x, yy, z, nx, ny) => t + (ny > 0.5 ? 0.12 : 0) - (nx || ny < -0.5 ? 0.12 : 0)));
   }
-  wood.push(withTone(buildBlock([W - 0.01, H - 0.01, BOARD - 0.012], [0, BOTTOM + H / 2, BOARD / 2 - 4e-3]), -0.8));
-  for (const s of [-1, 1]) wood.push(withTone(buildBlock([0.08, H + 0.16, 0.025], [s * (W / 2 - 0.15), BOTTOM + H / 2, -0]), -0.25));
+  wood.push(withTone(buildBlock([W2 - 0.01, H - 0.01, BOARD - 0.012], [0, BOTTOM + H / 2, BOARD / 2 - 4e-3]), -0.8));
+  for (const s of [-1, 1]) wood.push(withTone(buildBlock([0.08, H + 0.16, 0.025], [s * (W2 / 2 - 0.15), BOTTOM + H / 2, -0]), -0.25));
   const shelfY = BOTTOM + 0.04;
-  wood.push(withTone(buildBlock([W - 0.2, 0.03, 0.15], [0, shelfY, z0 + 0.075]), (x, y, z, nx, ny) => ny > 0.5 ? 0.15 : -0.1));
+  wood.push(withTone(buildBlock([W2 - 0.2, 0.03, 0.15], [0, shelfY, z0 + 0.075]), (x, y, z, nx, ny) => ny > 0.5 ? 0.15 : -0.1));
   for (const s of [-1, 1]) {
-    const x = s * (W / 2 - 0.3);
+    const x = s * (W2 / 2 - 0.3);
     metal.push(withTone(beam([x, shelfY - 0.015, z0 + 0.13], [x, shelfY - 0.16, z0 + 5e-3], PX * 0.5, PX * 0.5), -0.1));
     metal.push(withTone(buildBlock([0.025, 0.012, 0.14], [x, shelfY - 0.021, z0 + 0.07]), 0.05));
   }
-  let bx = -W / 2 + 0.2;
-  while (bx < W / 2 - 0.25) {
+  let bx = -W2 / 2 + 0.2;
+  while (bx < W2 / 2 - 0.25) {
     const w = rng.range(0.1, 0.2);
     if (rng.chance(0.55)) {
       const h = rng.range(0.05, 0.1);
-      if (rng.chance(0.35)) metal.push(withTone(plain(new THREE43.CylinderGeometry(0.045, 0.045, h + 0.03, 6)).translate(bx + 0.045, shelfY + 0.015 + (h + 0.03) / 2, z0 + 0.08), (x, y, z, nx, ny) => ny > 0.5 ? -0.6 : 0.05));
+      if (rng.chance(0.35)) metal.push(withTone(plain(new THREE55.CylinderGeometry(0.045, 0.045, h + 0.03, 6)).translate(bx + 0.045, shelfY + 0.015 + (h + 0.03) / 2, z0 + 0.08), (x, y, z, nx, ny) => ny > 0.5 ? -0.6 : 0.05));
       else wood.push(withTone(buildBlock([w, h, 0.11], [bx + w / 2, shelfY + 0.015 + h / 2, z0 + 0.075]), (x, y, z, nx, ny) => ny > 0.5 ? 0.2 : 0.02));
     }
     bx += w + rng.range(0.05, 0.15);
@@ -11207,8 +13906,8 @@ function create36(given = {}) {
   rows.forEach((row, r) => {
     const hookY = BOTTOM + H - 0.12 - r * 0.5;
     const total = row.reduce((sum, t) => sum + (WIDTH[t] ?? 0.24), 0);
-    const gap = (W - 0.2 - total) / (row.length - 1);
-    let x = -W / 2 + 0.1;
+    const gap = (W2 - 0.2 - total) / (row.length - 1);
+    let x = -W2 / 2 + 0.1;
     row.forEach((tool, i) => {
       const w = WIDTH[tool] ?? 0.24;
       const cx = x + w / 2;
@@ -11216,9 +13915,9 @@ function create36(given = {}) {
       const index = r * 6 + i;
       const present = !gone.has(index);
       const tilt = present ? rng.range(-0.06, 0.06) : 0;
-      const m = new THREE43.Matrix4().makeRotationZ(tilt).setPosition(cx, hookY, 0);
+      const m = new THREE55.Matrix4().makeRotationZ(tilt).setPosition(cx, hookY, 0);
       const paintTone = wear(index);
-      for (const [w2, h2, px, py, a, mat] of TOOLS[tool]) {
+      for (const [w2, h2, px, py, a, mat] of TOOLS2[tool]) {
         const s = buildBlock([w2 + PX * 1.1, h2 + PX * 1.1, 3e-3], [cx + px, hookY + py, z0 + 15e-4], [0, 0, a]);
         paint.push(withTone(s, paintTone));
         if (!present) continue;
@@ -11228,15 +13927,15 @@ function create36(given = {}) {
       }
       metal.push(withTone(beam([cx, hookY + 0.045, z0], [cx, hookY + 0.045, z0 + 0.06], PX * 0.5, PX * 0.5), 0.3));
       metal.push(withTone(beam([cx, hookY + 0.04, z0 + 0.055], [cx, hookY + 0.08, z0 + 0.055], PX * 0.45, PX * 0.45), 0.4));
-      slots.push({ tool, present, hook: new THREE43.Vector3(cx, hookY + 0.06, z0 + 0.06) });
+      slots.push({ tool, present, hook: new THREE55.Vector3(cx, hookY + 0.06, z0 + 0.06) });
     });
   });
   const flecks = [];
   for (let i = 0; i < rng.int(3, 7); i++) flecks.push({ position: [rng.range(-0.95, 0.95), BOTTOM + rng.range(0.1, 1.1), z0 + 1e-3], size: [PX * 0.4, PX * rng.range(0.4, 1)], normal: [0, 0, 1], tone: -0.2 });
   paint.push(buildQuads(flecks));
-  const group = new THREE43.Group();
-  group.name = meta36.name;
-  const woodMesh = new THREE43.Mesh(mergeToned(wood), createToonMaterial({
+  const group = new THREE55.Group();
+  group.name = meta51.name;
+  const woodMesh = new THREE55.Mesh(mergeToned(wood), createToonMaterial({
     ramp: WOODS.blackenedOak.ramp,
     ink: WOODS.blackenedOak.ink,
     steps: [0.26, 0.48, 0.74],
@@ -11248,9 +13947,9 @@ function create36(given = {}) {
     id: 20
   }));
   woodMesh.name = "wood";
-  const metalMesh = new THREE43.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE55.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "bronze";
-  const paintMesh = new THREE43.Mesh(mergeToned(paint), createToonMaterial({ ramp: PAINT.ramp, steps: [0.25, 0.5, 0.75], tone: true, outline: false, id: 21 }));
+  const paintMesh = new THREE55.Mesh(mergeToned(paint), createToonMaterial({ ramp: PAINT2.ramp, steps: [0.25, 0.5, 0.75], tone: true, outline: false, id: 21 }));
   paintMesh.name = "paint";
   for (const mesh of [woodMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -11259,30 +13958,30 @@ function create36(given = {}) {
   paintMesh.receiveShadow = true;
   group.add(woodMesh, metalMesh, paintMesh);
   group.userData.rack = { slots };
-  group.userData.asset = { id: meta36.id, params: p };
+  group.userData.asset = { id: meta51.id, params: p };
   return group;
 }
 
 // src/assets/furniture/tables/light-table.js
 var light_table_exports = {};
 __export(light_table_exports, {
-  create: () => create37,
+  create: () => create52,
   dispose: () => disposeObject,
-  meta: () => meta37,
+  meta: () => meta52,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE44 from "three";
+import * as THREE56 from "three";
 var STATES11 = { on: "Allum\xE9e", off: "\xC9teinte" };
 var HALOS5 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var MILKY = { ramp: ["#45484e", "#6c7074", "#999b98", "#c2c2ba"], ink: "#24262a" };
-var params37 = {
+var params52 = {
   seed: seedParam("Change les feuilles de cuivre (nombre, place, dessin grav\xE9), la r\xE8gle et le compas, les tons du bronze."),
   state: choiceParam("Lumi\xE8re", STATES11, "Verre \xE9clair\xE9 par-dessous en ambre p\xE2le, ou \xE9teint (gris laiteux)."),
   tilt: numberParam("Inclinaison", 10, 0, 20, "Le plateau se rel\xE8ve vers l'arri\xE8re, charni\xE8re \xE0 l'avant.", { step: 1, unit: "\xB0" }),
   halo: choiceParam("Halo", HALOS5, "Allum\xE9e, la table \xE9claire le d\xE9cor autour d'elle dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne).")
 };
-var meta37 = {
+var meta52 = {
   id: "furniture/tables/light-table",
   name: "Table \xE0 calques lumineuse",
   nameEn: "Light table",
@@ -11338,18 +14037,18 @@ var meta37 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; l'avant (charni\xE8re) vers +z",
   footprint: { radius: 0.92, height: 1.25 },
   animated: [],
-  params: params37,
+  params: params52,
   variants: [
     { id: "on", name: "Allum\xE9e", params: {} },
     { id: "flat", name: "Plateau \xE0 plat", params: { tilt: 0 } },
     { id: "off", name: "\xC9teinte, relev\xE9e", params: { state: "off", tilt: 20 } }
   ]
 };
-var W2 = 1.5;
+var W3 = 1.5;
 var D = 1;
 var HINGE = 0.9;
 var BOX = 0.16;
-var lit2 = (t = 0) => (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.12 : ny < -0.5 ? -0.3 : 0);
+var lit3 = (t = 0) => (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.12 : ny < -0.5 ? -0.3 : 0);
 function drawing(rng, w, d) {
   const kind = rng.pick(["plan", "gear", "section"]);
   const s = [];
@@ -11380,29 +14079,29 @@ function drawing(rng, w, d) {
   }
   return s;
 }
-function create37(given = {}) {
-  const p = resolveParams(meta37.params, given);
+function create52(given = {}) {
+  const p = resolveParams(meta52.params, given);
   const rng = createRng(p.seed * 5281 + 443);
   const bronze = [], copper = [], glass = [];
   const tone = rng.range(-0.06, 0.06);
-  const a = THREE44.MathUtils.degToRad(p.tilt);
-  const top = new THREE44.Matrix4().makeTranslation(0, HINGE, D / 2).multiply(new THREE44.Matrix4().makeRotationX(a));
+  const a = THREE56.MathUtils.degToRad(p.tilt);
+  const top = new THREE56.Matrix4().makeTranslation(0, HINGE, D / 2).multiply(new THREE56.Matrix4().makeRotationX(a));
   const tb = [], tc = [], tg = [];
-  tb.push(withTone(buildBlock([W2, 0.03, 0.05], [0, -0.015, -0.025]), lit2(tone - 0.12)));
-  tb.push(withTone(buildBlock([W2, 0.03, 0.05], [0, -0.015, -D + 0.025]), lit2(tone - 0.12)));
-  for (const s of [-1, 1]) tb.push(withTone(buildBlock([0.05, 0.03, D - 0.1], [s * (W2 / 2 - 0.025), -0.015, -D / 2]), lit2(tone - 0.12)));
-  tb.push(withTone(buildBlock([W2, BOX - 0.03, 0.03], [0, -0.03 - (BOX - 0.03) / 2, -0.015]), lit2(tone)));
-  tb.push(withTone(buildBlock([W2, BOX - 0.03, 0.03], [0, -0.03 - (BOX - 0.03) / 2, -D + 0.015]), lit2(tone)));
-  for (const s of [-1, 1]) tb.push(withTone(buildBlock([0.03, BOX - 0.03, D - 0.06], [s * (W2 / 2 - 0.015), -0.03 - (BOX - 0.03) / 2, -D / 2]), lit2(tone)));
-  tb.push(withTone(buildBlock([W2 - 0.06, 0.02, D - 0.06], [0, -BOX + 0.01, -D / 2]), -0.4));
+  tb.push(withTone(buildBlock([W3, 0.03, 0.05], [0, -0.015, -0.025]), lit3(tone - 0.12)));
+  tb.push(withTone(buildBlock([W3, 0.03, 0.05], [0, -0.015, -D + 0.025]), lit3(tone - 0.12)));
+  for (const s of [-1, 1]) tb.push(withTone(buildBlock([0.05, 0.03, D - 0.1], [s * (W3 / 2 - 0.025), -0.015, -D / 2]), lit3(tone - 0.12)));
+  tb.push(withTone(buildBlock([W3, BOX - 0.03, 0.03], [0, -0.03 - (BOX - 0.03) / 2, -0.015]), lit3(tone)));
+  tb.push(withTone(buildBlock([W3, BOX - 0.03, 0.03], [0, -0.03 - (BOX - 0.03) / 2, -D + 0.015]), lit3(tone)));
+  for (const s of [-1, 1]) tb.push(withTone(buildBlock([0.03, BOX - 0.03, D - 0.06], [s * (W3 / 2 - 0.015), -0.03 - (BOX - 0.03) / 2, -D / 2]), lit3(tone)));
+  tb.push(withTone(buildBlock([W3 - 0.06, 0.02, D - 0.06], [0, -BOX + 0.01, -D / 2]), -0.4));
   const slit = (size, position) => tg.push(buildBlock(size, position));
   for (let i = 0; i < 7; i++) slit([0.1, 0.022, 6e-3], [-0.6 + i * 0.2, -0.09, 3e-3]);
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) slit([6e-3, 0.022, 0.1], [s * (W2 / 2 + 3e-3), -0.09, -0.15 - i * 0.23]);
-  tg.push(buildBlock([W2 - 0.1, 0.012, D - 0.1], [0, -0.012, -D / 2]));
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) slit([6e-3, 0.022, 0.1], [s * (W3 / 2 + 3e-3), -0.09, -0.15 - i * 0.23]);
+  tg.push(buildBlock([W3 - 0.1, 0.012, D - 0.1], [0, -0.012, -D / 2]));
   const sheets = rng.int(1, 4);
   for (let k = 0; k < sheets; k++) {
     const w = rng.range(0.42, 0.62), d = rng.range(0.32, 0.46);
-    const m = new THREE44.Matrix4().makeTranslation(rng.range(-0.4, 0.4), 2e-3 + k * 3e-3, -D / 2 + rng.range(-0.2, 0.2)).multiply(new THREE44.Matrix4().makeRotationY(rng.range(-0.25, 0.25)));
+    const m = new THREE56.Matrix4().makeTranslation(rng.range(-0.4, 0.4), 2e-3 + k * 3e-3, -D / 2 + rng.range(-0.2, 0.2)).multiply(new THREE56.Matrix4().makeRotationY(rng.range(-0.25, 0.25)));
     const t = rng.range(-0.08, 0.08);
     tc.push(withTone(buildBlock([w, 3e-3, d], [0, 0, 0]).applyMatrix4(m), (x, y, z, nx, ny) => t + (ny > 0.5 ? -0.3 : -0.45)));
     if (k === sheets - 1 || rng.chance(0.5)) {
@@ -11413,40 +14112,40 @@ function create37(given = {}) {
   }
   for (const z of [-0.03, -D + 0.03]) {
     for (const x of [-0.45 + rng.range(-0.08, 0.08), 0.45 + rng.range(-0.08, 0.08)]) {
-      tb.push(withTone(buildBlock([0.06, 0.02, 0.08], [x, 0.012, z]), lit2(0.35)));
-      tb.push(withTone(buildBlock([0.03, 0.016, 0.04], [x, 0.03, z + (z > -0.5 ? 0.012 : -0.012)]), lit2(0.25)));
+      tb.push(withTone(buildBlock([0.06, 0.02, 0.08], [x, 0.012, z]), lit3(0.35)));
+      tb.push(withTone(buildBlock([0.03, 0.016, 0.04], [x, 0.03, z + (z > -0.5 ? 0.012 : -0.012)]), lit3(0.25)));
     }
   }
-  const ruler = new THREE44.Matrix4().makeTranslation(rng.range(-0.3, 0.3), 6e-3, -0.12 - rng.range(0, 0.12)).multiply(new THREE44.Matrix4().makeRotationY(rng.range(-0.3, 0.3)));
-  tb.push(withTone(buildBlock([0.7, 8e-3, 0.06], [0, 0, 0]).applyMatrix4(ruler), lit2(0.35)));
+  const ruler = new THREE56.Matrix4().makeTranslation(rng.range(-0.3, 0.3), 6e-3, -0.12 - rng.range(0, 0.12)).multiply(new THREE56.Matrix4().makeRotationY(rng.range(-0.3, 0.3)));
+  tb.push(withTone(buildBlock([0.7, 8e-3, 0.06], [0, 0, 0]).applyMatrix4(ruler), lit3(0.35)));
   for (let i = 1; i < 14; i++) tb.push(withTone(buildBlock([8e-3, 3e-3, i % 2 ? 0.014 : 0.026], [-0.35 + i * 0.05, 5e-3, 0.03 - (i % 2 ? 7e-3 : 0.013)]).applyMatrix4(ruler), -0.8));
   const cx = rng.range(-0.55, 0.55), cz = -D / 2 + rng.range(-0.25, 0.25), open = rng.range(0.15, 0.4), turn = rng.range(0, Math.PI * 2);
   for (const s of [-1, 1]) {
     const end = [cx + Math.cos(turn + s * open) * 0.2, 8e-3, cz + Math.sin(turn + s * open) * 0.2];
-    tb.push(withTone(beam([cx, 0.012, cz], end, 0.016, 0.012), lit2(0.3)));
+    tb.push(withTone(beam([cx, 0.012, cz], end, 0.016, 0.012), lit3(0.3)));
   }
-  tb.push(withTone(buildBlock([0.04, 0.03, 0.04], [cx, 0.015, cz]), lit2(0.4)));
+  tb.push(withTone(buildBlock([0.04, 0.03, 0.04], [cx, 0.015, cz]), lit3(0.4)));
   for (const g of tb) bronze.push(g.applyMatrix4(top));
   for (const g of tc) copper.push(g.applyMatrix4(top));
   for (const g of tg) glass.push(g.applyMatrix4(top));
   const legTop = HINGE - BOX - 5e-3;
   for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) bronze.push(withTone(buildBlock([0.05, legTop, 0.05], [sx * 0.66, legTop / 2, sz * 0.42]), lit2(tone - 0.05)));
-    bronze.push(withTone(buildBlock([0.04, 0.05, 0.84], [sx * 0.66, legTop - 0.03, 0]), lit2(tone)));
-    bronze.push(withTone(buildBlock([0.03, 0.03, 0.84], [sx * 0.66, 0.16, 0]), lit2(tone - 0.1)));
+    for (const sz of [-1, 1]) bronze.push(withTone(buildBlock([0.05, legTop, 0.05], [sx * 0.66, legTop / 2, sz * 0.42]), lit3(tone - 0.05)));
+    bronze.push(withTone(buildBlock([0.04, 0.05, 0.84], [sx * 0.66, legTop - 0.03, 0]), lit3(tone)));
+    bronze.push(withTone(buildBlock([0.03, 0.03, 0.84], [sx * 0.66, 0.16, 0]), lit3(tone - 0.1)));
     bronze.push(withTone(buildBlock([0.08, 0.02, 0.08], [sx * 0.66, 0.01, 0.42]), -0.2));
     bronze.push(withTone(buildBlock([0.08, 0.02, 0.08], [sx * 0.66, 0.01, -0.42]), -0.2));
     if (a > 0.01) {
-      const foot = new THREE44.Vector3(sx * 0.6, legTop - 0.03, -0.4);
-      const under = new THREE44.Vector3(sx * 0.6, -BOX, -D * 0.8).applyMatrix4(top);
-      bronze.push(withTone(beam(foot, under, 0.025, 0.025), lit2(0.05)));
+      const foot = new THREE56.Vector3(sx * 0.6, legTop - 0.03, -0.4);
+      const under = new THREE56.Vector3(sx * 0.6, -BOX, -D * 0.8).applyMatrix4(top);
+      bronze.push(withTone(beam(foot, under, 0.025, 0.025), lit3(0.05)));
     }
   }
-  for (const sz of [-1, 1]) bronze.push(withTone(buildBlock([1.32, 0.05, 0.04], [0, legTop - 0.03, sz * 0.42]), lit2(tone)));
-  bronze.push(withTone(buildBlock([1.32, 0.03, 0.03], [0, 0.16, 0]), lit2(tone - 0.1)));
-  for (const x of [-0.5, 0.5]) bronze.push(withTone(buildBlock([0.1, 0.035, 0.035], [x, HINGE - 0.02, D / 2 + 5e-3]), lit2(0.2)));
-  const group = new THREE44.Group();
-  group.name = meta37.name;
+  for (const sz of [-1, 1]) bronze.push(withTone(buildBlock([1.32, 0.05, 0.04], [0, legTop - 0.03, sz * 0.42]), lit3(tone)));
+  bronze.push(withTone(buildBlock([1.32, 0.03, 0.03], [0, 0.16, 0]), lit3(tone - 0.1)));
+  for (const x of [-0.5, 0.5]) bronze.push(withTone(buildBlock([0.1, 0.035, 0.035], [x, HINGE - 0.02, D / 2 + 5e-3]), lit3(0.2)));
+  const group = new THREE56.Group();
+  group.name = meta52.name;
   const on = p.state === "on";
   const glassMaterial = on ? glowMaterial("amber", { level: 3, id: 40 }) : createToonMaterial({ ramp: MILKY.ramp, ink: MILKY.ink, steps: [0.25, 0.5, 0.78], id: 40 });
   for (const [name, list, material, shadow] of [
@@ -11454,18 +14153,18 @@ function create37(given = {}) {
     ["sheets", copper, metalMaterial(METALS.copper, { id: 31, tone: true, steps: [0.28, 0.46, 0.68, 0.94] }), false],
     ["glass", glass, glassMaterial, false]
   ]) {
-    const mesh = new THREE44.Mesh(mergeToned(list), material);
+    const mesh = new THREE56.Mesh(mergeToned(list), material);
     mesh.name = name;
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  const lightPoint = new THREE44.Vector3(0, 0.25, -D / 2).applyMatrix4(top);
+  const lightPoint = new THREE56.Vector3(0, 0.25, -D / 2).applyMatrix4(top);
   const halo = p.halo === "on" && on ? createGlowLight() : null;
   if (halo) {
     glassMaterial.addEventListener("dispose", () => halo.release());
     const color = rgb(GLOWS.amber.light);
-    const world = new THREE44.Vector3();
+    const world = new THREE56.Vector3();
     const baseUpdate = group.updateMatrixWorld.bind(group);
     group.updateMatrixWorld = (force) => {
       baseUpdate(force);
@@ -11473,22 +14172,22 @@ function create37(given = {}) {
       halo.set(group.localToWorld(world.copy(lightPoint)), color, 2.6 + flick * 0.15, 0.9);
     };
   }
-  group.userData.surface = { y: HINGE, size: [W2 - 0.1, D - 0.1], tilt: p.tilt };
+  group.userData.surface = { y: HINGE, size: [W3 - 0.1, D - 0.1], tilt: p.tilt };
   group.userData.lightPoint = lightPoint;
-  group.userData.asset = { id: meta37.id, params: p };
+  group.userData.asset = { id: meta52.id, params: p };
   return group;
 }
 
 // src/assets/furniture/tables/workbench.js
 var workbench_exports = {};
 __export(workbench_exports, {
-  create: () => create38,
+  create: () => create53,
   dispose: () => disposeObject,
-  meta: () => meta38,
+  meta: () => meta53,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE45 from "three";
+import * as THREE57 from "three";
 var KINDS8 = {
   central: "\xC9tabli central (2,6 m, \xE9tau, plaque de bronze)",
   watchmaker: "\xC9tabli d'horloger (plateau en U, mini-tiroirs, loupe)"
@@ -11502,12 +14201,12 @@ var SIZES10 = { central: [2.6, 0.9, 0.92, 0.08], watchmaker: [1.2, 0.7, 0.95, 0.
 var FIXED10 = 255;
 var JAW = 0;
 var HANDLE = 1;
-var params38 = {
+var params53 = {
   seed: seedParam("Change les tons des planches, le c\xF4t\xE9 de l'\xE9tau, les taches d'huile, le tiroir entrouvert, la place des outils et des pi\xE8ces."),
   kind: choiceParam("Mod\xE8le", KINDS8, "\xC9tabli central de l'Atelier, ou \xE9tabli d'horloger du coin sud-est."),
   clutter: choiceParam("Encombrement", CLUTTERS, "Ce qui tra\xEEne dessus : rien, quelques outils et une pi\xE8ce serr\xE9e dans l'\xE9tau, ou tout un chantier.")
 };
-var meta38 = {
+var meta53 = {
   id: "furniture/tables/workbench",
   name: "\xC9tabli",
   nameEn: "Workbench",
@@ -11560,7 +14259,7 @@ var meta38 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de l'\xE9tabli ; l'avant (tiroirs, \xE9tau, \xE9chancrure) regarde +z",
   footprint: { radius: 1.45, height: 1.4 },
   animated: ["vise"],
-  params: params38,
+  params: params53,
   variants: [
     { id: "central", name: "Central, servi", params: {} },
     { id: "central-busy", name: "Central, en plein travail", params: { clutter: "busy" } },
@@ -11568,8 +14267,8 @@ var meta38 = {
     { id: "watchmaker-tidy", name: "Horloger, rang\xE9", params: { kind: "watchmaker", clutter: "tidy" } }
   ]
 };
-function create38(given = {}) {
-  const p = resolveParams(meta38.params, given);
+function create53(given = {}) {
+  const p = resolveParams(meta53.params, given);
   const rng = createRng(p.seed * 7919 + 211);
   const [W4, D2, H2, T2] = SIZES10[p.kind];
   const watch = p.kind === "watchmaker";
@@ -11679,20 +14378,20 @@ function create38(given = {}) {
   const vx = watch ? viseSide * (W4 / 2 - 0.12) : viseSide * (W4 / 2 - 0.42);
   const jw = 0.3 * vs, jh = 0.15 * vs, jt = 0.07 * vs, drop = 0.14 * vs;
   const jawZ = front + 0.04 * vs;
-  const vise = { open: 0, jaws: new THREE45.Vector3(vx, H2 + jh / 2, jawZ), minGap: watch ? 6e-3 : 0.012, maxGap: 0.16 * vs };
-  const brass = (top, side) => (x, y, z, nx, ny) => ny > 0.5 ? top : side;
-  metal.push([withTone(buildBlock([0.16 * vs, 0.045 * vs, 0.3 * vs], [vx, H2 + 0.0225 * vs, jawZ - 0.15 * vs]), brass(0.05, -0.3)), FIXED10]);
-  metal.push([withTone(buildBlock([jw, jh, jt], [vx, H2 + jh / 2, jawZ - jt / 2]), brass(0.45, 0.18)), FIXED10]);
+  const vise = { open: 0, jaws: new THREE57.Vector3(vx, H2 + jh / 2, jawZ), minGap: watch ? 6e-3 : 0.012, maxGap: 0.16 * vs };
+  const brass2 = (top, side) => (x, y, z, nx, ny) => ny > 0.5 ? top : side;
+  metal.push([withTone(buildBlock([0.16 * vs, 0.045 * vs, 0.3 * vs], [vx, H2 + 0.0225 * vs, jawZ - 0.15 * vs]), brass2(0.05, -0.3)), FIXED10]);
+  metal.push([withTone(buildBlock([jw, jh, jt], [vx, H2 + jh / 2, jawZ - jt / 2]), brass2(0.45, 0.18)), FIXED10]);
   metal.push([withTone(buildBlock([jw * 0.6, 0.11 * vs, 0.12 * vs], [vx, y0 - 0.055 * vs, front - 0.04 * vs]), -0.45), FIXED10]);
   const jz = jawZ + vise.minGap + jt / 2;
   const screwY = H2 - drop / 2;
   metal.push([withTone(buildBlock([jw, jh + drop, jt], [vx, H2 + (jh - drop) / 2, jz]), (x, y, z, nx, ny, nzz) => ny > 0.5 ? 0.45 : nzz > 0.5 ? 0.25 : 0.05), JAW]);
   metal.push([withTone(buildBlock([jw + 0.01, PX * 0.6, jt + 0.01], [vx, H2 - drop * 0.15, jz]), -0.5), JAW]);
-  const hub = new THREE45.Vector3(vx, screwY, jz + jt / 2 + 0.12 * vs);
+  const hub = new THREE57.Vector3(vx, screwY, jz + jt / 2 + 0.12 * vs);
   metal.push([withTone(beam([vx, screwY, jz + jt / 2], hub, PX * 0.7 * Math.max(vs, 0.7), PX * 0.7 * Math.max(vs, 0.7), Math.PI / 4), 0.3), JAW]);
-  metal.push([withTone(plain(new THREE45.CylinderGeometry(0.03 * vs + 6e-3, 0.03 * vs + 6e-3, 0.04 * vs, 8)).rotateX(Math.PI / 2).translate(hub.x, hub.y, hub.z), 0.15), HANDLE]);
+  metal.push([withTone(plain(new THREE57.CylinderGeometry(0.03 * vs + 6e-3, 0.03 * vs + 6e-3, 0.04 * vs, 8)).rotateX(Math.PI / 2).translate(hub.x, hub.y, hub.z), 0.15), HANDLE]);
   metal.push([withTone(beam([vx - 0.18 * vs, hub.y, hub.z], [vx + 0.18 * vs, hub.y, hub.z], PX * 0.6, PX * 0.6), 0.35), HANDLE]);
-  for (const s of [-1, 1]) metal.push([withTone(plain(new THREE45.SphereGeometry(0.022 * vs + 8e-3, 6, 4)).translate(vx + s * 0.19 * vs, hub.y, hub.z), -0.45), HANDLE]);
+  for (const s of [-1, 1]) metal.push([withTone(plain(new THREE57.SphereGeometry(0.022 * vs + 8e-3, 6, 4)).translate(vx + s * 0.19 * vs, hub.y, hub.z), -0.45), HANDLE]);
   const handleSpin = rng.range(0.6, 1.2);
   const tools = [];
   const free = (x0, x1, z0, z1, r) => {
@@ -11709,11 +14408,11 @@ function create38(given = {}) {
   const hammer = (x, z, a) => {
     const c = Math.cos(a), s = Math.sin(a);
     wood.push([withTone(beam([x - c * 0.18, H2 + 0.02, z - s * 0.18], [x + c * 0.14, H2 + 0.02, z + s * 0.14], 0.04, 0.035), 0.5), FIXED10]);
-    metal.push([withTone(buildBlock([0.06, 0.06, 0.17], [x + c * 0.17, H2 + 0.03, z + s * 0.17], [0, -a, 0]), brass(0.15, -0.35)), FIXED10]);
+    metal.push([withTone(buildBlock([0.06, 0.06, 0.17], [x + c * 0.17, H2 + 0.03, z + s * 0.17], [0, -a, 0]), brass2(0.15, -0.35)), FIXED10]);
   };
   const file = (x, z, a) => {
     const c = Math.cos(a), s = Math.sin(a);
-    metal.push([withTone(beam([x - c * 0.1, H2 + 0.01, z - s * 0.1], [x + c * 0.16, H2 + 0.01, z + s * 0.16], 0.04, 0.018), brass(0.1, -0.4)), FIXED10]);
+    metal.push([withTone(beam([x - c * 0.1, H2 + 0.01, z - s * 0.1], [x + c * 0.16, H2 + 0.01, z + s * 0.16], 0.04, 0.018), brass2(0.1, -0.4)), FIXED10]);
     wood.push([withTone(beam([x - c * 0.22, H2 + 0.018, z - s * 0.22], [x - c * 0.1, H2 + 0.018, z - s * 0.1], 0.04, 0.035), 0.5), FIXED10]);
   };
   const gear = (x, z, r) => {
@@ -11724,7 +14423,7 @@ function create38(given = {}) {
   const coil = (x, z) => {
     metal.push([withTone(ring({ radius: 0.05, height: 0.03, y: H2, thickness: 0.022, segments: 10 }).translate(x, 0, z), (xx, y, zz, nx, ny) => ny > 0.5 ? 0.4 : 0), FIXED10]);
   };
-  const box2 = (x, z, a) => {
+  const box3 = (x, z, a) => {
     wood.push([withTone(buildBlock([0.2, 0.07, 0.14], [x, H2 + 0.035, z], [0, a, 0]), (xx, y, zz, nx, ny) => ny > 0.5 ? 0.1 : -0.15), FIXED10]);
     metal.push([withTone(buildBlock([0.21, 0.012, 0.012], [x, H2 + 0.06, z], [0, a, 0]), 0.2), FIXED10]);
   };
@@ -11761,15 +14460,15 @@ function create38(given = {}) {
       else if (kind === "file") file(x, z, a);
       else if (kind === "gear") gear(x, z, watch ? rng.range(0.025, 0.04) : rng.range(0.05, 0.09));
       else if (kind === "coil") coil(x, z);
-      else if (kind === "box") box2(x, z, a);
+      else if (kind === "box") box3(x, z, a);
       else filings(x, z, watch ? 6 : 10, 0.08);
     }
     filings(vx, jawZ + 0.05, watch ? 4 : 9, 0.1 * vs);
   }
-  const group = new THREE45.Group();
-  group.name = meta38.name;
+  const group = new THREE57.Group();
+  group.name = meta53.name;
   const woodMerged = mergeParts(wood);
-  const woodMesh = new THREE45.Mesh(woodMerged.geometry, createToonMaterial({
+  const woodMesh = new THREE57.Mesh(woodMerged.geometry, createToonMaterial({
     ramp: WOODS.blackenedOak.ramp,
     ink: WOODS.blackenedOak.ink,
     steps: [0.26, 0.48, 0.74],
@@ -11782,7 +14481,7 @@ function create38(given = {}) {
   }));
   woodMesh.name = "wood";
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE45.Mesh(metalMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE57.Mesh(metalMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "bronze";
   for (const mesh of [woodMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -11791,13 +14490,13 @@ function create38(given = {}) {
   }
   const rig = createRigidParts(metalMerged.geometry, metalMerged.partOf, 2);
   if (watch) {
-    const loupe = create33({ seed: p.seed, kind: "binocular", mount: "desk" });
+    const loupe = create49({ seed: p.seed, kind: "binocular", mount: "desk" });
     loupe.position.set(-viseSide * 0.3, H2, -D2 / 2 + 0.28);
     loupe.name = "magnifier";
     loupe.userData.arm.setPose({ yaw: viseSide * rng.range(0.45, 0.75), pitch: 0.5, tilt: -0.5 });
     group.add(loupe);
   }
-  const tmp = new THREE45.Matrix4();
+  const tmp = new THREE57.Matrix4();
   const time = () => sharedUniforms.uTime.value;
   let tween = null;
   const pose = (g) => {
@@ -11808,8 +14507,8 @@ function create38(given = {}) {
     vise.gap = g;
   };
   vise.setOpen = (t, seconds = 0) => {
-    const target = vise.minGap + THREE45.MathUtils.clamp(t, 0, 1) * (vise.maxGap - vise.minGap);
-    vise.open = THREE45.MathUtils.clamp(t, 0, 1);
+    const target = vise.minGap + THREE57.MathUtils.clamp(t, 0, 1) * (vise.maxGap - vise.minGap);
+    vise.open = THREE57.MathUtils.clamp(t, 0, 1);
     if (seconds > 0) tween = { from: vise.gap, to: target, start: time(), seconds };
     else {
       tween = null;
@@ -11821,7 +14520,7 @@ function create38(given = {}) {
   const baseUpdate = group.updateMatrixWorld.bind(group);
   group.updateMatrixWorld = (force) => {
     if (tween) {
-      const u = THREE45.MathUtils.clamp((time() - tween.start) / tween.seconds, 0, 1);
+      const u = THREE57.MathUtils.clamp((time() - tween.start) / tween.seconds, 0, 1);
       pose(tween.from + (tween.to - tween.from) * u * u * (3 - 2 * u));
       if (u >= 1) tween = null;
     }
@@ -11829,31 +14528,31 @@ function create38(given = {}) {
   };
   group.userData.vise = vise;
   group.userData.surface = { y: H2, size: [W4, D2] };
-  group.userData.asset = { id: meta38.id, params: p };
+  group.userData.asset = { id: meta53.id, params: p };
   return group;
 }
 
 // src/assets/props/machines/cable-reel.js
 var cable_reel_exports = {};
 __export(cable_reel_exports, {
-  create: () => create39,
+  create: () => create54,
   dispose: () => disposeObject,
-  meta: () => meta39,
+  meta: () => meta54,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE46 from "three";
+import * as THREE58 from "three";
 var FILLS3 = { full: "Plein", half: "\xC0 moiti\xE9", low: "Presque vide" };
-var POSES3 = { standing: "Debout (sur la tranche)", lying: "Couch\xE9 sur une joue" };
+var POSES4 = { standing: "Debout (sur la tranche)", lying: "Couch\xE9 sur une joue" };
 var CABLES = { copper: "Cuivre nu", sheathed: "Gain\xE9 de tissu goudronn\xE9" };
-var SHEATH = { ramp: ["#141016", "#2a2226", "#463a36", "#6a5848"], ink: "#0a0809" };
-var params39 = {
+var SHEATH2 = { ramp: ["#141016", "#2a2226", "#463a36", "#6a5848"], ink: "#0a0809" };
+var params54 = {
   seed: seedParam("Change le trac\xE9 du bout libre, les tons des planches, le tour du touret (boulons), les spires du dessus."),
   fill: choiceParam("C\xE2ble", FILLS3, "Touret plein, \xE0 moiti\xE9, ou presque vide (le f\xFBt de bois appara\xEEt)."),
-  pose: choiceParam("Pose", POSES3, "Debout sur la tranche (il peut rouler) ou couch\xE9 \xE0 plat sur une joue."),
+  pose: choiceParam("Pose", POSES4, "Debout sur la tranche (il peut rouler) ou couch\xE9 \xE0 plat sur une joue."),
   cable: choiceParam("Gaine", CABLES, "C\xE2ble de cuivre nu, ou gain\xE9 de tissu goudronn\xE9.")
 };
-var meta39 = {
+var meta54 = {
   id: "props/machines/cable-reel",
   name: "Touret de c\xE2ble",
   nameEn: "Cable reel",
@@ -11901,7 +14600,7 @@ var meta39 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol sous le centre du touret ; debout, l'axe suit x et le bout libre part vers +z",
   footprint: { radius: 2.1, height: 1.25 },
   animated: [],
-  params: params39,
+  params: params54,
   variants: [
     { id: "full", name: "Plein, debout", params: {} },
     { id: "half", name: "\xC0 moiti\xE9", params: { fill: "half" } },
@@ -11914,8 +14613,8 @@ var HALF3 = 0.35;
 var FLANGE = 0.05;
 var CORE2 = 0.2;
 var LIFT = HALF3 + 0.045;
-function create39(given = {}) {
-  const p = resolveParams(meta39.params, given);
+function create54(given = {}) {
+  const p = resolveParams(meta54.params, given);
   const rng = createRng(p.seed * 4703 + 389);
   const wood = [], iron = [], wire = [];
   const radius = { full: 0.53, half: 0.39, low: 0.25 }[p.fill];
@@ -11941,19 +14640,19 @@ function create39(given = {}) {
       iron.push(withTone(buildBlock([0.025, 0.02, 0.025], [Math.cos(a) * 0.32, y + side * (FLANGE / 2 + 0.01), Math.sin(a) * 0.32]), 0.25));
     }
   }
-  wood.push(withTone(plain(new THREE46.CylinderGeometry(CORE2, CORE2, 2 * (HALF3 - FLANGE), 10)), -0.2));
+  wood.push(withTone(plain(new THREE58.CylinderGeometry(CORE2, CORE2, 2 * (HALF3 - FLANGE), 10)), -0.2));
   const n = 12, inner = HALF3 - FLANGE, step = 2 * inner / n;
   const short = rng.int(0, 5);
   for (let i = 0; i < n; i++) {
     const r = radius - (i >= n - short ? rng.range(0.02, 0.045) : 0);
-    const g = plain(new THREE46.CylinderGeometry(r, r, step, 16));
+    const g = plain(new THREE58.CylinderGeometry(r, r, step, 16));
     g.translate(0, -inner + step * (i + 0.5), 0);
     wire.push(withTone(g, (x, y, z, nx, ny) => (i % 2 ? 0.08 : -0.12) + (Math.abs(ny) > 0.5 ? -0.25 : 0)));
   }
   const spin = rng.range(0, Math.PI * 2);
-  const place = new THREE46.Matrix4();
-  if (p.pose === "lying") place.makeTranslation(0, LIFT, 0).multiply(new THREE46.Matrix4().makeRotationY(spin));
-  else place.makeTranslation(0, R2 + 0.022, 0).multiply(new THREE46.Matrix4().makeRotationZ(Math.PI / 2)).multiply(new THREE46.Matrix4().makeRotationY(spin));
+  const place = new THREE58.Matrix4();
+  if (p.pose === "lying") place.makeTranslation(0, LIFT, 0).multiply(new THREE58.Matrix4().makeRotationY(spin));
+  else place.makeTranslation(0, R2 + 0.022, 0).multiply(new THREE58.Matrix4().makeRotationZ(Math.PI / 2)).multiply(new THREE58.Matrix4().makeRotationY(spin));
   for (const list of [wood, iron, wire]) for (const g of list) g.applyMatrix4(place);
   const cr = PX * 0.45;
   const points = [];
@@ -11972,276 +14671,68 @@ function create39(given = {}) {
     const along = 1.3 * t;
     points.push([last[0] + Math.sin(phase + t * 5) * amp * t + Math.sin(turn) * along, cr, last[2] + Math.cos(turn) * along]);
   }
-  const freeEnd = new THREE46.Vector3(...points[points.length - 1]);
+  const freeEnd = new THREE58.Vector3(...points[points.length - 1]);
   const free = withTone(cable(points, { radius: cr, sides: 5, segments: 40 }), 0.1);
-  const tip = withTone(plain(new THREE46.CylinderGeometry(cr * 1.5, cr * 1.5, 0.08, 6)), 0.3);
-  const dir = new THREE46.Vector3().subVectors(freeEnd, new THREE46.Vector3(...points[points.length - 2])).normalize();
-  tip.applyQuaternion(new THREE46.Quaternion().setFromUnitVectors(new THREE46.Vector3(0, 1, 0), dir));
+  const tip = withTone(plain(new THREE58.CylinderGeometry(cr * 1.5, cr * 1.5, 0.08, 6)), 0.3);
+  const dir = new THREE58.Vector3().subVectors(freeEnd, new THREE58.Vector3(...points[points.length - 2])).normalize();
+  tip.applyQuaternion(new THREE58.Quaternion().setFromUnitVectors(new THREE58.Vector3(0, 1, 0), dir));
   tip.translate(freeEnd.x, freeEnd.y, freeEnd.z);
   iron.push(tip);
-  const center = new THREE46.Vector3(0, p.pose === "lying" ? LIFT : R2 + 0.022, 0);
-  const axis = p.pose === "lying" ? new THREE46.Vector3(0, 1, 0) : new THREE46.Vector3(1, 0, 0);
+  const center = new THREE58.Vector3(0, p.pose === "lying" ? LIFT : R2 + 0.022, 0);
+  const axis = p.pose === "lying" ? new THREE58.Vector3(0, 1, 0) : new THREE58.Vector3(1, 0, 0);
   const woodParts = mergeParts(wood.map((g) => [g, 0]));
   const ironParts = mergeParts([[tip, 255], ...iron.filter((g) => g !== tip).map((g) => [g, 0])]);
   const wireParts = mergeParts([[free, 255], ...wire.map((g) => [g, 0])]);
-  const group = new THREE46.Group();
-  group.name = meta39.name;
-  const cableMaterial = p.cable === "sheathed" ? createToonMaterial({ ramp: SHEATH.ramp, ink: SHEATH.ink, steps: [0.25, 0.48, 0.75], tone: true, id: 32 }) : metalMaterial(METALS.copper, { id: 32, tone: true, steps: [0.28, 0.46, 0.68, 0.95] });
+  const group = new THREE58.Group();
+  group.name = meta54.name;
+  const cableMaterial = p.cable === "sheathed" ? createToonMaterial({ ramp: SHEATH2.ramp, ink: SHEATH2.ink, steps: [0.25, 0.48, 0.75], tone: true, id: 32 }) : metalMaterial(METALS.copper, { id: 32, tone: true, steps: [0.28, 0.46, 0.68, 0.95] });
   const meshes = [
     ["wood", woodParts, createToonMaterial({ ramp: WOODS.oak.ramp, ink: WOODS.oak.ink, steps: [0.26, 0.48, 0.74], tone: true, crease: true, pattern: "speckle", patternParams: [16, 0.05, 0.12, 1], seed: p.seed % 97, id: 20 })],
     ["iron", ironParts, metalMaterial(METALS.iron, { id: 30, tone: true })],
     ["cable", wireParts, cableMaterial]
   ].map(([name, parts, material]) => {
-    const mesh = new THREE46.Mesh(parts.geometry, material);
+    const mesh = new THREE58.Mesh(parts.geometry, material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
     return createRigidParts(mesh.geometry, parts.partOf, 1);
   });
-  const rotation = new THREE46.Matrix4();
+  const rotation = new THREE58.Matrix4();
   const setTurn = (angle) => {
-    rotation.makeTranslation(center.x, center.y, center.z).multiply(new THREE46.Matrix4().makeRotationAxis(axis, angle)).multiply(new THREE46.Matrix4().makeTranslation(-center.x, -center.y, -center.z));
+    rotation.makeTranslation(center.x, center.y, center.z).multiply(new THREE58.Matrix4().makeRotationAxis(axis, angle)).multiply(new THREE58.Matrix4().makeTranslation(-center.x, -center.y, -center.z));
     for (const rig of meshes) {
       rig.matrices[0].copy(rotation);
       rig.apply();
     }
   };
   group.userData.reel = { setTurn, axis, center, freeEnd, radius: R2 };
-  group.userData.asset = { id: meta39.id, params: p };
-  return group;
-}
-
-// src/assets/props/machines/cable-tray.js
-import * as THREE47 from "three";
-var MOUNTS5 = { wall: "Mural (goulotte ouverte)", floor: "Au sol (\xE0 couvercle)" };
-var PIECES2 = { straight: "Droit", elbow: "Coude", tee: "En T" };
-var SHEATH2 = { ramp: ["#b8621f", "#141016", "#2a2226", "#463a36", "#6a5848"], ink: "#0a0809" };
-var AMBER2 = -3;
-var W3 = 0.3;
-var GAP2 = 0.05;
-var RAMP = 0.12;
-var params40 = {
-  seed: seedParam("Change le nombre (2 \xE0 4) et la couleur des c\xE2bles, le collier ouvert, la plaque de couvercle manquante ou d\xE9cal\xE9e, les tons."),
-  mount: choiceParam("Pose", MOUNTS5, "Goulotte ouverte au mur sur des pattes (galerie, couloirs), ou goulotte basse \xE0 couvercle au sol (salles d'\xE9tude)."),
-  piece: choiceParam("Module", PIECES2, "Droit ; coude (mural : angle rentrant de deux murs ; sol : virage \xE0 90\xB0) ; T (mural : descente de 1 m le long du mur ; sol : d\xE9part sur le c\xF4t\xE9)."),
-  length: numberParam("Longueur", 2, 1, 4, "Longueur du module droit et du tronc du T (les bras du coude font 1 m).", { step: 0.5, unit: "m" }),
-  height: numberParam("Hauteur", 2.4, 0.4, 6, "Mural : hauteur du fond de la goulotte (2,4 et 2,8 m dans la Galerie, 3,0 m dans les couloirs de liaison).", { step: 0.1, unit: "m" })
-};
-var meta40 = {
-  id: "props/machines/cable-tray",
-  name: "Chemin de c\xE2bles",
-  nameEn: "Cable tray",
-  category: "props",
-  subcategory: "machines",
-  description: "Chemin de c\xE2bles du Complexe en modules de 2 m : goulotte de bronze ouverte au mur sur des pattes, 2 \xE0 4 c\xE2bles d'un pixel serr\xE9s par des colliers de cuir ; ou goulotte basse au sol \xE0 couvercles \xE0 charni\xE8res et pentes d'acc\xE8s. Droit, coude, T ; parcours entier par points (createRun). Fiches GAL-04, ETU-06.",
-  tags: [
-    "chemin de c\xE2bles",
-    "goulotte",
-    "c\xE2bles",
-    "cuivre",
-    "gaine",
-    "collier",
-    "cuir",
-    "couvercle",
-    "charni\xE8res",
-    "pente d'acc\xE8s",
-    "patte",
-    "coude",
-    "module",
-    "galerie",
-    "salle d'\xE9tude",
-    "le complexe",
-    "complexe",
-    "ancien-tech",
-    "praticable",
-    "int\xE9rieur",
-    "cable tray",
-    "cable trunking",
-    "cables",
-    "copper wire",
-    "sheath",
-    "leather strap",
-    "lid plates",
-    "hinges",
-    "access ramp",
-    "wall bracket",
-    "elbow",
-    "modular",
-    "gallery",
-    "study room",
-    "ancient complex",
-    "ancient-tech",
-    "walkable",
-    "indoor",
-    "procedural"
-  ],
-  biomes: ["interior"],
-  version: 1,
-  added: "2026-11-20",
-  units: "1 unit\xE9 = 1 m\xE8tre ; le module suit x, centr\xE9 sur l'origine au sol. Mural : le mur est le plan z = 0, la goulotte avance vers +z ; coude : le second mur est le plan x = 0 (c\xF4t\xE9 x < 0). Au sol : la goulotte est centr\xE9e sur son trac\xE9",
-  footprint: { radius: 1.2, height: 2.5 },
-  animated: [],
-  params: params40,
-  variants: [
-    { id: "wall", name: "Mural, droit", params: {} },
-    { id: "wall-elbow", name: "Mural, coude", params: { piece: "elbow" } },
-    { id: "wall-tee", name: "Mural, descente", params: { piece: "tee" } },
-    { id: "floor", name: "Au sol, droit", params: { mount: "floor" } },
-    { id: "floor-tee", name: "Au sol, en T", params: { mount: "floor", piece: "tee" } }
-  ]
-};
-function createRun(points, given = {}) {
-  const p = resolveParams(meta40.params, given);
-  const rng = createRng(p.seed * 3373 + 59);
-  const out = { metal: [], sheath: [] };
-  const cables = pickCables(rng);
-  if (p.mount === "wall") wallRun(out, rng, points, p.height, cables);
-  else floorRun(out, rng, points, cables, []);
-  return finish(out, p, { length: measurePath(points).length, mount: p.mount });
-}
-function pickCables(rng) {
-  const n = rng.int(2, 4);
-  const amber = rng.next() < 0.5 ? rng.int(0, n - 1) : -1;
-  return Array.from({ length: n }, (_, i) => i === amber ? "amber" : rng.next() < 0.45 ? "copper" : "black");
-}
-function pushCable(out, kind, geometry) {
-  if (kind === "copper") out.metal.push(withTone(geometry, 0.35));
-  else out.sheath.push(withTone(geometry, kind === "amber" ? AMBER2 : (x, y, z, nx, ny) => ny > 0.5 ? 0.05 : -0.1));
-}
-function wallRun(out, rng, path, h, cables) {
-  const t = rng.range(-0.06, 0.06);
-  const sweep = (section, tone) => out.metal.push(withTone(buildSweep(path, section), tone));
-  sweep([[GAP2, h], [GAP2 + W3, h], [GAP2 + W3, h + 0.012], [GAP2, h + 0.012]], (x, y, z, nx, ny) => t + (ny > 0.5 ? -0.25 : 0));
-  sweep([[GAP2, h], [GAP2 + 0.012, h], [GAP2 + 0.012, h + 0.08], [GAP2, h + 0.08]], t - 0.05);
-  sweep([[GAP2 + W3 - 0.012, h], [GAP2 + W3, h], [GAP2 + W3, h + 0.08], [GAP2 + W3 - 0.012, h + 0.08]], (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.3 : 0.05));
-  cables.forEach((kind, i) => {
-    const u = GAP2 + 0.045 + i * 0.065;
-    pushCable(out, kind, buildSweep(path, [[u - 0.026, h + 0.012], [u + 0.026, h + 0.012], [u + 0.026, h + 0.062], [u - 0.026, h + 0.062]]));
-  });
-  const { length, pointAt } = measurePath(path);
-  const frame = (s) => {
-    const { point: [x, z], direction: [dx, dz] } = pointAt(s);
-    return { x, z, dx, dz, nx: -dz, nz: dx };
-  };
-  const stations = [];
-  let s0 = 0;
-  for (let j = 1; j < path.length; j++) {
-    const l = Math.hypot(path[j][0] - path[j - 1][0], path[j][1] - path[j - 1][1]);
-    const nb = Math.max(1, Math.round(l));
-    for (let i = 0; i < nb; i++) stations.push(s0 + (nb === 1 ? l / 2 : 0.3 + i * (l - 0.6) / (nb - 1)));
-    s0 += l;
-  }
-  for (const s of stations) {
-    const f = frame(s);
-    const P = (u, y) => [f.x + f.nx * u, y, f.z + f.nz * u];
-    out.metal.push(withTone(beam(P(6e-3, h - 0.13), P(6e-3, h + 0.01), 0.07, 0.012, 0, new THREE47.Vector3(f.nx, 0, f.nz)), t - 0.1));
-    out.metal.push(withTone(beam(P(0.012, h - 0.016), P(GAP2 + W3, h - 0.016), 0.035, 0.03), t));
-    out.metal.push(withTone(beam(P(0.012, h - 0.2), P(GAP2 + W3 * 0.62, h - 0.03), 0.03, 0.025), t - 0.08));
-  }
-  const top = h + 0.062;
-  const open = rng.next() < 0.6 ? rng.int(0, Math.floor(length / 0.5) - 1) : -1;
-  const shift = rng.range(-0.08, 0.08);
-  for (let k = 0; k * 0.5 + 0.25 < length; k++) {
-    const f = frame(k * 0.5 + 0.25 + shift);
-    const P = (u, y) => [f.x + f.nx * u, y, f.z + f.nz * u];
-    const reach = GAP2 + 0.03 + cables.length * 0.065;
-    if (k === open) {
-      out.sheath.push(withTone(beam(P(GAP2 + W3 + 0.012, h + 0.07), P(GAP2 + W3 + 0.02, h - 0.12), 0.035, 0.012), 0.15));
-      continue;
-    }
-    out.sheath.push(withTone(beam(P(GAP2 + 0.02, top + 6e-3), P(reach, top + 6e-3), 0.035, 0.012), 0.2));
-    out.metal.push(withTone(buildBlock([0.02, 0.016, 0.02], P(reach - 0.01, top + 0.012)), 0.5));
-  }
-}
-function floorRun(out, rng, path, cables, openings, { startOpen = false } = {}) {
-  const t = rng.range(-0.05, 0.05);
-  const h = 0.06;
-  const { length } = measurePath(path);
-  for (const side of [-1, 1]) {
-    const cuts = openings.filter((o) => o.side === side).sort((a, b) => a.s0 - b.s0);
-    let s = 0;
-    const spans = [];
-    for (const o of cuts) {
-      if (o.s0 > s) spans.push([s, o.s0]);
-      s = Math.max(s, o.s1);
-    }
-    if (s < length) spans.push([s, length]);
-    for (const [a, b] of spans) {
-      const sub = slicePath(path, a, b);
-      const u0 = side * (W3 / 2 - 0.015), u1 = side * (W3 / 2);
-      out.metal.push(withTone(buildSweep(sub, [[u0, 0], [u1, 0], [u1, h - 0.012], [u0, h - 0.012]]), t - 0.05));
-      out.metal.push(withTone(buildSweep(sub, [[u1, 0], [side * (W3 / 2 + RAMP), 0], [u1, h - 0.012]]), (x, y, z, nx, ny) => t + (ny > 0.5 ? -0.05 : -0.2)));
-    }
-  }
-  out.sheath.push(withTone(buildSweep(path, [[-W3 / 2 + 0.015, 0], [W3 / 2 - 0.015, 0], [W3 / 2 - 0.015, 4e-3], [-W3 / 2 + 0.015, 4e-3]]), -0.6));
-  const n = Math.max(3, cables.length + 1);
-  for (let i = 0; i < n; i++) {
-    const u = -W3 / 2 + 0.05 + i * ((W3 - 0.1) / (n - 1));
-    pushCable(out, cables[i % cables.length], buildSweep(path, [[u - 0.022, 4e-3], [u + 0.022, 4e-3], [u + 0.022, 0.044], [u - 0.022, 0.044]]));
-  }
-  const plates = Math.max(1, Math.round(length / 0.5));
-  const step = length / plates;
-  const odd = rng.next() < 0.8 ? rng.int(0, plates - 1) : -1;
-  const mode = rng.next() < 0.55 ? "missing" : "shifted";
-  const { pointAt } = measurePath(path);
-  const dots = [];
-  for (let k = 0; k < plates; k++) {
-    let a = k * step + 4e-3, b = (k + 1) * step - 4e-3;
-    if (k === 0 && startOpen) a = 0;
-    let lift = 0;
-    if (k === odd && mode === "missing") continue;
-    if (k === odd) a += 0.09, b = Math.min(length, b + 0.09), lift = 6e-3;
-    const pt = rng.range(-0.07, 0.07);
-    out.metal.push(withTone(buildSweep(slicePath(path, a, b), [[-W3 / 2, h - 0.012 + lift], [W3 / 2, h - 0.012 + lift], [W3 / 2, h + lift], [-W3 / 2, h + lift]]), (x, y, z, nx, ny) => t + pt + (ny > 0.5 ? -0.2 : 0)));
-    for (const f of [0.25, 0.75]) {
-      const { point: [x, z], direction: [dx, dz] } = pointAt(a + (b - a) * f);
-      dots.push({ position: [x - dz * (W3 / 2 - 0.035), h + lift + 2e-3, z + dx * (W3 / 2 - 0.035)], size: [PX * 0.8, PX * 0.8], normal: [0, 1, 0], tone: 0.35 });
-    }
-  }
-  if (dots.length) out.metal.push(buildQuads(dots));
-}
-function finish(out, p, tray) {
-  const group = new THREE47.Group();
-  group.name = meta40.name;
-  const add = (name, list, material) => {
-    if (!list.length) return;
-    const mesh = new THREE47.Mesh(mergeToned(list), material);
-    mesh.name = name;
-    mesh.castShadow = p.mount === "wall";
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  };
-  add("bronze", out.metal, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
-  add("sheath", out.sheath, createToonMaterial({ ramp: SHEATH2.ramp, ink: SHEATH2.ink, steps: [0.03, 0.3, 0.52, 0.76], tone: true, crease: true, id: 33 }));
-  group.userData.tray = tray;
-  if (p.mount === "floor") group.userData.walkable = { top: 0.06 };
-  group.userData.asset = { id: meta40.id, params: p };
+  group.userData.asset = { id: meta54.id, params: p };
   return group;
 }
 
 // src/assets/props/machines/coil-furnace.js
 var coil_furnace_exports = {};
 __export(coil_furnace_exports, {
-  create: () => create40,
+  create: () => create55,
   dispose: () => disposeObject,
-  meta: () => meta41,
+  meta: () => meta55,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE48 from "three";
+import * as THREE59 from "three";
 var STATES12 = { full: "\xC0 plein feu", standby: "En veille (braises)", off: "\xC9teint" };
 var HALOS6 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var FIREBRICK = { ramp: ["#3a2524", "#6e4734", "#a07250", "#cfa474"], ink: "#21141a" };
 var FIXED11 = 255;
 var NEEDLE2 = 0;
 var HEAT = { off: 0, standby: 1, full: 2 };
-var params41 = {
+var params55 = {
   seed: seedParam("Change les tons et les \xE9cornures des briques, la suie, le c\xF4t\xE9 de la pince et du creuset, les lingots au pied."),
   state: choiceParam("\xC9tat", STATES12, "\xC0 plein feu (bouche qui palpite, chambre port\xE9e au rouge), en veille (braises sourdes), ou \xE9teint."),
   halo: choiceParam("Halo", HALOS6, "La bouche \xE9claire le d\xE9cor en orange dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne).")
 };
-var meta41 = {
+var meta55 = {
   id: "props/machines/coil-furnace",
   name: "Four \xE0 bobines",
   nameEn: "Coil furnace",
@@ -12308,15 +14799,15 @@ var meta41 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de la cuve ; la bouche regarde +z",
   footprint: { radius: 1.1, height: 1.8 },
   animated: ["fire"],
-  params: params41,
+  params: params55,
   variants: [
     { id: "full", name: "\xC0 plein feu", params: {} },
     { id: "standby", name: "En veille", params: { state: "standby" } },
     { id: "off", name: "\xC9teint", params: { state: "off" } }
   ]
 };
-function create40(given = {}) {
-  const p = resolveParams(meta41.params, given);
+function create55(given = {}) {
+  const p = resolveParams(meta55.params, given);
   const rng = createRng(p.seed * 7919 + 977);
   const brick = [], metal = [], fire = [];
   const S = 1.4, baseH = 0.8;
@@ -12366,11 +14857,11 @@ function create40(given = {}) {
   brick.push([withTone(buildBlock([mouth.w + 0.24, 0.06, 0.12], [0, mouth.y0 - 0.03, half + 0.05]), (x, y, z, nx, ny) => ny > 0.5 ? -0.2 : 0.05), FIXED11]);
   for (const s of [-1, 1]) brick.push([withTone(buildBlock([0.03, mouth.y1 - mouth.y0, mouth.depth], [s * (mouth.w / 2 + 0.015), (mouth.y0 + mouth.y1) / 2, half - mouth.depth / 2]), -0.55), FIXED11]);
   brick.push([withTone(buildBlock([mouth.w, 0.03, mouth.depth], [0, mouth.y1 + 0.015, half - mouth.depth / 2]), -0.8), FIXED11]);
-  const mouthCenter = new THREE48.Vector3(0, (mouth.y0 + mouth.y1) / 2, half - mouth.depth + 0.02);
+  const mouthCenter = new THREE59.Vector3(0, (mouth.y0 + mouth.y1) / 2, half - mouth.depth + 0.02);
   fire.push([withShade(buildQuads([{ position: [0, mouthCenter.y, half - mouth.depth + 6e-3], size: [mouth.w, mouth.y1 - mouth.y0], normal: [0, 0, 1] }]), 0, 2), 0]);
   fire.push([withShade(buildQuads([{ position: [0, mouth.y0 + 0.01, half - mouth.depth / 2], size: [mouth.w, mouth.depth], normal: [0, 1, 0] }]), 0, 2), 1]);
   const coilY0 = baseH + 0.1, coilY1 = baseH + 0.6, coilR = 0.4;
-  fire.push([withShade(plain(new THREE48.CylinderGeometry(0.31, 0.31, coilY1 - coilY0 + 0.04, 12, 1, true)).translate(0, (coilY0 + coilY1) / 2, 0), 0, 2), 2]);
+  fire.push([withShade(plain(new THREE59.CylinderGeometry(0.31, 0.31, coilY1 - coilY0 + 0.04, 12, 1, true)).translate(0, (coilY0 + coilY1) / 2, 0), 0, 2), 2]);
   brick.push([withTone(buildLathe([[0.33, coilY0 - 0.12], [0.46, coilY0 - 0.12], [0.46, coilY0 - 0.06], [0.33, coilY0 - 0.06]], { segments: 12, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.05 : 0.08), FIXED11]);
   for (let k = 0; k < 12; k++) {
     const y = coilY0 + k / 11 * (coilY1 - coilY0);
@@ -12380,20 +14871,20 @@ function create40(given = {}) {
   for (const s of [-1, 1]) {
     const z = s * 0.08;
     metal.push([withTone(beam([coilR + 0.01, s > 0 ? coilY1 : coilY0, z], [0.58, baseH + 0.22, z], PX * 0.6, PX * 0.6), 0.2), FIXED11]);
-    metal.push([withTone(plain(new THREE48.CylinderGeometry(0.035, 0.045, 0.16, 6)).translate(0.58, baseH + 0.14, z), -0.65), FIXED11]);
+    metal.push([withTone(plain(new THREE59.CylinderGeometry(0.035, 0.045, 0.16, 6)).translate(0.58, baseH + 0.14, z), -0.65), FIXED11]);
   }
   const hoodY0 = coilY1 + 0.14, hoodY1 = 1.74;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(beam([sx * 0.56, baseH + 0.06, sz * 0.56], [sx * 0.5, hoodY0 + 0.02, sz * 0.5], 0.04, 0.04), (x, y) => -0.45 - 0.25 * THREE48.MathUtils.smoothstep(y, 1.2, 1.5)), FIXED11]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(beam([sx * 0.56, baseH + 0.06, sz * 0.56], [sx * 0.5, hoodY0 + 0.02, sz * 0.5], 0.04, 0.04), (x, y) => -0.45 - 0.25 * THREE59.MathUtils.smoothstep(y, 1.2, 1.5)), FIXED11]);
   metal.push([withTone(buildPrism([[-0.58, -0.58], [0.58, -0.58], [0.58, 0.58], [-0.58, 0.58]], hoodY0, () => hoodY0 + 0.05), (x, y, z, nx, ny) => ny < -0.5 ? -0.9 : -0.35), FIXED11]);
   const hood = buildLathe([[0.82, hoodY0 + 0.05], [0.25, hoodY1 - 0.08], [0.15, hoodY1 - 0.08], [0.15, hoodY0 + 0.02]], { segments: 4, facets: true, start: Math.PI / 4 });
-  metal.push([withTone(hood, (x, y) => -0.35 - 0.45 * THREE48.MathUtils.smoothstep(y, hoodY0, hoodY1)), FIXED11]);
+  metal.push([withTone(hood, (x, y) => -0.35 - 0.45 * THREE59.MathUtils.smoothstep(y, hoodY0, hoodY1)), FIXED11]);
   metal.push([withTone(buildLathe([[0.16, hoodY1 - 0.1], [0.19, hoodY1 - 0.1], [0.19, 1.8], [0.16, 1.8]], { segments: 8, facets: true }), -0.85), FIXED11]);
   const dialAt = [0.42, 0.64, half + 0.012];
   const gauge = dial({ radius: 0.07, position: dialAt, normal: [0, 0, 1], ticks: 8, needle: null, depth: 0.02 });
   metal.push([withTone(gauge.face, (x, y, z, nx, ny, nz) => nz > 0.5 ? 0.55 : 0.1), FIXED11]);
   metal.push([withTone(gauge.marks, -0.8), FIXED11]);
   metal.push([withTone(buildBlock([0.11, 0.16, 0.012], [dialAt[0], dialAt[1] - 0.03, half + 6e-3]), -0.3), FIXED11]);
-  const needleAt = new THREE48.Vector3(dialAt[0], dialAt[1], half + 0.036);
+  const needleAt = new THREE59.Vector3(dialAt[0], dialAt[1], half + 0.036);
   metal.push([withTone(buildBlock([PX * 0.45, 0.055, 6e-3], [needleAt.x, needleAt.y + 0.0275, needleAt.z]), -0.95), NEEDLE2]);
   const side = rng.chance(0.5) ? 1 : -1;
   const cx = side * 0.95, cz = rng.range(0.1, 0.45);
@@ -12405,9 +14896,9 @@ function create40(given = {}) {
   for (let i = 0; i < ingots; i++) {
     metal.push([withTone(buildBlock([0.2, 0.05, 0.08], [-side * 0.92 + rng.range(-0.04, 0.04), 0.025 + (i > 1 ? 0.05 : 0), 0.3 + i % 2 * 0.1 - (i > 1 ? 0.05 : 0)], [0, rng.range(-0.3, 0.3) + (i > 1 ? Math.PI / 2 : 0), 0], { taper: 0.15 }), (x, y, z, nx, ny) => ny > 0.5 ? 0.35 : 0.1), FIXED11]);
   }
-  const group = new THREE48.Group();
-  group.name = meta41.name;
-  const brickMesh = new THREE48.Mesh(mergeParts(brick).geometry, createToonMaterial({
+  const group = new THREE59.Group();
+  group.name = meta55.name;
+  const brickMesh = new THREE59.Mesh(mergeParts(brick).geometry, createToonMaterial({
     ramp: FIREBRICK.ramp,
     ink: FIREBRICK.ink,
     steps: [0.28, 0.5, 0.76],
@@ -12420,7 +14911,7 @@ function create40(given = {}) {
   }));
   brickMesh.name = "brick";
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE48.Mesh(metalMerged.geometry, metalMaterial(METALS.copper, { id: 30, tone: true, steps: [0.28, 0.46, 0.68, 0.95] }));
+  const metalMesh = new THREE59.Mesh(metalMerged.geometry, metalMaterial(METALS.copper, { id: 30, tone: true, steps: [0.28, 0.46, 0.68, 0.95] }));
   metalMesh.name = "metal";
   for (const mesh of [brickMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -12430,7 +14921,7 @@ function create40(given = {}) {
   const fireMerged = mergeParts(fire.map(([g]) => [g, FIXED11]));
   const fireGeometry = fireMerged.geometry;
   const fireMaterial = glowMixMaterial([0, 1, 2, 3].map((level) => [FORGE_GLOW, level]), { id: 40 });
-  const fireMesh = new THREE48.Mesh(fireGeometry, fireMaterial);
+  const fireMesh = new THREE59.Mesh(fireGeometry, fireMaterial);
   fireMesh.name = "fire";
   group.add(fireMesh);
   const ranges = [];
@@ -12445,9 +14936,9 @@ function create40(given = {}) {
   const halo = p.halo === "on" ? createGlowLight() : null;
   if (halo) fireMaterial.addEventListener("dispose", () => halo.release());
   const haloColor = rgb(FORGE_GLOW.light);
-  const haloAt = new THREE48.Vector3(0, mouthCenter.y, half + 0.25);
+  const haloAt = new THREE59.Vector3(0, mouthCenter.y, half + 0.25);
   const shade = fireGeometry.attributes.aShade;
-  const tmp = new THREE48.Matrix4();
+  const tmp = new THREE59.Matrix4();
   const furnace = {
     heat: p.state,
     mouth: haloAt.clone(),
@@ -12493,7 +14984,7 @@ function create40(given = {}) {
   furnace.setHeat(p.state);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let last = -1;
-  const haloWorld = new THREE48.Vector3();
+  const haloWorld = new THREE59.Vector3();
   group.updateMatrixWorld = (force) => {
     const time = sharedUniforms.uTime.value;
     if (time !== last) {
@@ -12509,17 +15000,17 @@ function create40(given = {}) {
   };
   group.userData.furnace = furnace;
   group.userData.lightPoint = haloAt.clone();
-  group.userData.asset = { id: meta41.id, params: p };
+  group.userData.asset = { id: meta55.id, params: p };
   return group;
 }
 
 // src/assets/props/machines/hoist-gantry.js
-import * as THREE49 from "three";
+import * as THREE60 from "three";
 var MODELS15 = { gantry: "Portique roulant (3,2 m)", "beam-hoist": "Palan sur poutre-rail", crane: "Pont roulant" };
 var LOADS2 = { none: "Rien", crate: "Caisse", ingots: "Lingots de cuivre", gear: "\xC9bauche de roue dent\xE9e" };
 var STATES13 = { idle: "Immobile", loop: "En boucle (le crochet monte, attend, redescend)" };
 var RAILS2 = { on: "Avec (tron\xE7on de poutre ou de rails)", off: "Sans (pos\xE9 sous ceux du monde)" };
-var params42 = {
+var params56 = {
   seed: seedParam("Change l'usure, la place de repos du chariot et du crochet (un peu autour des r\xE9glages), la plaque de charge, la boucle de la cha\xEEne de commande."),
   model: choiceParam("Mod\xE8le", MODELS15, "Portique de l'Atelier sur roulettes, palan qui roule sous une poutre-rail, ou pont roulant sur deux rails (salle de la Porte)."),
   load: choiceParam("Charge", LOADS2, "Ce qui pend au crochet.", "crate"),
@@ -12530,7 +15021,7 @@ var params42 = {
   railHeight: numberParam("Hauteur du rail", 5, 2.5, 14, "Palan sur poutre : dessus de l'aile basse de la poutre-rail (poutre rivet\xE9e \xE0 5,0 m : 5,07) ; pont roulant : dessus des rails (10 m dans la salle de la Porte). Le portique a sa propre hauteur (3,8 m).", { step: 0.1, unit: "m" }),
   rails: choiceParam("Poutre ou rails", RAILS2, "Palan sur poutre et pont roulant : dessiner le tron\xE7on de poutre-rail ou les rails (vitrine), ou non (le monde pose les siens).")
 };
-var meta42 = {
+var meta56 = {
   id: "props/machines/hoist-gantry",
   name: "Portique et pont roulant",
   nameEn: "Hoist gantry and overhead crane",
@@ -12589,7 +15080,7 @@ var meta42 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol sous le milieu de la poutre (portique, palan) ou du pont, qui suit x ; le pont roule le long de z sur des rails en x = \xB1port\xE9e/2",
   footprint: { radius: 5.3, height: 6.5 },
   animated: ["hook"],
-  params: params42,
+  params: params56,
   variants: [
     { id: "gantry", name: "Portique, caisse", params: {} },
     { id: "gantry-gear", name: "Portique, roue dent\xE9e", params: { load: "gear", lift: 0.6 } },
@@ -12609,7 +15100,7 @@ function link(a, b, w, k) {
   return g;
 }
 function chainLinks(from, to, pitch = 0.085, w = PX * 0.75) {
-  const a = new THREE49.Vector3(...from), b = new THREE49.Vector3(...to);
+  const a = new THREE60.Vector3(...from), b = new THREE60.Vector3(...to);
   const n = Math.max(1, Math.round(a.distanceTo(b) / pitch));
   const out = [];
   for (let i = 0; i < n; i++) out.push(link(a.clone().lerp(b, i / n), a.clone().lerp(b, (i + 1) / n), w, i));
@@ -12633,8 +15124,8 @@ function iProfile(out, rivets, x0, x1, y0, { H: H2 = 0.4, W: W4 = 0.2, Wb = W4, 
   if (z) for (let i = first; i < out.length; i++) out[i].translate(0, 0, z);
   return top;
 }
-function create41(given = {}) {
-  const p = resolveParams(meta42.params, given);
+function create56(given = {}) {
+  const p = resolveParams(meta56.params, given);
   const rng = createRng(p.seed * 5521 + 77);
   const crane = p.model === "crane", gantry = p.model === "gantry";
   const showRails = p.rails === "on";
@@ -12722,21 +15213,21 @@ function create41(given = {}) {
     for (const s of [-1, 1]) {
       add(bronze, withTone(buildBlock([0.3, 0.2, 0.02], [0, running - 0.02, s * (fw + 0.04)]), wear + 0.05), TROLLEY);
       for (const dx of [-0.08, 0.08]) {
-        add(iron, withTone(plain(new THREE49.CylinderGeometry(0.035, 0.035, 0.03, 8)).rotateX(Math.PI / 2).translate(dx, running + 0.035, s * (fw - 0.01)), 0.1), TROLLEY);
+        add(iron, withTone(plain(new THREE60.CylinderGeometry(0.035, 0.035, 0.03, 8)).rotateX(Math.PI / 2).translate(dx, running + 0.035, s * (fw - 0.01)), 0.1), TROLLEY);
       }
     }
     add(bronze, withTone(buildBlock([0.12, 0.05, 2 * fw + 0.1], [0, running - 0.14, 0]), wear), TROLLEY);
     const yb = running - 0.17;
     add(iron, withTone(buildBlock([0.05, 0.08, 0.05], [0, yb - 0.04, 0]), 0.1), TROLLEY);
-    add(iron, withTone(plain(new THREE49.CylinderGeometry(0.13, 0.13, 0.2, 10)).rotateX(Math.PI / 2).translate(0, yb - 0.22, 0), (x, y, z, nx, ny) => ny > 0.5 ? 0.15 : -0.05), TROLLEY);
+    add(iron, withTone(plain(new THREE60.CylinderGeometry(0.13, 0.13, 0.2, 10)).rotateX(Math.PI / 2).translate(0, yb - 0.22, 0), (x, y, z, nx, ny) => ny > 0.5 ? 0.15 : -0.05), TROLLEY);
     add(iron, withTone(buildBlock([0.2, 0.12, 0.2], [0, yb - 0.36, 0]), -0.1), TROLLEY);
-    add(bronze, withTone(plain(new THREE49.CylinderGeometry(0.09, 0.09, 0.03, 10)).rotateX(Math.PI / 2).translate(0, yb - 0.22, -0.115), 0.2), TROLLEY);
-    wheelCenter = new THREE49.Vector3(0, yb - 0.22, 0.17);
+    add(bronze, withTone(plain(new THREE60.CylinderGeometry(0.09, 0.09, 0.03, 10)).rotateX(Math.PI / 2).translate(0, yb - 0.22, -0.115), 0.2), TROLLEY);
+    wheelCenter = new THREE60.Vector3(0, yb - 0.22, 0.17);
     wheelRadius = 0.16;
-    add(bronze, withTone(plain(new THREE49.TorusGeometry(wheelRadius, 0.016, 4, 14)).translate(wheelCenter.x, wheelCenter.y, wheelCenter.z), 0.25), WHEEL);
+    add(bronze, withTone(plain(new THREE60.TorusGeometry(wheelRadius, 0.016, 4, 14)).translate(wheelCenter.x, wheelCenter.y, wheelCenter.z), 0.25), WHEEL);
     for (let k2 = 0; k2 < 4; k2++) {
       const a = k2 / 4 * Math.PI * 2 + 0.4;
-      add(bronze, withTone(beam(wheelCenter, wheelCenter.clone().add(new THREE49.Vector3(Math.cos(a) * wheelRadius, Math.sin(a) * wheelRadius, 0)), 0.025, 0.02), 0.05), WHEEL);
+      add(bronze, withTone(beam(wheelCenter, wheelCenter.clone().add(new THREE60.Vector3(Math.cos(a) * wheelRadius, Math.sin(a) * wheelRadius, 0)), 0.025, 0.02), 0.05), WHEEL);
     }
     add(iron, withTone(buildBlock([0.05, 0.05, 0.05], wheelCenter.toArray()), 0.2), WHEEL);
     const bottom = rng.range(0.95, 1.25);
@@ -12750,14 +15241,14 @@ function create41(given = {}) {
     const y = running;
     add(bronze, withTone(buildBlock([1, 0.1, 1.15], [0, y + 0.13, 0]), wear + 0.08), TROLLEY);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      add(iron, withTone(plain(new THREE49.CylinderGeometry(0.07, 0.07, 0.06, 10)).rotateX(Math.PI / 2).translate(sx * 0.38, y + 0.07, sz * 0.45), 0.1), TROLLEY);
+      add(iron, withTone(plain(new THREE60.CylinderGeometry(0.07, 0.07, 0.06, 10)).rotateX(Math.PI / 2).translate(sx * 0.38, y + 0.07, sz * 0.45), 0.1), TROLLEY);
     }
     add(bronze, withTone(buildBlock([0.24, 0.012, 0.24], [0, y + 0.185, 0]), -0.9), TROLLEY);
-    add(iron, withTone(plain(new THREE49.CylinderGeometry(0.2, 0.2, 0.62, 12)).rotateX(Math.PI / 2).translate(0.2, y + 0.42, 0), (x, yy, z, nx, ny) => ny > 0.4 ? 0.15 : -0.1), TROLLEY);
-    for (let k2 = -3; k2 <= 3; k2++) add(iron, withTone(plain(new THREE49.TorusGeometry(0.2, 0.012, 3, 12)).translate(0.2, y + 0.42, k2 * 0.08), 0.35), TROLLEY);
+    add(iron, withTone(plain(new THREE60.CylinderGeometry(0.2, 0.2, 0.62, 12)).rotateX(Math.PI / 2).translate(0.2, y + 0.42, 0), (x, yy, z, nx, ny) => ny > 0.4 ? 0.15 : -0.1), TROLLEY);
+    for (let k2 = -3; k2 <= 3; k2++) add(iron, withTone(plain(new THREE60.TorusGeometry(0.2, 0.012, 3, 12)).translate(0.2, y + 0.42, k2 * 0.08), 0.35), TROLLEY);
     for (const s of [-1, 1]) add(bronze, withTone(buildBlock([0.12, 0.3, 0.06], [0.2, y + 0.33, s * 0.36]), wear), TROLLEY);
     add(bronze, withTone(buildBlock([0.34, 0.3, 0.42], [-0.3, y + 0.33, 0]), wear - 0.08), TROLLEY);
-    for (let k2 = 0; k2 < 5; k2++) add(bronze, withTone(plain(new THREE49.CylinderGeometry(0.15, 0.15, 0.045, 12)).rotateZ(Math.PI / 2).translate(-0.42 + k2 * 0.06, y + 0.37, 0), k2 % 2 ? 0.55 : 0.35), TROLLEY);
+    for (let k2 = 0; k2 < 5; k2++) add(bronze, withTone(plain(new THREE60.CylinderGeometry(0.15, 0.15, 0.045, 12)).rotateZ(Math.PI / 2).translate(-0.42 + k2 * 0.06, y + 0.37, 0), k2 % 2 ? 0.55 : 0.35), TROLLEY);
     add(iron, withTone(buildBlock([0.3, 0.06, 0.06], [-0.05, y + 0.42, 0]), 0), TROLLEY);
     chainTop = y + chainTopOffset;
   }
@@ -12765,17 +15256,17 @@ function create41(given = {}) {
   const hook = [];
   hook.push([iron, withTone(buildBlock([0.06 * k, 0.07 * k, 0.06 * k], [0, -0.035 * k, 0]), 0.1)]);
   hook.push([bronze, withTone(buildBlock([0.15 * k, 0.16 * k, 0.1 * k], [0, -0.15 * k, 0]), (x, y, z, nx, ny) => wear + (ny > 0.5 ? 0.25 : 0.05))]);
-  hook.push([iron, withTone(plain(new THREE49.CylinderGeometry(0.055 * k, 0.055 * k, 0.11 * k, 8)).rotateX(Math.PI / 2).translate(0, -0.15 * k, 0), 0.25)]);
+  hook.push([iron, withTone(plain(new THREE60.CylinderGeometry(0.055 * k, 0.055 * k, 0.11 * k, 8)).rotateX(Math.PI / 2).translate(0, -0.15 * k, 0), 0.25)]);
   hook.push([iron, withTone(buildBlock([0.04 * k, 0.07 * k, 0.04 * k], [0, -0.265 * k, 0]), 0)]);
-  const c = new THREE49.Vector3(0.05 * k, -0.37 * k, 0), r = 0.055 * k;
+  const c = new THREE60.Vector3(0.05 * k, -0.37 * k, 0), r = 0.055 * k;
   const arc = [];
   for (let i = 0; i <= 6; i++) {
     const a = Math.PI + i / 6 * (Math.PI + 0.9);
-    arc.push(c.clone().add(new THREE49.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0)));
+    arc.push(c.clone().add(new THREE60.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0)));
   }
   hook.push([iron, withTone(beam([0, -0.3 * k, 0], arc[0], 0.045 * k, 0.04 * k), 0.3)]);
   for (let i = 0; i < 6; i++) hook.push([iron, withTone(beam(arc[i], arc[i + 1], 0.045 * k, 0.04 * k), i < 3 ? 0.35 : 0.5)]);
-  const bite = new THREE49.Vector3(c.x, c.y - r + 0.02 * k, 0);
+  const bite = new THREE60.Vector3(c.x, c.y - r + 0.02 * k, 0);
   let drop = -bite.y + 0.02;
   const slings = (corners) => {
     for (const q of corners) for (const g of chainLinks(bite.toArray(), q, 0.08, PX * 0.6)) hook.push([iron, withTone(g, -0.05)]);
@@ -12821,8 +15312,8 @@ function create41(given = {}) {
   const high = chainTop - 0.08;
   const pitch = crane ? 0.095 : 0.075;
   const nLinks = Math.min(240, Math.ceil((high - low) / pitch) + 1);
-  const lift0 = THREE49.MathUtils.clamp(p.lift + rng.range(-0.06, 0.06), 0, 1);
-  const trolley0 = THREE49.MathUtils.clamp(p.trolley + rng.range(-0.08, 0.08), 0, 1);
+  const lift0 = THREE60.MathUtils.clamp(p.lift + rng.range(-0.06, 0.06), 0, 1);
+  const trolley0 = THREE60.MathUtils.clamp(p.trolley + rng.range(-0.08, 0.08), 0, 1);
   const buildY = low;
   for (const [list, g] of hook) {
     g.translate(0, buildY, 0);
@@ -12835,20 +15326,20 @@ function create41(given = {}) {
   }
   for (const w of rollers) {
     const [x, y, z] = w.center;
-    const geo = plain(new THREE49.CylinderGeometry(w.r, w.r, w.width, 10)).rotateZ(Math.PI / 2).translate(x, y, z);
+    const geo = plain(new THREE60.CylinderGeometry(w.r, w.r, w.width, 10)).rotateZ(Math.PI / 2).translate(x, y, z);
     add(iron, withTone(geo, (xx, yy, zz, nx) => Math.abs(nx) > 0.5 ? -0.1 : 0.1), w.part);
     for (const s of [-1, 1]) add(iron, withTone(buildBlock([0.012, w.r * 0.35, w.r * 0.35], [x + s * (w.width / 2 + 6e-3), y + w.r * 0.45, z]), 0.4), w.part);
   }
   if (rivets.length) fixedBronze.push(buildQuads(rivets));
   const order = (fixed, list) => [...fixed.map((g) => [g, FIXED12]), ...list.slice().sort((a, b) => a[1] - b[1])];
   const count = LINKS + nLinks;
-  const group = new THREE49.Group();
-  group.name = meta42.name;
+  const group = new THREE60.Group();
+  group.name = meta56.name;
   const rigs = [];
   const make = (name, entries, material) => {
     if (!entries.length) return;
     const parts = mergeParts(entries);
-    const mesh = new THREE49.Mesh(parts.geometry, material);
+    const mesh = new THREE60.Mesh(parts.geometry, material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -12861,11 +15352,11 @@ function create41(given = {}) {
     const material = p.load === "crate" ? createToonMaterial({ ramp: WOODS.oak.ramp, ink: WOODS.oak.ink, steps: [0.26, 0.48, 0.74], tone: true, crease: true, id: 21 }) : metalMaterial(METALS.copper, { id: 32, tone: true, steps: [0.28, 0.46, 0.68, 0.95] });
     make("load", order([], load), material);
   }
-  const M = Array.from({ length: count }, () => new THREE49.Matrix4());
-  const tmp = new THREE49.Matrix4();
-  const back = new THREE49.Matrix4();
-  const hide = new THREE49.Matrix4();
-  const hookPoint = new THREE49.Vector3();
+  const M = Array.from({ length: count }, () => new THREE60.Matrix4());
+  const tmp = new THREE60.Matrix4();
+  const back = new THREE60.Matrix4();
+  const hide = new THREE60.Matrix4();
+  const hookPoint = new THREE60.Vector3();
   const hoist = {
     model: p.model,
     lift: lift0,
@@ -12879,7 +15370,7 @@ function create41(given = {}) {
   };
   const pose = () => {
     const tx = (hoist.trolley * 2 - 1) * travel;
-    const hookY = THREE49.MathUtils.lerp(low, high, hoist.lift);
+    const hookY = THREE60.MathUtils.lerp(low, high, hoist.lift);
     M[TROLLEY].makeTranslation(tx, 0, 0);
     M[HOOK].makeTranslation(tx, hookY - buildY, 0);
     if (wheelCenter) {
@@ -12903,21 +15394,21 @@ function create41(given = {}) {
     }
   };
   hoist.setLift = (v) => {
-    hoist.lift = THREE49.MathUtils.clamp(v, 0, 1);
+    hoist.lift = THREE60.MathUtils.clamp(v, 0, 1);
     hoist.targetLift = null;
     pose();
   };
   hoist.setTrolley = (v) => {
-    hoist.trolley = THREE49.MathUtils.clamp(v, 0, 1);
+    hoist.trolley = THREE60.MathUtils.clamp(v, 0, 1);
     hoist.targetTrolley = null;
     pose();
   };
   hoist.liftTo = (v) => {
-    hoist.targetLift = THREE49.MathUtils.clamp(v, 0, 1);
+    hoist.targetLift = THREE60.MathUtils.clamp(v, 0, 1);
     hoist.loop = false;
   };
   hoist.trolleyTo = (v) => {
-    hoist.targetTrolley = THREE49.MathUtils.clamp(v, 0, 1);
+    hoist.targetTrolley = THREE60.MathUtils.clamp(v, 0, 1);
   };
   hoist.roll = (d) => {
     hoist.distance += d;
@@ -12937,7 +15428,7 @@ function create41(given = {}) {
       if (hoist.loop) {
         const t = (time + loopPhase) % 12;
         const s = t < 2 ? 0 : t < 6 ? (t - 2) / 4 : t < 8 ? 1 : 1 - (t - 8) / 4;
-        const v = THREE49.MathUtils.lerp(0.1, 0.85, THREE49.MathUtils.smoothstep(s, 0, 1));
+        const v = THREE60.MathUtils.lerp(0.1, 0.85, THREE60.MathUtils.smoothstep(s, 0, 1));
         if (Math.abs(v - hoist.lift) > 1e-4) {
           hoist.lift = v;
           moved = true;
@@ -12956,7 +15447,7 @@ function create41(given = {}) {
     baseUpdate(force);
   };
   group.userData.hoist = hoist;
-  group.userData.asset = { id: meta42.id, params: p };
+  group.userData.asset = { id: meta56.id, params: p };
   return group;
 }
 function plate(rivets, rng, [x, y, z], normal) {
@@ -12972,13 +15463,13 @@ function plate(rivets, rng, [x, y, z], normal) {
 // src/assets/props/machines/metal-lathe.js
 var metal_lathe_exports = {};
 __export(metal_lathe_exports, {
-  create: () => create42,
+  create: () => create57,
   dispose: () => disposeObject,
-  meta: () => meta43,
+  meta: () => meta57,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE50 from "three";
+import * as THREE61 from "three";
 var STATES14 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
 var WORKS = { bar: "Une barre", gear: "Une roue dent\xE9e", none: "Rien" };
 var FIXED13 = 255;
@@ -12987,12 +15478,12 @@ var DRIVE = 1;
 var TAIL_WHEEL = 2;
 var SPEED = Math.PI * 2 * 0.8;
 var RATIO = 1.8;
-var params43 = {
+var params57 = {
   seed: seedParam("Change la place du chariot et de la contre-pointe, l'usure de la fonte, les copeaux, l'angle de d\xE9part du mandrin."),
   state: choiceParam("\xC9tat", STATES14, "\xC0 l'arr\xEAt, ou en marche : le mandrin, la pi\xE8ce et les poulies tournent, la courroie d\xE9file."),
   work: choiceParam("Pi\xE8ce", WORKS, "Ce qui est serr\xE9 dans le mandrin : une barre tenue par la contre-pointe, une roue dent\xE9e, ou rien.")
 };
-var meta43 = {
+var meta57 = {
   id: "props/machines/metal-lathe",
   name: "Tour \xE0 m\xE9taux",
   nameEn: "Metal lathe",
@@ -13049,15 +15540,15 @@ var meta43 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre du banc ; l'axe de la broche suit x (poup\xE9e vers \u2212x), l'op\xE9rateur se tient c\xF4t\xE9 +z",
   footprint: { radius: 0.95, height: 1.25 },
   animated: ["spindle"],
-  params: params43,
+  params: params57,
   variants: [
     { id: "bar", name: "Une barre", params: {} },
     { id: "gear", name: "Une roue, en marche", params: { work: "gear", state: "running" } },
     { id: "none", name: "\xC0 vide", params: { work: "none" } }
   ]
 };
-function create42(given = {}) {
-  const p = resolveParams(meta43.params, given);
+function create57(given = {}) {
+  const p = resolveParams(meta57.params, given);
   const rng = createRng(p.seed * 7919 + 613);
   const iron = [], bronze = [], leather = [];
   const ironTone = (top = 0.08, side = -0.05) => (x, y, z, nx, ny) => ny > 0.5 ? top : ny < -0.5 ? -0.3 : side;
@@ -13081,11 +15572,11 @@ function create42(given = {}) {
   const axisY = 1.05, headX0 = -0.78, headX1 = -0.4;
   iron.push([withTone(buildBlock([headX1 - headX0, 0.3, 0.3], [(headX0 + headX1) / 2, bedTop + 0.15, 0]), ironTone(0.12, 0)), FIXED13]);
   iron.push([withTone(buildBlock([headX1 - headX0 + 0.02, 0.03, 0.32], [(headX0 + headX1) / 2, bedTop + 0.315, 0]), ironTone(0.2, 0.05)), FIXED13]);
-  bronze.push([withTone(plain(new THREE50.CylinderGeometry(0.02, 0.026, 0.05, 6)).translate(-0.5, bedTop + 0.355, 0.06), 0.3), FIXED13]);
+  bronze.push([withTone(plain(new THREE61.CylinderGeometry(0.02, 0.026, 0.05, 6)).translate(-0.5, bedTop + 0.355, 0.06), 0.3), FIXED13]);
   for (const x of [headX0 + 5e-3, headX1 - 5e-3]) {
-    bronze.push([withTone(plain(new THREE50.CylinderGeometry(0.05, 0.05, 0.02, 8)).rotateZ(Math.PI / 2).translate(x, axisY, 0), 0.2), FIXED13]);
+    bronze.push([withTone(plain(new THREE61.CylinderGeometry(0.05, 0.05, 0.02, 8)).rotateZ(Math.PI / 2).translate(x, axisY, 0), 0.2), FIXED13]);
   }
-  const spindleAt = new THREE50.Vector3(0, axisY, 0);
+  const spindleAt = new THREE61.Vector3(0, axisY, 0);
   const chuckX = headX1 + 0.01, chuckR = 0.1;
   bronze.push([withTone(buildLathe([[0.03, 0], [chuckR, 0], [chuckR, 0.07], [chuckR - 0.015, 0.09], [0.03, 0.09]], { segments: 12, facets: true }).rotateZ(-Math.PI / 2).translate(chuckX, axisY, 0), (x, y, z, nx) => nx > 0.5 ? 0.15 : 0), SPINDLE]);
   for (let k = 0; k < 3; k++) {
@@ -13098,17 +15589,17 @@ function create42(given = {}) {
   const steps = [0.13, 0.1, 0.07];
   steps.forEach((r, i) => {
     const x0 = headX0 - 0.03 - i * 0.05;
-    bronze.push([withTone(plain(new THREE50.CylinderGeometry(r, r, 0.04, 14)).rotateZ(Math.PI / 2).translate(x0 - 0.02, axisY, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.05 + i * 0.05 : 0.15), SPINDLE]);
-    bronze.push([withTone(plain(new THREE50.CylinderGeometry(r - 0.02, r - 0.02, 0.012, 14)).rotateZ(Math.PI / 2).translate(x0 - 0.046, axisY, 0), -0.6), SPINDLE]);
+    bronze.push([withTone(plain(new THREE61.CylinderGeometry(r, r, 0.04, 14)).rotateZ(Math.PI / 2).translate(x0 - 0.02, axisY, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.05 + i * 0.05 : 0.15), SPINDLE]);
+    bronze.push([withTone(plain(new THREE61.CylinderGeometry(r - 0.02, r - 0.02, 0.012, 14)).rotateZ(Math.PI / 2).translate(x0 - 0.046, axisY, 0), -0.6), SPINDLE]);
   });
   bronze.push([buildQuads([{ position: [headX0 - 0.031, axisY + 0.085, 0], size: [PX * 0.8, PX * 0.8], normal: [1, 0, 0], tone: 0.8 }]), SPINDLE]);
   const tipX = chuckX + 0.13;
   let workEnd = tipX;
   if (p.work === "bar") {
     workEnd = rng.range(0.2, 0.42);
-    bronze.push([withTone(plain(new THREE50.CylinderGeometry(0.035, 0.035, workEnd - chuckX - 0.05, 8)).rotateZ(Math.PI / 2).translate((chuckX + 0.05 + workEnd) / 2, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.4 : -0.05), SPINDLE]);
+    bronze.push([withTone(plain(new THREE61.CylinderGeometry(0.035, 0.035, workEnd - chuckX - 0.05, 8)).rotateZ(Math.PI / 2).translate((chuckX + 0.05 + workEnd) / 2, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.4 : -0.05), SPINDLE]);
     const gx = rng.range(chuckX + 0.25, workEnd - 0.1);
-    bronze.push([withTone(plain(new THREE50.CylinderGeometry(0.037, 0.037, 0.03, 8)).rotateZ(Math.PI / 2).translate(gx, axisY, 0), -0.55), SPINDLE]);
+    bronze.push([withTone(plain(new THREE61.CylinderGeometry(0.037, 0.037, 0.03, 8)).rotateZ(Math.PI / 2).translate(gx, axisY, 0), -0.55), SPINDLE]);
     bronze.push([buildQuads([{ position: [(chuckX + workEnd) / 2, axisY + 0.0365, 0], size: [0.06, PX * 0.5], normal: [0, 1, 0], tone: 0.9 }]), SPINDLE]);
   } else if (p.work === "gear") {
     const g = gearWheel({ teeth: 14, module: 0.022, depth: 0.05, spokes: 4 });
@@ -13128,11 +15619,11 @@ function create42(given = {}) {
   const tailX = p.work === "bar" ? workEnd + 0.14 : rng.range(0.5, 0.62);
   iron.push([withTone(buildBlock([0.24, 0.05, 0.26], [tailX, bedTop + 0.025, 0]), ironTone(0.12, 0)), FIXED13]);
   iron.push([withTone(buildBlock([0.2, axisY - bedTop - 0.02, 0.17], [tailX, bedTop + 0.05 + (axisY - bedTop - 0.05) / 2, 0], [0, 0, 0], { taper: 0.15 }), ironTone(0.1, 0.02)), FIXED13]);
-  iron.push([withTone(plain(new THREE50.CylinderGeometry(0.06, 0.06, 0.22, 10)).rotateZ(Math.PI / 2).translate(tailX + 0.01, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.15 : -0.05), FIXED13]);
+  iron.push([withTone(plain(new THREE61.CylinderGeometry(0.06, 0.06, 0.22, 10)).rotateZ(Math.PI / 2).translate(tailX + 0.01, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.15 : -0.05), FIXED13]);
   const quillEnd = p.work === "bar" ? workEnd + 0.01 : tailX - 0.22;
-  bronze.push([withTone(plain(new THREE50.CylinderGeometry(0.03, 0.03, tailX - 0.1 - quillEnd, 8)).rotateZ(Math.PI / 2).translate((tailX - 0.1 + quillEnd) / 2, axisY, 0), 0.2), FIXED13]);
-  bronze.push([withTone(plain(new THREE50.ConeGeometry(0.03, 0.04, 6)).rotateZ(Math.PI / 2).translate(quillEnd - 0.02, axisY, 0), 0.5), FIXED13]);
-  const tailWheel = new THREE50.Vector3(tailX + 0.17, axisY, 0);
+  bronze.push([withTone(plain(new THREE61.CylinderGeometry(0.03, 0.03, tailX - 0.1 - quillEnd, 8)).rotateZ(Math.PI / 2).translate((tailX - 0.1 + quillEnd) / 2, axisY, 0), 0.2), FIXED13]);
+  bronze.push([withTone(plain(new THREE61.ConeGeometry(0.03, 0.04, 6)).rotateZ(Math.PI / 2).translate(quillEnd - 0.02, axisY, 0), 0.5), FIXED13]);
+  const tailWheel = new THREE61.Vector3(tailX + 0.17, axisY, 0);
   bronze.push([withTone(beam([tailX + 0.11, axisY, 0], [tailWheel.x, axisY, 0], PX * 0.6, PX * 0.6, Math.PI / 4), 0.1), FIXED13]);
   bronze.push([withTone(ring({ radius: 0.065, height: 0.016, thickness: 0.016, segments: 12 }).rotateZ(Math.PI / 2).translate(tailWheel.x + 8e-3, axisY, 0), 0.3), TAIL_WHEEL]);
   for (let k = 0; k < 4; k++) {
@@ -13142,28 +15633,28 @@ function create42(given = {}) {
   const knobA = 0.4;
   bronze.push([withTone(beam([tailWheel.x, axisY + Math.cos(knobA) * 0.07, Math.sin(knobA) * 0.07], [tailWheel.x + 0.06, axisY + Math.cos(knobA) * 0.07, Math.sin(knobA) * 0.07], 0.022, 0.022), -0.5), TAIL_WHEEL]);
   const beltX = headX0 - 0.03 - 0.05 - 0.02;
-  const motor = new THREE50.Vector3(beltX + 0.13, 0.2, 0);
+  const motor = new THREE61.Vector3(beltX + 0.13, 0.2, 0);
   iron.push([withTone(buildBlock([0.24, 0.05, 0.3], [motor.x, 0.025, 0]), ironTone(0, -0.15)), FIXED13]);
   for (const s of [-1, 1]) iron.push([withTone(buildBlock([0.03, 0.26, 0.24], [motor.x + s * 0.1, 0.15, 0], [0, 0, 0], { taper: 0.2 }), ironTone(0.1, 0)), FIXED13]);
   for (let k = 0; k < 5; k++) {
-    bronze.push([withTone(plain(new THREE50.CylinderGeometry(0.085, 0.085, 0.03, 12)).rotateZ(Math.PI / 2).translate(motor.x - 0.068 + k * 0.034, motor.y, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.55 : k % 2 ? 0.25 : 0.05), FIXED13]);
+    bronze.push([withTone(plain(new THREE61.CylinderGeometry(0.085, 0.085, 0.03, 12)).rotateZ(Math.PI / 2).translate(motor.x - 0.068 + k * 0.034, motor.y, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.55 : k % 2 ? 0.25 : 0.05), FIXED13]);
   }
   const driveR = 0.05;
-  const drive = new THREE50.Vector3(beltX, motor.y, 0);
+  const drive = new THREE61.Vector3(beltX, motor.y, 0);
   bronze.push([withTone(beam([beltX - 0.02, motor.y, 0], [motor.x - 0.1, motor.y, 0], PX * 0.6, PX * 0.6, Math.PI / 4), 0.1), FIXED13]);
-  bronze.push([withTone(plain(new THREE50.CylinderGeometry(driveR, driveR, 0.045, 10)).rotateZ(Math.PI / 2).translate(drive.x, drive.y, drive.z), (x, y, z, nx) => Math.abs(nx) > 0.5 ? 0 : 0.2), DRIVE]);
+  bronze.push([withTone(plain(new THREE61.CylinderGeometry(driveR, driveR, 0.045, 10)).rotateZ(Math.PI / 2).translate(drive.x, drive.y, drive.z), (x, y, z, nx) => Math.abs(nx) > 0.5 ? 0 : 0.2), DRIVE]);
   bronze.push([buildQuads([{ position: [drive.x - 0.023, drive.y + driveR * 0.55, 0], size: [PX * 0.7, PX * 0.7], normal: [-1, 0, 0], tone: 0.8 }]), DRIVE]);
-  const upper = new THREE50.Vector3(beltX, axisY, 0);
+  const upper = new THREE61.Vector3(beltX, axisY, 0);
   const lower = drive.clone();
   const beltSegments = [];
   const strand = (side) => {
     const r1 = steps[1] + 6e-3, r2 = driveR + 6e-3;
-    const a = upper.clone().add(new THREE50.Vector3(0, 0, side * r1));
-    const b = lower.clone().add(new THREE50.Vector3(0, 0, side * r2));
+    const a = upper.clone().add(new THREE61.Vector3(0, 0, side * r1));
+    const b = lower.clone().add(new THREE61.Vector3(0, 0, side * r2));
     const n = 10;
     for (let i = 0; i < n; i++) {
       const q0 = a.clone().lerp(b, i / n), q1 = a.clone().lerp(b, (i + 1) / n);
-      const g = beam(q0, q1, 0.035, 0.012, 0, new THREE50.Vector3(1, 0, 0));
+      const g = beam(q0, q1, 0.035, 0.012, 0, new THREE61.Vector3(1, 0, 0));
       leather.push(g);
       beltSegments.push({ geometry: g, order: side > 0 ? i : n - 1 - i });
     }
@@ -13174,15 +15665,15 @@ function create42(given = {}) {
     const n = 6;
     for (let i = 0; i < n; i++) {
       const t0 = a0 + (a1 - a0) * i / n, t1 = a0 + (a1 - a0) * (i + 1) / n;
-      const q0 = new THREE50.Vector3(c.x, c.y + Math.sin(t0) * r, c.z + Math.cos(t0) * r);
-      const q1 = new THREE50.Vector3(c.x, c.y + Math.sin(t1) * r, c.z + Math.cos(t1) * r);
-      const g = beam(q0, q1, 0.035, 0.012, 0, new THREE50.Vector3(1, 0, 0));
+      const q0 = new THREE61.Vector3(c.x, c.y + Math.sin(t0) * r, c.z + Math.cos(t0) * r);
+      const q1 = new THREE61.Vector3(c.x, c.y + Math.sin(t1) * r, c.z + Math.cos(t1) * r);
+      const g = beam(q0, q1, 0.035, 0.012, 0, new THREE61.Vector3(1, 0, 0));
       leather.push(g);
       beltSegments.push({ geometry: g, order: i });
     }
   };
   arc(upper, steps[1] + 6e-3, 0, Math.PI);
-  arc(new THREE50.Vector3(lower.x, lower.y, lower.z), driveR + 6e-3, Math.PI, Math.PI * 2);
+  arc(new THREE61.Vector3(lower.x, lower.y, lower.z), driveR + 6e-3, Math.PI, Math.PI * 2);
   const chips = [];
   for (let i = 0; i < rng.int(10, 18); i++) {
     const inTray = rng.chance(0.7);
@@ -13192,15 +15683,15 @@ function create42(given = {}) {
   }
   bronze.push([buildQuads(chips), FIXED13]);
   const sorted = (list) => [...list.filter(([, k]) => k === FIXED13), ...list.filter(([, k]) => k !== FIXED13)];
-  const group = new THREE50.Group();
-  group.name = meta43.name;
-  const ironMesh = new THREE50.Mesh(mergeParts(iron).geometry, metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.05, seed: p.seed % 97 }));
+  const group = new THREE61.Group();
+  group.name = meta57.name;
+  const ironMesh = new THREE61.Mesh(mergeParts(iron).geometry, metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.05, seed: p.seed % 97 }));
   ironMesh.name = "iron";
   const bronzeMerged = mergeParts(sorted(bronze));
-  const bronzeMesh = new THREE50.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
+  const bronzeMesh = new THREE61.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
   bronzeMesh.name = "bronze";
   const beltGeometry = mergeParts(leather.map((g) => [withTone(g, 0), FIXED13])).geometry;
-  const beltMesh = new THREE50.Mesh(beltGeometry, createToonMaterial({ ramp: ["#120c08", "#2b1d14", "#4a3424", "#6e4f36"], ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, id: 32 }));
+  const beltMesh = new THREE61.Mesh(beltGeometry, createToonMaterial({ ramp: ["#120c08", "#2b1d14", "#4a3424", "#6e4f36"], ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, id: 32 }));
   beltMesh.name = "belt";
   for (const mesh of [ironMesh, bronzeMesh, beltMesh]) {
     mesh.castShadow = true;
@@ -13217,13 +15708,13 @@ function create42(given = {}) {
       offset += s.geometry.attributes.position.count;
     }
   }
-  const tmp = new THREE50.Matrix4();
+  const tmp = new THREE61.Matrix4();
   const turnX = (m, c, a) => m.makeTranslation(c.x, c.y, c.z).multiply(tmp.makeRotationX(a)).multiply(tmp.makeTranslation(-c.x, -c.y, -c.z));
   const lathe = {
     running: p.state === "running",
     angle: rng.range(0, Math.PI * 2),
     /** Où se tient l'opérateur (repère de l'asset), face au chariot. */
-    operator: new THREE50.Vector3(carriageX - 0.1, 0, 0.75),
+    operator: new THREE61.Vector3(carriageX - 0.1, 0, 0.75),
     setRunning(on) {
       lathe.running = !!on;
     }
@@ -13257,32 +15748,32 @@ function create42(given = {}) {
     baseUpdate(force);
   };
   group.userData.lathe = lathe;
-  group.userData.asset = { id: meta43.id, params: p };
+  group.userData.asset = { id: meta57.id, params: p };
   return group;
 }
 
 // src/assets/props/machines/oil-drum.js
 var oil_drum_exports = {};
 __export(oil_drum_exports, {
-  create: () => create43,
+  create: () => create58,
   dispose: () => disposeObject,
-  meta: () => meta44,
+  meta: () => meta58,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE51 from "three";
+import * as THREE62 from "three";
 var CONTENTS3 = { oil: "Huile (coulures noires)", electrolyte: "\xC9lectrolyte (vert-de-gris, bandeau rouge)" };
-var POSES4 = { standing: "Debout", lying: "Couch\xE9 sur cales, robinet et bac", pallet: "Trois f\xFBts sur une palette" };
+var POSES5 = { standing: "Debout", lying: "Couch\xE9 sur cales, robinet et bac", pallet: "Trois f\xFBts sur une palette" };
 var SKINS = {
   oil: { ramp: ["#1c1d26", "#2f323d", "#4a4e5a", "#727782"], ink: "#101118", steps: [0.3, 0.52, 0.76] },
   electrolyte: { ramp: ["#8e2219", "#17251f", "#2a463e", "#466c60", "#8fb3a0"], ink: "#0c1411", steps: [0.03, 0.3, 0.52, 0.8] }
 };
-var params44 = {
+var params58 = {
   seed: seedParam("Change les bosses, les coulures, le ton de la t\xF4le et le tour du f\xFBt (place de la bonde et de la plaque)."),
   content: choiceParam("Contenu", CONTENTS3, "Huile (t\xF4le grise, coulures noires) ou \xE9lectrolyte (t\xF4le vert-de-gris, cro\xFBtes p\xE2les, bandeau rouge)."),
-  pose: choiceParam("Pose", POSES4, "Un f\xFBt debout, un f\xFBt couch\xE9 sur cales avec robinet et bac d'\xE9gouttage, ou trois f\xFBts sur une palette.")
+  pose: choiceParam("Pose", POSES5, "Un f\xFBt debout, un f\xFBt couch\xE9 sur cales avec robinet et bac d'\xE9gouttage, ou trois f\xFBts sur une palette.")
 };
-var meta44 = {
+var meta58 = {
   id: "props/machines/oil-drum",
   name: "F\xFBt d'huile",
   nameEn: "Oil drum",
@@ -13338,7 +15829,7 @@ var meta44 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre du f\xFBt (ou de la palette) ; couch\xE9, l'axe suit x et le robinet regarde +x",
   footprint: { radius: 0.8, height: 0.96 },
   animated: [],
-  params: params44,
+  params: params58,
   variants: [
     { id: "oil", name: "Huile, debout", params: {} },
     { id: "electrolyte", name: "\xC9lectrolyte, debout", params: { content: "electrolyte" } },
@@ -13349,10 +15840,10 @@ var meta44 = {
 var RADIUS = 0.25;
 var HEIGHT2 = 0.8;
 var BAND4 = 1 / 16;
-var lit3 = (t = 0) => (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.14 : ny < -0.5 ? -0.3 : 0);
+var lit4 = (t = 0) => (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.14 : ny < -0.5 ? -0.3 : 0);
 function drum(rng, content, skin, copper, { spin = 0, tap = false } = {}) {
   const parts = { skin: [], copper: [] };
-  const body = plain(new THREE51.CylinderGeometry(RADIUS, RADIUS, HEIGHT2, 16, 8, true));
+  const body = plain(new THREE62.CylinderGeometry(RADIUS, RADIUS, HEIGHT2, 16, 8, true));
   body.translate(0, HEIGHT2 / 2, 0);
   const dents = Array.from({ length: rng.int(0, 3) }, () => ({ a: rng.range(0, Math.PI * 2), y: rng.range(0.15, 0.65), depth: rng.range(0.012, 0.03) }));
   const pos = body.attributes.position;
@@ -13370,16 +15861,16 @@ function drum(rng, content, skin, copper, { spin = 0, tap = false } = {}) {
   body.computeVertexNormals();
   const t0 = rng.range(-0.07, 0.07);
   parts.skin.push(withTone(body, (x, y) => t0 + 0.06 + (y > HEIGHT2 - 0.12 ? -0.06 : 0)));
-  parts.skin.push(withTone(plain(new THREE51.CylinderGeometry(RADIUS - 0.012, RADIUS - 0.012, 0.012, 16)).translate(0, HEIGHT2 - 0.03, 0), t0 + 0.12));
-  parts.skin.push(withTone(plain(new THREE51.CylinderGeometry(RADIUS, RADIUS, 0.01, 16)).translate(0, 5e-3, 0), -0.3));
+  parts.skin.push(withTone(plain(new THREE62.CylinderGeometry(RADIUS - 0.012, RADIUS - 0.012, 0.012, 16)).translate(0, HEIGHT2 - 0.03, 0), t0 + 0.12));
+  parts.skin.push(withTone(plain(new THREE62.CylinderGeometry(RADIUS, RADIUS, 0.01, 16)).translate(0, 5e-3, 0), -0.3));
   for (const [y, h] of [[HEIGHT2 - BAND4 / 2, BAND4], [HEIGHT2 * 0.33, BAND4 * 0.8], [HEIGHT2 * 0.67, BAND4 * 0.8]]) {
     parts.copper.push(withTone(ring({ radius: RADIUS - 4e-3, thickness: 0.016, height: h, y: y - h / 2, segments: 16 }), (x, yy, z, nx, ny) => ny > 0.5 ? 0.15 : ny < -0.5 ? -0.3 : -0.05));
   }
   parts.copper.push(withTone(ring({ radius: RADIUS - 4e-3, thickness: 0.012, height: 0.03, y: 0, segments: 16 }), -0.25));
   const lid = HEIGHT2 - 0.024;
-  parts.copper.push(withTone(plain(new THREE51.CylinderGeometry(0.038, 0.04, 0.03, 8)).translate(0, lid + 0.015, 0.14), lit3(0.15)));
-  parts.copper.push(withTone(buildBlock([0.02, 0.012, 0.05], [0, lid + 0.034, 0.14]), lit3(0)));
-  parts.copper.push(withTone(plain(new THREE51.CylinderGeometry(0.02, 0.02, 0.022, 6)).translate(-0.06, lid + 0.011, -0.14), lit3(0.1)));
+  parts.copper.push(withTone(plain(new THREE62.CylinderGeometry(0.038, 0.04, 0.03, 8)).translate(0, lid + 0.015, 0.14), lit4(0.15)));
+  parts.copper.push(withTone(buildBlock([0.02, 0.012, 0.05], [0, lid + 0.034, 0.14]), lit4(0)));
+  parts.copper.push(withTone(plain(new THREE62.CylinderGeometry(0.02, 0.02, 0.022, 6)).translate(-0.06, lid + 0.011, -0.14), lit4(0.1)));
   const plateY = HEIGHT2 * 0.5;
   parts.copper.push(withTone(buildBlock([0.17, 0.11, 8e-3], [0, plateY, RADIUS + 4e-3]), 0.4));
   for (const [x, y] of [[-0.07, 0.04], [0.07, 0.04], [-0.07, -0.04], [0.07, -0.04]]) parts.copper.push(withTone(buildBlock([0.012, 0.012, 6e-3], [x, plateY + y, RADIUS + 0.011]), -0.4));
@@ -13401,61 +15892,61 @@ function drum(rng, content, skin, copper, { spin = 0, tap = false } = {}) {
     parts.skin.push(withTone(top, streakTone));
   }
   if (content === "electrolyte") {
-    const band = plain(new THREE51.CylinderGeometry(RADIUS + 4e-3, RADIUS + 4e-3, 0.07, 16, 1, true, 0.55, Math.PI * 2 - 1.1));
+    const band = plain(new THREE62.CylinderGeometry(RADIUS + 4e-3, RADIUS + 4e-3, 0.07, 16, 1, true, 0.55, Math.PI * 2 - 1.1));
     band.translate(0, HEIGHT2 * 0.5 + 0, 0);
     parts.skin.push(withTone(band, -3));
   }
   if (tap) {
-    parts.copper.push(withTone(plain(new THREE51.CylinderGeometry(0.018, 0.018, 0.07, 6)).translate(0.17, HEIGHT2 + 0.025, 0), lit3(0.2)));
-    parts.copper.push(withTone(buildBlock([0.07, 0.03, 0.03], [0.2, HEIGHT2 + 0.06, 0]), lit3(0.2)));
-    parts.copper.push(withTone(buildBlock([0.014, 0.014, 0.09], [0.17, HEIGHT2 + 0.075, 0]), lit3(0.35)));
+    parts.copper.push(withTone(plain(new THREE62.CylinderGeometry(0.018, 0.018, 0.07, 6)).translate(0.17, HEIGHT2 + 0.025, 0), lit4(0.2)));
+    parts.copper.push(withTone(buildBlock([0.07, 0.03, 0.03], [0.2, HEIGHT2 + 0.06, 0]), lit4(0.2)));
+    parts.copper.push(withTone(buildBlock([0.014, 0.014, 0.09], [0.17, HEIGHT2 + 0.075, 0]), lit4(0.35)));
   }
-  const m = new THREE51.Matrix4().makeRotationY(spin);
+  const m = new THREE62.Matrix4().makeRotationY(spin);
   for (const g of parts.skin) skin.push(g.applyMatrix4(m));
   for (const g of parts.copper) copper.push(g.applyMatrix4(m));
 }
-function create43(given = {}) {
-  const p = resolveParams(meta44.params, given);
+function create58(given = {}) {
+  const p = resolveParams(meta58.params, given);
   const rng = createRng(p.seed * 3313 + 97);
   const skin = [], copper = [], wood = [];
   const drums = [];
-  const group = new THREE51.Group();
-  group.name = meta44.name;
+  const group = new THREE62.Group();
+  group.name = meta58.name;
   const place = (list, m) => list.map((g) => g.applyMatrix4(m));
   if (p.pose === "lying") {
     const s = [], c = [];
     drum(rng, p.content, s, c, { tap: true });
-    const m = new THREE51.Matrix4().makeTranslation(-HEIGHT2 / 2, RADIUS + 0.06, 0).multiply(new THREE51.Matrix4().makeRotationZ(-Math.PI / 2)).multiply(new THREE51.Matrix4().makeRotationY(rng.range(-0.15, 0.15)));
+    const m = new THREE62.Matrix4().makeTranslation(-HEIGHT2 / 2, RADIUS + 0.06, 0).multiply(new THREE62.Matrix4().makeRotationZ(-Math.PI / 2)).multiply(new THREE62.Matrix4().makeRotationY(rng.range(-0.15, 0.15)));
     skin.push(...place(s, m));
     copper.push(...place(c, m));
     for (const x of [-0.24, 0.24]) {
-      for (const sz of [-1, 1]) wood.push(withTone(buildBlock([0.12, 0.1, 0.12], [x, 0.05, sz * 0.17], [0, 0, 0]), lit3(rng.range(-0.08, 0.08))));
-      wood.push(withTone(buildBlock([0.1, 0.03, 0.44], [x, 0.015, 0]), lit3(-0.1)));
+      for (const sz of [-1, 1]) wood.push(withTone(buildBlock([0.12, 0.1, 0.12], [x, 0.05, sz * 0.17], [0, 0, 0]), lit4(rng.range(-0.08, 0.08))));
+      wood.push(withTone(buildBlock([0.1, 0.03, 0.44], [x, 0.015, 0]), lit4(-0.1)));
     }
     const tapX = HEIGHT2 / 2 + 0.08;
     copper.push(withTone(buildBlock([0.3, 0.05, 0.36], [tapX + 0.02, 0.025, 0]), (x, y, z, nx, ny) => ny > 0.5 ? -0.6 : -0.2));
     for (const [w, d, dx, dz] of [[0.3, 0.012, 0, 0.174], [0.3, 0.012, 0, -0.174], [0.012, 0.36, 0.144, 0], [0.012, 0.36, -0.144, 0]]) {
-      copper.push(withTone(buildBlock([w, 0.07, d], [tapX + 0.02 + dx, 0.035, dz]), lit3(-0.05)));
+      copper.push(withTone(buildBlock([w, 0.07, d], [tapX + 0.02 + dx, 0.035, dz]), lit4(-0.05)));
     }
     skin.push(withTone(buildBlock([0.2, 4e-3, 0.24], [tapX + 0.02, 0.052, 0]), p.content === "oil" ? -0.95 : -0.55));
-    drums.push({ center: new THREE51.Vector3(0, RADIUS + 0.06, 0), axis: new THREE51.Vector3(1, 0, 0) });
-    group.userData.tap = new THREE51.Vector3(tapX, RADIUS + 0.06 - 0.2, 0);
+    drums.push({ center: new THREE62.Vector3(0, RADIUS + 0.06, 0), axis: new THREE62.Vector3(1, 0, 0) });
+    group.userData.tap = new THREE62.Vector3(tapX, RADIUS + 0.06 - 0.2, 0);
   } else if (p.pose === "pallet") {
-    for (const z of [-0.42, 0, 0.42]) wood.push(withTone(buildBlock([1.2, 0.09, 0.1], [0, 0.045, z]), lit3(-0.15)));
-    for (let i = 0; i < 7; i++) wood.push(withTone(buildBlock([0.14, 0.025, 1], [-0.54 + i * 0.18, 0.1025, 0]), lit3((i % 2 ? 0.08 : -0.06) + rng.range(-0.05, 0.05))));
+    for (const z of [-0.42, 0, 0.42]) wood.push(withTone(buildBlock([1.2, 0.09, 0.1], [0, 0.045, z]), lit4(-0.15)));
+    for (let i = 0; i < 7; i++) wood.push(withTone(buildBlock([0.14, 0.025, 1], [-0.54 + i * 0.18, 0.1025, 0]), lit4((i % 2 ? 0.08 : -0.06) + rng.range(-0.05, 0.05))));
     const top = 0.115;
     const spots = [[-0.29, -0.2], [0.29, -0.2], [rng.range(-0.1, 0.1), 0.25]];
     for (const [x, z] of spots) {
       const s = [], c = [];
       drum(rng, p.content, s, c, { spin: rng.range(-0.7, 0.7) });
-      const m = new THREE51.Matrix4().makeTranslation(x, top, z);
+      const m = new THREE62.Matrix4().makeTranslation(x, top, z);
       skin.push(...place(s, m));
       copper.push(...place(c, m));
-      drums.push({ center: new THREE51.Vector3(x, top, z), axis: new THREE51.Vector3(0, 1, 0) });
+      drums.push({ center: new THREE62.Vector3(x, top, z), axis: new THREE62.Vector3(0, 1, 0) });
     }
   } else {
     drum(rng, p.content, skin, copper, { spin: rng.range(-0.6, 0.6) });
-    drums.push({ center: new THREE51.Vector3(), axis: new THREE51.Vector3(0, 1, 0) });
+    drums.push({ center: new THREE62.Vector3(), axis: new THREE62.Vector3(0, 1, 0) });
   }
   const look = SKINS[p.content];
   const meshes = [
@@ -13468,36 +15959,36 @@ function create43(given = {}) {
       material.dispose();
       continue;
     }
-    const mesh = new THREE51.Mesh(mergeToned(list), material);
+    const mesh = new THREE62.Mesh(mergeToned(list), material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
   group.userData.drums = drums;
-  group.userData.asset = { id: meta44.id, params: p };
+  group.userData.asset = { id: meta58.id, params: p };
   return group;
 }
 
 // src/assets/props/tools/anvil.js
 var anvil_exports = {};
 __export(anvil_exports, {
-  create: () => create44,
+  create: () => create59,
   dispose: () => disposeObject,
-  meta: () => meta45,
+  meta: () => meta59,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE52 from "three";
+import * as THREE63 from "three";
 var KINDS9 = {
   stump: "Enclume sur souche (Atelier)",
   "test-block": "Bloc d'essai (salle 4, capteurs)"
 };
-var params45 = {
+var params59 = {
   seed: seedParam("Change l'orientation de l'enclume, la souche (hauteur, cernes, fente), les \xE9caillures, le marteau ; pour le bloc, les marques de coups et le bouquet de c\xE2bles."),
   kind: choiceParam("Mod\xE8le", KINDS9, "Enclume de forge sur sa souche, ou bloc d'enclume d'essai sur dalle, bard\xE9 de capteurs (salle 4).")
 };
-var meta45 = {
+var meta59 = {
   id: "props/tools/anvil",
   name: "Enclume",
   nameEn: "Anvil",
@@ -13556,20 +16047,20 @@ var meta45 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de la souche (ou de la dalle) ; le bec de l'enclume pointe vers +x avant la rotation de la graine",
   footprint: { radius: 1.05, height: 1.05 },
   animated: [],
-  params: params45,
+  params: params59,
   variants: [
     { id: "stump", name: "Sur souche", params: {} },
     { id: "test-block", name: "Bloc d'essai", params: { kind: "test-block" } }
   ]
 };
-function create44(given = {}) {
-  const p = resolveParams(meta45.params, given);
+function create59(given = {}) {
+  const p = resolveParams(meta59.params, given);
   const rng = createRng(p.seed * 7919 + 449);
-  const group = new THREE52.Group();
-  group.name = meta45.name;
+  const group = new THREE63.Group();
+  group.name = meta59.name;
   if (p.kind === "test-block") buildTestBlock(group, rng, p);
   else buildStump(group, rng, p);
-  group.userData.asset = { id: meta45.id, params: p };
+  group.userData.asset = { id: meta59.id, params: p };
   return group;
 }
 function anvilBody(rng) {
@@ -13617,20 +16108,20 @@ function buildStump(group, rng, p) {
   for (const y of [0.1, H2 - 0.08]) iron.push(withTone(ring({ radius: R3 + 6e-3 + (y < 0.2 ? 0.012 : 0), height: 0.04, y, thickness: 0.016, segments: sides }), (x, yy, z, nx, ny) => ny > 0.5 ? 0.2 : 0.02));
   const body = anvilBody(rng);
   const yaw = rng.range(-0.35, 0.35);
-  const m = new THREE52.Matrix4().makeRotationY(yaw).setPosition(0, H2, 0);
+  const m = new THREE63.Matrix4().makeRotationY(yaw).setPosition(0, H2, 0);
   for (const g of body.parts) iron.push(g.applyMatrix4(m));
-  group.userData.strike = new THREE52.Vector3(-0.05, H2 + body.top, 0).applyMatrix4(new THREE52.Matrix4().makeRotationY(yaw));
+  group.userData.strike = new THREE63.Vector3(-0.05, H2 + body.top, 0).applyMatrix4(new THREE63.Matrix4().makeRotationY(yaw));
   group.userData.surface = { y: H2 + body.top, size: [0.5, 0.14] };
   if (rng.chance(0.7)) {
     const a = rng.range(0, Math.PI * 2);
-    const foot = new THREE52.Vector3(Math.cos(a) * (R3 + 0.22), 0, Math.sin(a) * (R3 + 0.22));
-    const lean = new THREE52.Vector3(Math.cos(a) * (R3 + 0.02), H2 - 0.08, Math.sin(a) * (R3 + 0.02));
-    wood.push(withTone(beam(foot.clone().add(new THREE52.Vector3(0, 0.06, 0)), lean, 0.035, 0.03), 0.45));
+    const foot = new THREE63.Vector3(Math.cos(a) * (R3 + 0.22), 0, Math.sin(a) * (R3 + 0.22));
+    const lean = new THREE63.Vector3(Math.cos(a) * (R3 + 0.02), H2 - 0.08, Math.sin(a) * (R3 + 0.02));
+    wood.push(withTone(beam(foot.clone().add(new THREE63.Vector3(0, 0.06, 0)), lean, 0.035, 0.03), 0.45));
     const head = buildBlock([0.15, 0.06, 0.06], [0, 0, 0]);
-    head.applyMatrix4(new THREE52.Matrix4().makeRotationY(-a + Math.PI / 2).setPosition(foot.x, 0.04, foot.z));
+    head.applyMatrix4(new THREE63.Matrix4().makeRotationY(-a + Math.PI / 2).setPosition(foot.x, 0.04, foot.z));
     iron.push(withTone(head, (x, y, z, nx, ny) => ny > 0.5 ? 0.25 : -0.1));
   }
-  const woodMesh = new THREE52.Mesh(mergeToned(wood), createToonMaterial({
+  const woodMesh = new THREE63.Mesh(mergeToned(wood), createToonMaterial({
     ramp: ["#2a1a17", "#4a2f24", "#71492f", "#9a6a42"],
     ink: WOODS.walnut.ink,
     steps: [0.28, 0.5, 0.76],
@@ -13642,7 +16133,7 @@ function buildStump(group, rng, p) {
     id: 20
   }));
   woodMesh.name = "stump";
-  const ironMesh = new THREE52.Mesh(mergeToned(iron), metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.04, seed: p.seed % 97 }));
+  const ironMesh = new THREE63.Mesh(mergeToned(iron), metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.04, seed: p.seed % 97 }));
   ironMesh.name = "anvil";
   for (const mesh of [woodMesh, ironMesh]) {
     mesh.castShadow = true;
@@ -13676,40 +16167,40 @@ function buildTestBlock(group, rng, p) {
   const sensors = [];
   for (let side = 0; side < 4; side++) {
     const a = side * Math.PI / 2;
-    const n = new THREE52.Vector3(Math.sin(a), 0, Math.cos(a));
-    const t = new THREE52.Vector3(Math.cos(a), 0, -Math.sin(a));
+    const n = new THREE63.Vector3(Math.sin(a), 0, Math.cos(a));
+    const t = new THREE63.Vector3(Math.cos(a), 0, -Math.sin(a));
     for (const u of [-0.15, 0.15]) {
-      const c = new THREE52.Vector3().addScaledVector(t, u).addScaledVector(n, B / 2).setY(SH + BH * (side % 2 ? 0.58 : 0.42));
+      const c = new THREE63.Vector3().addScaledVector(t, u).addScaledVector(n, B / 2).setY(SH + BH * (side % 2 ? 0.58 : 0.42));
       sensors.push({ c, n });
       steel.push(withTone(beam(c, c.clone().addScaledVector(n, 0.025), 0.07, 0.07), -0.35));
       quartz.push(withTone(beam(c.clone().addScaledVector(n, 0.02), c.clone().addScaledVector(n, 0.05), 0.05, 0.05), 0.9));
     }
   }
-  const out = rng.chance(0.5) ? new THREE52.Vector3(-1, 0, 0) : new THREE52.Vector3(0, 0, 1);
-  const knot = out.clone().multiplyScalar(S / 2 - 0.12).add(new THREE52.Vector3(out.z ? 0.3 : 0, SH + 0.03, out.x ? -0.3 : 0));
+  const out = rng.chance(0.5) ? new THREE63.Vector3(-1, 0, 0) : new THREE63.Vector3(0, 0, 1);
+  const knot = out.clone().multiplyScalar(S / 2 - 0.12).add(new THREE63.Vector3(out.z ? 0.3 : 0, SH + 0.03, out.x ? -0.3 : 0));
   const exit = knot.clone().addScaledVector(out, 0.16).setY(SH - 0.02);
   const floor = exit.clone().addScaledVector(out, 0.18).setY(0.02);
   sensors.forEach(({ c, n }, i) => {
     const tip = c.clone().addScaledVector(n, 0.05);
     const down = tip.clone().addScaledVector(n, 0.06).setY(SH + 0.02);
     const spread = (i - 3.5) * 0.012;
-    const k = knot.clone().add(new THREE52.Vector3(out.z ? spread : 0, 0, out.x ? spread : 0));
+    const k = knot.clone().add(new THREE63.Vector3(out.z ? spread : 0, 0, out.x ? spread : 0));
     quartz.push(withTone(cable([tip, tip.clone().addScaledVector(n, 0.05).setY(tip.y - 0.05), down, down.clone().lerp(k, 0.5), k], { radius: 0.012, sides: 3 }), -0.95));
   });
   quartz.push(withTone(cable([knot, exit, floor, floor.clone().addScaledVector(out, 0.12)], { radius: 0.035, sides: 5 }), -0.85));
   steel.push(withTone(ring({ radius: 0.036, height: 0.05, thickness: 0.012, segments: 6 }).translate(knot.x, knot.y - 0.025, knot.z), 0.1));
-  const stoneMesh = new THREE52.Mesh(mergeToned(stone), stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 }));
+  const stoneMesh = new THREE63.Mesh(mergeToned(stone), stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 }));
   stoneMesh.name = "slab";
-  const steelMesh = new THREE52.Mesh(mergeToned(steel), metalMaterial(METALS.iron, { id: 30, tone: true, grain: 0.03, seed: p.seed % 97 }));
+  const steelMesh = new THREE63.Mesh(mergeToned(steel), metalMaterial(METALS.iron, { id: 30, tone: true, grain: 0.03, seed: p.seed % 97 }));
   steelMesh.name = "block";
-  const quartzMesh = new THREE52.Mesh(mergeToned(quartz), createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.78], tone: true, crease: true, id: 31 }));
+  const quartzMesh = new THREE63.Mesh(mergeToned(quartz), createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.78], tone: true, crease: true, id: 31 }));
   quartzMesh.name = "sensors";
   for (const mesh of [stoneMesh, steelMesh, quartzMesh]) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  group.userData.strike = new THREE52.Vector3(0, top, 0);
+  group.userData.strike = new THREE63.Vector3(0, top, 0);
   group.userData.surface = { y: top, size: [B, B] };
   group.userData.sensors = sensors.map(({ c, n }) => c.clone().addScaledVector(n, 0.05));
 }
@@ -13729,22 +16220,22 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   const rng = createRng(seed * 4241 + 919);
   const r = ATELIER;
   const kit = new InteriorKit();
-  const group = new THREE53.Group();
+  const group = new THREE64.Group();
   group.name = "Atelier";
   const objects = [];
   const asleep = state === "asleep";
-  const turnY = new THREE53.Vector3(0, 1, 0);
+  const turnY = new THREE64.Vector3(0, 1, 0);
   const addBox = (x, z, rotY, [w, d, oz = 0], active = null) => {
     const c = Math.cos(rotY), s = Math.sin(rotY);
     const swap = Math.abs(s) > 0.5;
     colliders.add(x + s * oz, z + c * oz, (swap ? d : w) / 2, (swap ? w : d) / 2, active);
   };
-  const put = (key, x, z, rotY = 0, box2 = null, y = 0) => {
+  const put = (key, x, z, rotY = 0, box3 = null, y = 0) => {
     const index = kit.place(key, x, z, rotY, y);
-    if (box2) addBox(x, z, rotY, box2);
+    if (box3) addBox(x, z, rotY, box3);
     return index;
   };
-  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE53.Vector3(x, y, z));
+  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE64.Vector3(x, y, z));
   const light = (position, color, radius, strength, dust = 4) => sources.push({ position, color, radius, strength, dust });
   const SMALL = { castShadow: false };
   const SLAB = { castShadow: false };
@@ -13789,7 +16280,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
     put("pillar-west", r.x0, z, 0);
     put("pillar", r.x1, z, 0, [0.9, 0.9]);
   }
-  const bay = create3({ seed: seed * 31 + 41, model: "double", height: r.h, state: "open", glyphs: "dim" });
+  const bay = create26({ seed: seed * 31 + 41, model: "double", height: r.h, state: "open", glyphs: "dim" });
   bay.position.set(NORTH_BAY, 0, r.z0);
   group.add(bay);
   objects.push(bay);
@@ -13806,11 +16297,11 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   const FURNACE = { x: 18, z: -10.6 };
   const furnace = kit.model("furnace", coil_furnace_exports, { seed: seed + 941, state: asleep ? "standby" : "full" }, { castShadow: true });
   put("furnace", FURNACE.x, FURNACE.z, 0, [1.5, 1.5]);
-  const mouth = worldPoint(furnace.userData.lightPoint ?? new THREE53.Vector3(0, 0.6, 0.8), FURNACE.x, FURNACE.z, 0);
+  const mouth = worldPoint(furnace.userData.lightPoint ?? new THREE64.Vector3(0, 0.6, 0.8), FURNACE.x, FURNACE.z, 0);
   light(mouth, FORGE_GLOW.light, asleep ? 1.8 : 3.8, asleep ? 0.5 : 0.85, asleep ? 2 : 8);
   kit.model("anvil", anvil_exports, { seed: seed + 942, kind: "stump" }, SMALL);
   put("anvil", 18.3, -8.7, 0.35, [0.9, 0.7]);
-  const hoistObject = create41({
+  const hoistObject = create56({
     seed: seed + 943,
     model: "beam-hoist",
     rails: "off",
@@ -13837,7 +16328,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   put("drums", 26, -10.95, 0.25, [1.3, 1.3]);
   counts.furniture += 2;
   const GANTRY = { x: 22.6, z: -8 };
-  const gantryObject = create41({ seed: seed + 961, model: "gantry", load: "crate", lift: 0.25, trolley: 0.5, state: asleep ? "idle" : "loop" });
+  const gantryObject = create56({ seed: seed + 961, model: "gantry", load: "crate", lift: 0.25, trolley: 0.5, state: asleep ? "idle" : "loop" });
   gantryObject.position.set(GANTRY.x, 0, GANTRY.z);
   group.add(gantryObject);
   objects.push(gantryObject);
@@ -13851,7 +16342,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   const top = bench.userData.surface?.y ?? 0.92;
   const lamp = kit.model("bench-lamp", articulated_lamp_exports, { seed: seed + 972, kind: "workshop", mount: "clamp", state: asleep ? "off" : "lit" }, { castShadow: false });
   put("bench-lamp", BENCH.x + 1, BENCH.z - 0.43, Math.PI, null, top);
-  if (!asleep) light(worldPoint(lamp.userData.lightPoint ?? new THREE53.Vector3(0, 0.6, 0.3), BENCH.x + 1, BENCH.z - 0.43, Math.PI, top).add(new THREE53.Vector3(0, -0.35, 0)), AMBER3, 2.6, 0.6, 3);
+  if (!asleep) light(worldPoint(lamp.userData.lightPoint ?? new THREE64.Vector3(0, 0.6, 0.3), BENCH.x + 1, BENCH.z - 0.43, Math.PI, top).add(new THREE64.Vector3(0, -0.35, 0)), AMBER3, 2.6, 0.6, 3);
   kit.model("stool", bronze_stool_exports, { seed: seed + 974, model: "workshop" }, SMALL);
   put("stool", BENCH.x + 1.6, BENCH.z + 0.3, rng.range(0, 1), [0.45, 0.45]);
   counts.furniture += 3;
@@ -13862,7 +16353,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   put("prints", east, -7, -HALF_PI2, [2, 0.55, 0.27]);
   const table = kit.model("light-table", light_table_exports, { seed: seed + 983, state: asleep ? "off" : "on", tilt: 12 }, SMALL);
   put("light-table", east - 0.55, -4.9, -HALF_PI2, [1.5, 1]);
-  if (!asleep) light(worldPoint(table.userData.lightPoint ?? new THREE53.Vector3(0, 1, 0), east - 0.55, -4.9, -HALF_PI2), GLOWS.amber.ramp[3], 2, 0.45, 2);
+  if (!asleep) light(worldPoint(table.userData.lightPoint ?? new THREE64.Vector3(0, 1, 0), east - 0.55, -4.9, -HALF_PI2), GLOWS.amber.ramp[3], 2, 0.45, 2);
   kit.model("watchmaker", workbench_exports, { seed: seed + 984, kind: "watchmaker" }, SMALL);
   put("watchmaker", east - 0.4, -3.05, -HALF_PI2, [1.2, 0.75]);
   put("stool", east - 1.3, -3, HALF_PI2 + rng.range(-0.3, 0.3), [0.45, 0.45]);
@@ -13882,8 +16373,8 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   for (const [x, z] of [[18, -7], [24, -5]]) {
     put("lamp", x, z, 0);
     hooks.add(`${x},${z}`);
-    const p = hanging.userData.lightPoint ?? new THREE53.Vector3(0, 3.2, 0);
-    if (!asleep) light(new THREE53.Vector3(x + p.x, p.y - 0.8, z + p.z), AMBER3, 4.4, 0.6, 6);
+    const p = hanging.userData.lightPoint ?? new THREE64.Vector3(0, 3.2, 0);
+    if (!asleep) light(new THREE64.Vector3(x + p.x, p.y - 0.8, z + p.z), AMBER3, 4.4, 0.6, 6);
     counts.lamps += 1;
   }
   kit.build();
@@ -13929,18 +16420,18 @@ function mergeRuns(groups) {
 }
 
 // src/worlds/ancient-complex-gallery.js
-import * as THREE58 from "three";
+import * as THREE69 from "three";
 
 // src/assets/buildings/structure/gallery-bay.js
 var gallery_bay_exports = {};
 __export(gallery_bay_exports, {
-  create: () => create45,
+  create: () => create60,
   dispose: () => disposeObject,
-  meta: () => meta46,
+  meta: () => meta60,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE54 from "three";
+import * as THREE65 from "three";
 var DEPTH7 = 0.6;
 var LENGTH = 4;
 var BAND5 = { y0: 1, y1: 1.25 };
@@ -13954,7 +16445,7 @@ var OPENINGS3 = { none: "Mur plein", door: "Baie de porte au milieu" };
 var GRIMES = { clean: "Propre", dusty: "Poussi\xE9reuse", stained: "Tach\xE9e (coulures, suie)" };
 var GLYPHS4 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
 var LEVELS5 = { lit: 2, dim: 1, off: 0 };
-var params46 = {
+var params60 = {
   seed: seedParam("Change l'appareil des murs et de la vo\xFBte, les glyphes du bandeau, le trac\xE9 des c\xE2bles, la place des coulures et des \xE9caillures."),
   model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS16).map(([k, v]) => [k, v.label])), "Trav\xE9e de la Grande Galerie, ou module de couloir de liaison (plus \xE9troit, plus bas, sans bandeau)."),
   part: choiceParam("Partie", PARTS, "La trav\xE9e en coupe (mur du fond et demi-vo\xFBte, pour voir l'int\xE9rieur), la trav\xE9e enti\xE8re, un mur seul (origine au pied du mur, face vers +z) ou la vo\xFBte seule : les mondes posent murs et vo\xFBte \xE0 part pour la vue en coupe."),
@@ -13965,7 +16456,7 @@ var params46 = {
   glow: glowParam("Couleur des glyphes (ambre partout ; rouge en alerte)."),
   stone: stoneParam("Pierre des murs et de la vo\xFBte.", { only: ["blackBasalt", "smoked"] })
 };
-var meta46 = {
+var meta60 = {
   id: "buildings/structure/gallery-bay",
   name: "Trav\xE9e de galerie",
   nameEn: "Gallery bay",
@@ -14015,17 +16506,17 @@ var meta46 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; trav\xE9e (enti\xE8re ou en coupe) et vo\xFBte : origine au sol, au milieu de la trav\xE9e, la galerie file selon x (de \u22122 \xE0 +2), les murs de part et d'autre en z ; mur seul : origine au sol au milieu du mur (axe du mur), face vers +z, comme le module de mur",
   footprint: { radius: 3.3, height: 6.1 },
   animated: [],
-  params: params46,
+  params: params60,
   variants: [
-    ...variantsOf("model", params46.model),
+    ...variantsOf("model", params60.model),
     { id: "door", name: "Galerie, baie de porte", params: { opening: "door" } },
     { id: "bay", name: "Trav\xE9e enti\xE8re (ferm\xE9e)", params: { part: "bay", grime: "dusty" } },
     { id: "wall", name: "Mur seul", params: { part: "wall", opening: "door", grime: "stained" } },
     { id: "vault", name: "Vo\xFBte seule", params: { part: "vault" } }
   ]
 };
-function create45(given = {}) {
-  const p = resolveParams(meta46.params, given);
+function create60(given = {}) {
+  const p = resolveParams(meta60.params, given);
   const spec = MODELS16[p.model];
   const stone = STONES[p.stone];
   const W4 = spec.width;
@@ -14063,7 +16554,7 @@ function create45(given = {}) {
         glow.push(strip);
       }
     }
-    metal.push(withTone(buildBlock([0.3, spring - 0.14, 0.07], [ribX2, (spring - 0.14) / 2, front2 + 0.035]), (x, y) => -0.12 * THREE54.MathUtils.smoothstep(y, 0, 0.6) + 0.02));
+    metal.push(withTone(buildBlock([0.3, spring - 0.14, 0.07], [ribX2, (spring - 0.14) / 2, front2 + 0.035]), (x, y) => -0.12 * THREE65.MathUtils.smoothstep(y, 0, 0.6) + 0.02));
     metal.push(withTone(buildBlock([0.36, 0.12, 0.11], [ribX2, 0.06, front2 + 0.055]), -0.1));
     for (const dx of [-0.09, 0.09]) metal.push(withTone(rivetRow([ribX2 + dx, 0.4, front2 + 0.07], [ribX2 + dx, spring - 0.3, front2 + 0.07], { spacing: 0.4 }), 0.3));
     spec.trays.forEach((y, t) => {
@@ -14128,7 +16619,7 @@ function create45(given = {}) {
     const arch = arcBlock({ r0: R3 - 0.07, r1: R3 + 0.02, a0: arc[0], a1: arc[1], z0: -0.15, z1: 0.15, segments: half ? 8 : 16 });
     arch.rotateY(-Math.PI / 2);
     arch.translate(ribX2, spring, 0);
-    metalParts.push(withTone(arch, (x, y) => -0.1 * THREE54.MathUtils.smoothstep(y, spring, spring + R3)));
+    metalParts.push(withTone(arch, (x, y) => -0.1 * THREE65.MathUtils.smoothstep(y, spring, spring + R3)));
     const n = Math.round(Math.PI * R3 / 0.4);
     for (let i = 1; i < n; i++) {
       const a = Math.PI * i / n;
@@ -14142,41 +16633,41 @@ function create45(given = {}) {
     metalParts.push(withTone(buildBlock([0.36, 0.12, 0.22], [ribX2, spring + R3 - 0.1, 0]), 0.12));
   };
   let ribX = -LENGTH / 2 + 0.2;
-  const m = new THREE54.Matrix4();
+  const m = new THREE65.Matrix4();
   if (p.part === "wall") {
     ({ ribX } = buildWall(p.seed, door, m.identity(), p.rib === "end" ? 1 : -1));
   } else if (p.part === "vault") {
     buildVault();
   } else if (p.part === "section") {
-    buildWall(p.seed, door, new THREE54.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH7 / 2)));
+    buildWall(p.seed, door, new THREE65.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH7 / 2)));
     buildVault(true);
   } else {
-    buildWall(p.seed, door, new THREE54.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH7 / 2)));
-    const back = new THREE54.Matrix4().makeTranslation(0, 0, R3 + DEPTH7 / 2).multiply(new THREE54.Matrix4().makeRotationY(Math.PI));
+    buildWall(p.seed, door, new THREE65.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH7 / 2)));
+    const back = new THREE65.Matrix4().makeTranslation(0, 0, R3 + DEPTH7 / 2).multiply(new THREE65.Matrix4().makeRotationY(Math.PI));
     buildWall(p.seed + 1, false, back, 1);
     buildVault();
   }
-  const group = new THREE54.Group();
-  group.name = meta46.name;
-  const stoneMesh = new THREE54.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: p.seed % 97, id: 20, grain: 0.06 }));
+  const group = new THREE65.Group();
+  group.name = meta60.name;
+  const stoneMesh = new THREE65.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: p.seed % 97, id: 20, grain: 0.06 }));
   stoneMesh.name = "stone";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
   if (glowParts.length) {
-    const glyphs = new THREE54.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS5[p.glyphs], id: 21 }));
+    const glyphs = new THREE65.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS5[p.glyphs], id: 21 }));
     glyphs.name = "glyphs";
     group.add(glyphs);
   }
   if (metalParts.length) {
-    const metal = new THREE54.Mesh(mergeToned(metalParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+    const metal = new THREE65.Mesh(mergeToned(metalParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
     metal.name = "bronze";
     metal.castShadow = true;
     metal.receiveShadow = true;
     group.add(metal);
   }
   const front = DEPTH7 / 2;
-  group.userData.asset = { id: meta46.id, params: p };
+  group.userData.asset = { id: meta60.id, params: p };
   group.userData.bay = {
     length: LENGTH,
     width: W4,
@@ -14186,8 +16677,8 @@ function create45(given = {}) {
     rib: ribX,
     anchors: {
       // Dans le repère d'un mur : l'applique de la travée (sous les goulottes), une plaque près de la baie.
-      lamp: new THREE54.Vector3(door ? 1.45 : 0.6, 2.6, front),
-      plaque: new THREE54.Vector3(door ? -1.45 : -0.6, 1.75, front)
+      lamp: new THREE65.Vector3(door ? 1.45 : 0.6, 2.6, front),
+      plaque: new THREE65.Vector3(door ? -1.45 : -0.6, 1.75, front)
     }
   };
   return group;
@@ -14196,13 +16687,13 @@ function create45(given = {}) {
 // src/assets/buildings/structure/observation-window.js
 var observation_window_exports = {};
 __export(observation_window_exports, {
-  create: () => create46,
+  create: () => create61,
   dispose: () => disposeObject,
-  meta: () => meta47,
+  meta: () => meta61,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE55 from "three";
+import * as THREE66 from "three";
 var DEPTH8 = 0.6;
 var BAND6 = { y0: 1, y1: 1.25 };
 var MODELS17 = {
@@ -14215,7 +16706,7 @@ var BACKLIGHTS = { off: "Salle sombre derri\xE8re", amber: "Lueur ambre des cons
 var GLYPHS5 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
 var LEVELS6 = { lit: 2, dim: 1, off: 0 };
 var SLIDE = 1.2;
-var params47 = {
+var params61 = {
   seed: seedParam("Change l'appareil du mur, les glyphes du bandeau, les tons du cadre, le reflet du verre, l'usure du laiton."),
   model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS17).map(([k, v]) => [k, v.label])), "Fen\xEAtre d'observation de la galerie (1,2 \xD7 0,8 m) ou grande fen\xEAtre de la cabine de contr\xF4le (4,0 \xD7 1,5 m, trois vitres)."),
   shutters: choiceParam("Volets", SHUTTERS, "Volets de laiton ouverts, mi-clos ou ferm\xE9s, ou qui coulissent en boucle (pour les regarder). Pilotable : group.userData.window."),
@@ -14224,7 +16715,7 @@ var params47 = {
   height: numberParam("Hauteur du mur", 4, 3, 8, "Hauteur du pan de mur autour de la fen\xEAtre (4 m dans la galerie, 3 m pour la cabine).", { step: 0.5, unit: "m" }),
   stone: stoneParam("Pierre du mur.", { only: ["blackBasalt", "smoked"] })
 };
-var meta47 = {
+var meta61 = {
   id: "buildings/structure/observation-window",
   name: "Fen\xEAtre d'observation",
   nameEn: "Observation window",
@@ -14270,15 +16761,15 @@ var meta47 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du pan de mur ; le mur suit l'axe x (2 m, 5 m pour la cabine), face avant (cadre, volets) en +z ; la salle observ\xE9e est derri\xE8re, en \u2212z",
   footprint: { radius: 2.6, height: 4 },
   animated: ["shutters"],
-  params: params47,
+  params: params61,
   variants: [
-    ...variantsOf("model", params47.model),
+    ...variantsOf("model", params61.model),
     { id: "closed", name: "Volets ferm\xE9s", params: { shutters: "closed" } },
     { id: "lit", name: "Salle \xE9clair\xE9e derri\xE8re", params: { backlight: "amber", shutters: "half" } }
   ]
 };
-function create46(given = {}) {
-  const p = resolveParams(meta47.params, given);
+function create61(given = {}) {
+  const p = resolveParams(meta61.params, given);
   const spec = MODELS17[p.model];
   const stone = STONES[p.stone];
   const rng = createRng(p.seed * 7919 + 17);
@@ -14325,7 +16816,7 @@ function create46(given = {}) {
       const z = rz + 0.03 + (n - 1 - k) * 0.015;
       const tone = 0.22 + rng.range(-0.06, 0.06);
       const parts = [
-        withTone(buildBlock([leafW - 0.01, lh, PX * 0.4], [cx, ly, z]), (x, y) => tone - 0.12 * THREE55.MathUtils.smoothstep(y, ly, ly + lh / 2)),
+        withTone(buildBlock([leafW - 0.01, lh, PX * 0.4], [cx, ly, z]), (x, y) => tone - 0.12 * THREE66.MathUtils.smoothstep(y, ly, ly + lh / 2)),
         withTone(buildBlock([leafW - 0.05, PX, PX * 0.3], [cx, ly - lh / 4, z + PX * 0.35]), tone - 0.25)
       ];
       if (k === 0) parts.push(withTone(buildBlock([PX, 0.14, PX], [cx - s * (leafW / 2 - 0.06), ly, z + PX * 0.6]), tone + 0.15));
@@ -14335,20 +16826,20 @@ function create46(given = {}) {
     }
   }
   const { geometry: metalGeometry, partOf } = mergeParts([...fixed.map((g) => [g, 255]), ...leaves]);
-  const lit4 = p.backlight === "amber";
-  const glassRamp = lit4 ? GLOWS.amber.ramp : GLASSES.smoky.ramp;
+  const lit5 = p.backlight === "amber";
+  const glassRamp = lit5 ? GLOWS.amber.ramp : GLASSES.smoky.ramp;
   const glyphColor = GLOWS.amber.ramp[LEVELS6[p.glyphs]];
-  const shadeRamp = [glassRamp[lit4 ? 1 : 0], glassRamp[lit4 ? 2 : 1], lit4 ? GLOWS.amber.ramp[3] : GLASSES.clear.ramp[3], glyphColor];
+  const shadeRamp = [glassRamp[lit5 ? 1 : 0], glassRamp[lit5 ? 2 : 1], lit5 ? GLOWS.amber.ramp[3] : GLASSES.clear.ramp[3], glyphColor];
   const glowParts = [];
   const cover3 = (g, value) => {
-    g.setAttribute("aCover", new THREE55.BufferAttribute(new Float32Array(g.attributes.position.count).fill(value), 1));
+    g.setAttribute("aCover", new THREE66.BufferAttribute(new Float32Array(g.attributes.position.count).fill(value), 1));
     return g;
   };
   for (let i = 0; i < spec.panes; i++) {
     const cx = -ow / 2 + paneW * (i + 0.5);
     const split = y0 + oh * rng.range(0.35, 0.55);
-    glowParts.push(cover3(withShade(buildBlock([paneW - 0.02, split - y0, 0.04], [cx, (y0 + split) / 2, 0.02]), 0, 4), lit4 ? 0.75 : 0.55));
-    glowParts.push(cover3(withShade(buildBlock([paneW - 0.02, y1 - split, 0.04], [cx, (split + y1) / 2, 0.02]), 1, 4), lit4 ? 0.8 : 0.45));
+    glowParts.push(cover3(withShade(buildBlock([paneW - 0.02, split - y0, 0.04], [cx, (y0 + split) / 2, 0.02]), 0, 4), lit5 ? 0.75 : 0.55));
+    glowParts.push(cover3(withShade(buildBlock([paneW - 0.02, y1 - split, 0.04], [cx, (split + y1) / 2, 0.02]), 1, 4), lit5 ? 0.8 : 0.45));
     const rx = cx - paneW / 2 + 0.12 + rng.range(0, 0.1), ry = y1 - 0.12;
     for (let k = 0; k < 3; k++) glowParts.push(cover3(withShade(buildBlock([PX, PX, 0.01], [rx + k * PX, ry - k * PX, 0.045]), 2, 4), 1));
   }
@@ -14361,28 +16852,28 @@ function create46(given = {}) {
       glowParts.push(cover3(withShade(strip, 3, 4), 1));
     }
   }
-  const group = new THREE55.Group();
-  group.name = meta47.name;
-  const stoneMesh = new THREE55.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  const group = new THREE66.Group();
+  group.name = meta61.name;
+  const stoneMesh = new THREE66.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
   stoneMesh.name = "wall";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
-  const metalMesh = new THREE55.Mesh(metalGeometry, metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+  const metalMesh = new THREE66.Mesh(metalGeometry, metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
   metalMesh.name = "frame";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
   group.add(metalMesh);
-  const glass = new THREE55.Mesh(
+  const glass = new THREE66.Mesh(
     mergeToned(glowParts),
-    createToonMaterial({ ramp: shadeRamp, steps: [0.25, 0.5, 0.75], unlit: true, shade: true, dither: true, emissive: lit4 ? 1e-3 : 0, glow: false, outline: false, id: 23 })
+    createToonMaterial({ ramp: shadeRamp, steps: [0.25, 0.5, 0.75], unlit: true, shade: true, dither: true, emissive: lit5 ? 1e-3 : 0, glow: false, outline: false, id: 23 })
   );
   glass.name = "glass";
   group.add(glass);
   const rigid = createRigidParts(metalGeometry, partOf, n * 2);
   const state = { closed: -1, target: CLOSED[p.shutters], from: 0, start: 0, moving: false };
   const setShutters = (t) => {
-    t = THREE55.MathUtils.clamp(t, 0, 1);
+    t = THREE66.MathUtils.clamp(t, 0, 1);
     if (t === state.closed) return;
     state.closed = t;
     shifts.forEach((shift, id) => rigid.matrices[id].makeTranslation(shift * (1 - t), 0, 0));
@@ -14397,7 +16888,7 @@ function create46(given = {}) {
     /** Fait coulisser les volets jusqu'à `t` (0 ouverts, 1 fermés) en un peu plus d'une seconde. */
     slideTo(t) {
       state.from = state.closed;
-      state.target = THREE55.MathUtils.clamp(t, 0, 1);
+      state.target = THREE66.MathUtils.clamp(t, 0, 1);
       state.start = sharedUniforms.uTime.value;
       state.moving = true;
     },
@@ -14412,11 +16903,11 @@ function create46(given = {}) {
     const time = sharedUniforms.uTime.value;
     if (time !== last) {
       last = time;
-      animate(time);
+      animate2(time);
     }
     baseUpdate(force);
   };
-  const animate = (time) => {
+  const animate2 = (time) => {
     if (p.shutters === "cycle") {
       const t = time % 10;
       setShutters(t < 4 ? 0 : t < 4 + SLIDE ? smooth((t - 4) / SLIDE) : t < 7 + SLIDE ? 1 : t < 7 + SLIDE * 2 ? 1 - smooth((t - 7 - SLIDE) / SLIDE) : 0);
@@ -14426,7 +16917,7 @@ function create46(given = {}) {
       if (k >= 1) state.moving = false;
     }
   };
-  group.userData.asset = { id: meta47.id, params: p };
+  group.userData.asset = { id: meta61.id, params: p };
   group.userData.window = control;
   return group;
 }
@@ -14435,19 +16926,19 @@ var smooth = (t) => t * t * (3 - 2 * t);
 // src/assets/buildings/structure/rotunda-floor.js
 var rotunda_floor_exports = {};
 __export(rotunda_floor_exports, {
-  create: () => create47,
+  create: () => create62,
   dispose: () => disposeObject,
-  meta: () => meta48,
+  meta: () => meta62,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE56 from "three";
+import * as THREE67 from "three";
 var THICK2 = 0.25;
 var MODELS18 = { rosette: "Rosace (Rotonde)", annular: "Anneaux de glyphes (Oracle)" };
 var WEARS2 = { new: "Neuve", worn: "Us\xE9e (passages vers les portes)" };
 var GLYPHS6 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
 var LEVELS7 = { lit: 2, dim: 1, off: 0 };
-var params48 = {
+var params62 = {
   seed: seedParam("Change le ton de chaque secteur, les fissures et \xE9caillures, les glyphes, les marques grav\xE9es de la rosace."),
   model: choiceParam("Mod\xE8le", MODELS18, "Rosace de la Rotonde (couronnes de basalte, rosace de laiton \xE0 six fl\xE8ches) ou sol de l'Oracle (neuf anneaux de secteurs, glyphes radiaux, centre vide)."),
   radius: numberParam("Rayon", 7, 4, 12, "Rayon du sol (7 m pour la Rotonde, 10,2 m pour l'Oracle).", { step: 0.1, unit: "m" }),
@@ -14457,7 +16948,7 @@ var params48 = {
   glow: glowParam("Couleur des glyphes (ambre ; cyan pr\xE8s des artefacts)."),
   stone: stoneParam("Pierre des secteurs.", { only: ["blackBasalt", "smoked"] })
 };
-var meta48 = {
+var meta62 = {
   id: "buildings/structure/rotunda-floor",
   name: "Sol de rotonde",
   nameEn: "Rotunda floor",
@@ -14504,15 +16995,15 @@ var meta48 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au centre, sous le sol : dessus en y = 0,25 (le monde le pose en y = \u22120,25, au niveau du dessus des dalles)",
   footprint: { radius: 7, height: 0.35 },
   animated: [],
-  params: params48,
+  params: params62,
   variants: [
     { id: "rosette", name: "Rosace (Rotonde)", params: { model: "rosette" } },
     { id: "rosette-worn", name: "Rosace us\xE9e", params: { model: "rosette", wear: "worn" } },
     { id: "annular", name: "Anneaux de l'Oracle", params: { model: "annular", radius: 10.2 } }
   ]
 };
-function create47(given = {}) {
-  const p = resolveParams(meta48.params, given);
+function create62(given = {}) {
+  const p = resolveParams(meta62.params, given);
   const stone = STONES[p.stone];
   const rng = createRng(p.seed * 7919 + 17);
   const glyphRng = createRng(p.seed * 15485863 + 3);
@@ -14567,8 +17058,8 @@ function create47(given = {}) {
       strip.rotateY(b);
       glowParts.push(strip);
     }
-    const brass = 0.12;
-    metalParts.push(withTone(buildLathe([[0, -0.03], [rose, -0.03], [rose, 0.01], [rose - 0.15, 0.02], [0, 0.03]], { segments: 32, facets: true }), (x, y, z) => brass + 0.05 * (1 - Math.hypot(x, z) / rose)));
+    const brass2 = 0.12;
+    metalParts.push(withTone(buildLathe([[0, -0.03], [rose, -0.03], [rose, 0.01], [rose - 0.15, 0.02], [0, 0.03]], { segments: 32, facets: true }), (x, y, z) => brass2 + 0.05 * (1 - Math.hypot(x, z) / rose)));
     for (const [r, t] of [[rose - 0.25, -0.35], [rose * 0.55, -0.3], [0.32, -0.25]]) {
       metalParts.push(withTone(buildLathe([[r - PX * 0.5, 0.025], [r + PX * 0.5, 0.025], [r + PX * 0.5, 0.034], [r - PX * 0.5, 0.034]], { segments: 32, facets: true }), t));
     }
@@ -14617,22 +17108,22 @@ function create47(given = {}) {
     metalParts.push(withTone(buildLathe([[inner - 0.12, -0.2], [inner + 0.02, -0.2], [inner + 0.02, 0.03], [inner - 0.12, 0.03]], { segments: 32, facets: true }), 0.1));
   }
   for (const list of [stoneParts, metalParts, glowParts]) for (const g of list) g.translate(0, THICK2, 0);
-  const group = new THREE56.Group();
-  group.name = meta48.name;
-  const stoneMesh = new THREE56.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  const group = new THREE67.Group();
+  group.name = meta62.name;
+  const stoneMesh = new THREE67.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
   stoneMesh.name = "floor";
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
-  const metal = new THREE56.Mesh(mergeToned(metalParts), metalMaterial(METALS.blackenedBrass, { id: 22, tone: true }));
+  const metal = new THREE67.Mesh(mergeToned(metalParts), metalMaterial(METALS.blackenedBrass, { id: 22, tone: true }));
   metal.name = "brass";
   metal.receiveShadow = true;
   group.add(metal);
   if (glowParts.length) {
-    const glyphs = new THREE56.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS7[p.glyphs], id: 21 }));
+    const glyphs = new THREE67.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS7[p.glyphs], id: 21 }));
     glyphs.name = "glyphs";
     group.add(glyphs);
   }
-  group.userData.asset = { id: meta48.id, params: p };
+  group.userData.asset = { id: meta62.id, params: p };
   group.userData.floor = { radius: R3, inner, doors };
   return group;
 }
@@ -14640,18 +17131,18 @@ function create47(given = {}) {
 // src/assets/buildings/structure/vault-shell.js
 var vault_shell_exports = {};
 __export(vault_shell_exports, {
-  create: () => create48,
+  create: () => create63,
   dispose: () => disposeObject,
-  meta: () => meta49,
+  meta: () => meta63,
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE57 from "three";
+import * as THREE68 from "three";
 var SHAPES3 = { dome: "D\xF4me (coupole)", barrel: "Berceau (nef)" };
 var VIEWS = { section: "En coupe (moiti\xE9 du fond)", full: "Enti\xE8re" };
 var GLYPHS7 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
 var LEVELS8 = { lit: 2, dim: 1, off: 0 };
-var params49 = {
+var params63 = {
   seed: seedParam("Change l'appareil des voussoirs (longueur et ton des pierres, d\xE9calage des joints), les glyphes de la corniche, les nervures ab\xEEm\xE9es."),
   shape: choiceParam("Forme", SHAPES3, "D\xF4me sur plan rond (C\u0153ur, Oracle, Orrery, Rotonde) ou vo\xFBte en berceau sur plan rectangulaire (salle de la Porte)."),
   radius: numberParam("Rayon", 7, 3, 13, "Rayon du d\xF4me (au nu des murs), ou demi-port\xE9e du berceau.", { step: 0.5, unit: "m" }),
@@ -14663,7 +17154,7 @@ var params49 = {
   glow: glowParam("Couleur des glyphes de la corniche."),
   stone: stoneParam("Pierre de la vo\xFBte.", { only: ["blackBasalt", "smoked"] })
 };
-var meta49 = {
+var meta63 = {
   id: "buildings/structure/vault-shell",
   name: "Coque de vo\xFBte",
   nameEn: "Vault shell",
@@ -14712,7 +17203,7 @@ var meta49 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au centre, \xE0 la naissance de la vo\xFBte (le monde la pose au sommet des murs) ; d\xF4me de r\xE9volution autour de y ; berceau d'axe x ; en coupe, c'est la moiti\xE9 du c\xF4t\xE9 \u2212z (et \u2212x pour le d\xF4me) qui reste",
   footprint: { radius: 7.3, height: 2.7 },
   animated: [],
-  params: params49,
+  params: params63,
   variants: [
     { id: "rotunda", name: "Coupole de la Rotonde (\xD8 14, surbaiss\xE9e)", params: { shape: "dome", radius: 7, rise: 2.5, ribs: 12 } },
     { id: "heart", name: "D\xF4me du C\u0153ur (\xD8 14)", params: { shape: "dome", radius: 7, rise: 5, ribs: 12 } },
@@ -14721,8 +17212,8 @@ var meta49 = {
     { id: "gate", name: "Berceau de la salle de la Porte (18 \xD7 26 m)", params: { shape: "barrel", radius: 9, length: 26, ribs: 6 } }
   ]
 };
-function create48(given = {}) {
-  const p = resolveParams(meta49.params, given);
+function create63(given = {}) {
+  const p = resolveParams(meta63.params, given);
   const stone = STONES[p.stone];
   const rng = createRng(p.seed * 7919 + 17);
   const glyphRng = createRng(p.seed * 15485863 + 3);
@@ -14732,7 +17223,7 @@ function create48(given = {}) {
   const metalParts = [];
   const glowParts = [];
   const hooks = [];
-  const course = THREE57.MathUtils.clamp(R3 * 0.11, 0.6, 1.1);
+  const course = THREE68.MathUtils.clamp(R3 * 0.11, 0.6, 1.1);
   const block = [course * 1.2, course * 2.1];
   const thickness = 0.5;
   const cornice = { h: 0.32, out: 0.22 };
@@ -14747,7 +17238,7 @@ function create48(given = {}) {
     const [az0, az1] = arc ?? [0, Math.PI * 2];
     const at = (az, el, grow = 0) => {
       const r = (R3 + grow) * Math.cos(el), y = (rise + grow) * Math.sin(el);
-      return new THREE57.Vector3(Math.sin(az) * r, y, Math.cos(az) * r);
+      return new THREE68.Vector3(Math.sin(az) * r, y, Math.cos(az) * r);
     };
     const elTop = Math.asin(top);
     const ribCount = p.ribs;
@@ -14773,11 +17264,11 @@ function create48(given = {}) {
       const g = sectorBlock({ r0: 0, r1: keyR, b0: az0, b1: az1, y0: keyY - 0.12, y1: keyY + 0.15, segments: 8 });
       metalParts.push(withTone(g, -0.1));
     }
-    hooks.push(new THREE57.Vector3(0, keyY - 0.45, 0));
+    hooks.push(new THREE68.Vector3(0, keyY - 0.45, 0));
     for (let i = 0; i < 3; i++) {
       const az = i / 3 * Math.PI * 2 + Math.PI / 6;
       const r = R3 * 0.5;
-      hooks.push(new THREE57.Vector3(Math.sin(az) * r, rise * Math.sqrt(1 - 0.25) - 0.1, Math.cos(az) * r));
+      hooks.push(new THREE68.Vector3(Math.sin(az) * r, rise * Math.sqrt(1 - 0.25) - 0.1, Math.cos(az) * r));
     }
     const pieces = Math.max(6, Math.round(R3 * (az1 - az0) / 1.4));
     for (let i = 0; i < pieces; i++) {
@@ -14805,7 +17296,7 @@ function create48(given = {}) {
       g.rotateY(-Math.PI / 2);
       g.translate(x, 0, 0);
       metalParts.push(withTone(g, -0.1));
-      hooks.push(new THREE57.Vector3(x, R3 - 0.2, 0));
+      hooks.push(new THREE68.Vector3(x, R3 - 0.2, 0));
     }
     for (const side of half ? [-1] : [-1, 1]) {
       stoneParts.push(withTone(buildBlock([L2, cornice.h, cornice.out + 0.1], [0, -cornice.h / 2, side * (R3 - cornice.out / 2 + 0.05)]), (x, y, z, nx, ny) => ny < -0.5 ? -0.25 : 0.06));
@@ -14818,25 +17309,25 @@ function create48(given = {}) {
       }
     }
   }
-  const group = new THREE57.Group();
-  group.name = meta49.name;
-  const stoneMesh = new THREE57.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  const group = new THREE68.Group();
+  group.name = meta63.name;
+  const stoneMesh = new THREE68.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
   stoneMesh.name = "vault";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
   if (metalParts.length) {
-    const metal = new THREE57.Mesh(mergeToned(metalParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+    const metal = new THREE68.Mesh(mergeToned(metalParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
     metal.name = "ribs";
     metal.castShadow = true;
     group.add(metal);
   }
   if (glowParts.length) {
-    const glyphs = new THREE57.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS8[p.glyphs], id: 21 }));
+    const glyphs = new THREE68.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS8[p.glyphs], id: 21 }));
     glyphs.name = "glyphs";
     group.add(glyphs);
   }
-  group.userData.asset = { id: meta49.id, params: p };
+  group.userData.asset = { id: meta63.id, params: p };
   group.userData.vault = { shape: p.shape, radius: R3, rise: p.shape === "dome" ? crown : R3, crown, hooks };
   return group;
 }
@@ -14875,21 +17366,21 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
   const corridor = new InteriorKit();
   const gallery = new InteriorKit();
   const rotunda = new InteriorKit();
-  const corridorGroup = new THREE58.Group();
+  const corridorGroup = new THREE69.Group();
   corridorGroup.name = "Couloir de liaison";
-  const galleryGroup = new THREE58.Group();
+  const galleryGroup = new THREE69.Group();
   galleryGroup.name = "Galerie";
-  const rotundaGroup = new THREE58.Group();
+  const rotundaGroup = new THREE69.Group();
   rotundaGroup.name = "Rotonde";
   const objects = [];
-  const turnY = new THREE58.Vector3(0, 1, 0);
-  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE58.Vector3(x, y, z));
+  const turnY = new THREE69.Vector3(0, 1, 0);
+  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE69.Vector3(x, y, z));
   const light = (position, color, radius, strength, dust = 4, on = true) => {
     const source = { position, color, radius, strength, dust, on };
     sources.push(source);
     return source;
   };
-  const box2 = (x, z, hx, hz) => colliders.add(x, z, hx, hz);
+  const box3 = (x, z, hx, hz) => colliders.add(x, z, hx, hz);
   const SMALL = { castShadow: false };
   const side = (s) => s === "w" ? { x: GALLERY.x0, rotY: HALF_PI3, rib: "start", sign: 1 } : { x: GALLERY.x1, rotY: -HALF_PI3, rib: "end", sign: -1 };
   const onWall = (s, k, local) => {
@@ -14936,18 +17427,24 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
   }
   gallery.model("end", glyph_wall_exports, { seed: seed + 361, variant: "plain", height: 4, width: 1, glyphs }, WALL4);
   for (const x of [GALLERY.x0 + 0.3, GALLERY.x1 - 0.3]) gallery.place("end", x, GALLERY.z1 - 0.02, Math.PI);
+  const gates = [];
   for (const d of STUDY_DOORS) {
     const w = side(d.side);
-    const door = create3({ seed: seed * 17 + d.room * 31, model: "study", number: d.room, height: 4, state: "closed", glyphs });
+    const door = create26({ seed: seed * 17 + d.room * 31, model: "study", number: d.room, height: 4, state: "closed", glyphs });
     door.position.set(w.x, 0, bayZ(d.bay));
     door.rotation.y = w.rotY;
     cutObject(door);
     galleryGroup.add(door);
+    if (d.room <= 2) {
+      const gate = door.userData.door;
+      gates.push({ gate, door, z: bayZ(d.bay) });
+      colliders.add(w.x, bayZ(d.bay), 0.3, 0.7, () => gate.blocking);
+    }
     objects.push(door);
     counts.doors += 1;
     const plaqueKey = "plaque";
     gallery.model(plaqueKey, glyph_plaque_exports, { seed: seed + 371, model: "direction", arrow: "none", height: 1.75 }, { cut: WALL_CUT3 });
-    const anchor = new THREE58.Vector3(-1.45, 0, 0.31);
+    const anchor = new THREE69.Vector3(-1.45, 0, 0.31);
     const p = onWall(d.side, d.bay, anchor);
     gallery.place(plaqueKey, p.x, p.z, w.rotY);
   }
@@ -14961,11 +17458,11 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
   for (let k = 0; k < BAYS; k++) {
     const s = k % 2 ? "e" : "w";
     const w = side(s);
-    const p = onWall(s, k, new THREE58.Vector3(openings.has(`${s}${k}`) ? LAMP_AT.door : LAMP_AT.plain, 0, 0.3));
-    const lit4 = !asleep || k % 2 === 0;
-    gallery.place(lit4 ? "lamp-on" : "lamp-off", p.x, p.z, w.rotY);
-    const at = worldPoint(lampOn.userData.lightPoint ?? new THREE58.Vector3(0, 2.6, 0.2), p.x, p.z, w.rotY);
-    if (lit4) light(at.add(new THREE58.Vector3(0, -0.3, 0)), AMBER4, 3.6, 0.6, 3);
+    const p = onWall(s, k, new THREE69.Vector3(openings.has(`${s}${k}`) ? LAMP_AT.door : LAMP_AT.plain, 0, 0.3));
+    const lit5 = !asleep || k % 2 === 0;
+    gallery.place(lit5 ? "lamp-on" : "lamp-off", p.x, p.z, w.rotY);
+    const at = worldPoint(lampOn.userData.lightPoint ?? new THREE69.Vector3(0, 2.6, 0.2), p.x, p.z, w.rotY);
+    if (lit5) light(at.add(new THREE69.Vector3(0, -0.3, 0)), AMBER4, 3.6, 0.6, 3);
     counts.lamps += 1;
   }
   const desk = create16({ seed: seed + 401, model: "guard", lights: 0 });
@@ -14973,15 +17470,15 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
   desk.rotation.y = HALF_PI3;
   galleryGroup.add(desk);
   objects.push(desk);
-  box2(GALLERY.x0 + 0.95, -23.2, 0.3, 0.55);
+  box3(GALLERY.x0 + 0.95, -23.2, 0.3, 0.55);
   gallery.model("bench", stone_bench_exports, { seed: seed + 411, model: "gallery" }, SMALL);
   gallery.place("bench", GALLERY.x1 - 0.55, bayZ(6), -HALF_PI3);
-  box2(GALLERY.x1 - 0.55, bayZ(6), 0.25, 0.65);
+  box3(GALLERY.x1 - 0.55, bayZ(6), 0.25, 0.65);
   gallery.place("bench", GALLERY.x0 + 0.55, bayZ(10), HALF_PI3);
-  box2(GALLERY.x0 + 0.55, bayZ(10), 0.25, 0.65);
+  box3(GALLERY.x0 + 0.55, bayZ(10), 0.25, 0.65);
   gallery.model("cart", complex_cart_exports, { seed: seed + 421, model: "instruments", load: "half" }, SMALL);
   gallery.place("cart", GALLERY.x1 - 0.85, -50.6, 0.08);
-  box2(GALLERY.x1 - 0.85, -50.6, 0.35, 0.65);
+  box3(GALLERY.x1 - 0.85, -50.6, 0.35, 0.65);
   counts.furniture += 5;
   rotunda.model("rot-wall", glyph_wall_exports, { seed: seed + 431, variant: "plain", height: ROT_H, width: 3.5, curve: ROT_WALL, glyphs }, WALL4);
   const rotDoors = [];
@@ -14991,7 +17488,7 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
     rotunda.place("rot-wall", ROTUNDA.x + Math.sin(gap) * ROT_WALL, ROTUNDA.z + Math.cos(gap) * ROT_WALL, gap + Math.PI);
     counts.walls += 1;
     const south = i === 0;
-    const door = create3({
+    const door = create26({
       seed: seed * 23 + i * 41,
       model: south ? "double" : "link",
       height: ROT_H,
@@ -15011,20 +17508,20 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
     const az = (15 + 30 * i) * Math.PI / 180;
     const x = ROTUNDA.x + Math.sin(az) * 5.7, z = ROTUNDA.z + Math.cos(az) * 5.7;
     rotunda.place("column", x, z, az);
-    box2(x, z, 0.42, 0.42);
+    box3(x, z, 0.42, 0.42);
   }
   rotunda.model("bench", stone_bench_exports, { seed: seed + 451, model: "gallery" }, SMALL);
   for (const deg of [32, -32]) {
     const az = deg * Math.PI / 180;
     const x = ROTUNDA.x + Math.sin(az) * 6.45, z = ROTUNDA.z + Math.cos(az) * 6.45;
     rotunda.place("bench", x, z, az + Math.PI);
-    box2(x, z, 0.5, 0.5);
+    box3(x, z, 0.5, 0.5);
   }
   counts.furniture += 14;
   const chandelier = rotunda.model("chandelier", filament_chandelier_exports, { seed: seed + 461, model: "rotunda", height: 4.2, chain: ROT_H - 4.2, state: asleep ? "dim" : "lit" }, { cut: VIEW_HIDE3 });
   rotunda.place("chandelier", ROTUNDA.x, ROTUNDA.z, 0);
-  const lp = chandelier.userData.lightPoint ?? new THREE58.Vector3(0, 4.2, 0);
-  light(new THREE58.Vector3(ROTUNDA.x + lp.x, lp.y - 1.2, ROTUNDA.z + lp.z), AMBER4, asleep ? 4 : 7, asleep ? 0.45 : 0.75, 10);
+  const lp = chandelier.userData.lightPoint ?? new THREE69.Vector3(0, 4.2, 0);
+  light(new THREE69.Vector3(ROTUNDA.x + lp.x, lp.y - 1.2, ROTUNDA.z + lp.z), AMBER4, asleep ? 4 : 7, asleep ? 0.45 : 0.75, 10);
   counts.lamps += 1;
   corridor.build();
   corridorGroup.add(corridor.group);
@@ -15052,6 +17549,13 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
     { minX: GALLERY.x0 + 0.3, maxX: GALLERY.x1 - 0.3, minZ: GALLERY.z0, maxZ: GALLERY.z1 },
     { minX: AXIS - 1.4, maxX: AXIS + 1.4, minZ: ROTUNDA.z + DOOR_R - 0.8, maxZ: GALLERY.z0 + 0.2 }
   ];
+  for (const [i, gate] of gates.entries()) {
+    const half = i === 0 ? 4 : 3;
+    rects.push(
+      { minX: 10.4 + i, maxX: 18.4, minZ: gate.z - half, maxZ: gate.z + half },
+      { minX: 18.3, maxX: 19.1, minZ: gate.z - 0.7, maxZ: gate.z + 0.7 }
+    );
+  }
   const disc = ROTUNDA.radius - 0.35;
   const inRect = (x, z, b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
   const walkable = (x, z) => rects.some((b) => inRect(x, z, b)) || Math.hypot(x - ROTUNDA.x, z - ROTUNDA.z) < disc;
@@ -15061,7 +17565,7 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
       const d2 = Math.hypot(px - x, pz - z);
       if (!best || d2 < best[2]) best = [px, pz, d2];
     };
-    for (const b of rects) consider(THREE58.MathUtils.clamp(x, b.minX + 0.05, b.maxX - 0.05), THREE58.MathUtils.clamp(z, b.minZ + 0.05, b.maxZ - 0.05));
+    for (const b of rects) consider(THREE69.MathUtils.clamp(x, b.minX + 0.05, b.maxX - 0.05), THREE69.MathUtils.clamp(z, b.minZ + 0.05, b.maxZ - 0.05));
     const dx = x - ROTUNDA.x, dz = z - ROTUNDA.z;
     const d = Math.hypot(dx, dz) || 1;
     const r = Math.min(d, disc - 0.05);
@@ -15081,8 +17585,11 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
     { x: AXIS, z: -10.6, pass: true },
     { x: AXIS, z: -13.5, pass: true, gallery: true },
     { x: AXIS, z: -22.5, pass: true },
-    { x: 20.4, z: bayZ(2) },
-    // devant la porte de la salle 1
+    ...[2, 5].flatMap((bay, i) => [
+      { x: 20.4, z: bayZ(bay) },
+      { x: 17, z: bayZ(bay), [i ? "cassette" : "key"]: true },
+      { x: 20.4, z: bayZ(bay) }
+    ]),
     { x: AXIS, z: -46, pass: true },
     { x: 21.4, z: bayZ(8) },
     // entre les portes des salles 3 et 5
@@ -15106,12 +17613,17 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
     rotundaGroup,
     ceiling: ceiling.group,
     rotundaCeiling: rotundaCeiling.group,
+    gates,
     walkable,
     nearest,
     where,
     ceilingAt,
     tour,
-    update() {
+    update(target, dt) {
+      for (const { gate, z } of gates) {
+        const near = Math.abs(target.x - GALLERY.x0) < 2.45 && Math.abs(target.z - z) < 1.6;
+        if (gate.openness !== Number(near)) gate.setOpen(THREE69.MathUtils.clamp(gate.openness + (near ? 1 : -1) * dt * 4, 0, 1));
+      }
       corridor.update();
       gallery.update();
       rotunda.update();
@@ -15147,6 +17659,8 @@ var COMPLEX_ROOMS = {
   sas: { label: "Le Sas", meters: 10 },
   archives: { label: "Les Archives", meters: 18 },
   atelier: { label: "L'Atelier", meters: 12 },
+  key: { label: "Salle 1 \xB7 La Clef", meters: 8 },
+  cassette: { label: "Salle 2 \xB7 La Cassette", meters: 7 },
   gallery: { label: "La Grande Galerie", meters: 48 },
   rotunda: { label: "La Rotonde", meters: 14 }
 };
@@ -15174,7 +17688,7 @@ var LEVER_STEP = 0.22;
 var WAVE_SPEED = 3.4;
 var WAVE_REACH = 13;
 function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama = false } = {}) {
-  seed = THREE59.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
+  seed = THREE70.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
   if (!(room in COMPLEX_ROOMS)) room = "sas";
   if (!(state in SAS_STATES)) state = "check";
   const rng = createRng(seed * 7919 + 501);
@@ -15184,20 +17698,20 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   const kit = new InteriorKit();
   const colliders = new BoxColliders();
   const walk = new WalkSurfaces({ stepUp: STEP_UP });
-  const group = new THREE59.Group();
+  const group = new THREE70.Group();
   group.name = "Le Complexe";
   const counts = { rooms: allRooms.length, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
   const sources = [];
   const objects = [];
-  const reveal = { value: new THREE59.Vector4(DESK.x, 1.1, DESK.z, state === "awake" ? WAVE_REACH : 0) };
+  const reveal = { value: new THREE70.Vector4(DESK.x, 1.1, DESK.z, state === "awake" ? WAVE_REACH : 0) };
   const GLYPH_OFF = GLOWS.amber.ramp[0];
   const GROOVE_OFF = STONES.blackBasalt.ink;
   const GROOVE_ON = "#7c3a16";
   const roomAt = (x, z) => allRooms.find((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
-  const bounds = { minX: -6, maxX: 28, minZ: -84, maxZ: 11 };
-  const put = (key, x, z, rotY = 0, box2 = null, y = 0) => {
+  const bounds2 = { minX: -6, maxX: 28, minZ: -84, maxZ: 11 };
+  const put = (key, x, z, rotY = 0, box3 = null, y = 0) => {
     const index = kit.place(key, x, z, rotY, y);
-    if (box2) addBox(x, z, rotY, box2);
+    if (box3) addBox(x, z, rotY, box3);
     return index;
   };
   const addBox = (x, z, rotY, [w, d, oz = 0]) => {
@@ -15212,10 +17726,10 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     if (side === "w") return [r.x0 + face, t, HALF_PI4];
     return [r.x1 - face, t, -HALF_PI4];
   };
-  const wallItem = (key, r, side, t, inset, box2 = null) => {
+  const wallItem = (key, r, side, t, inset, box3 = null) => {
     const [x, z, turn] = onWall(r, side, t, inset);
     counts.furniture += 1;
-    return put(key, x, z, turn, box2);
+    return put(key, x, z, turn, box3);
   };
   const SLAB = { castShadow: false };
   const grooveReveal = { mesh: "groove", uniform: reveal, off: GROOVE_OFF };
@@ -15303,9 +17817,9 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     at: 0,
     width: 6,
     role: "iris",
-    object: create7({ seed: seed * 31 + 11, height: R3.sas.h, state: "closed" })
+    object: create28({ seed: seed * 31 + 11, height: R3.sas.h, state: "closed" })
   });
-  const northObject = create3({ seed: seed * 31 + 12, model: "standard", height: R3.sas.h, state: "closed", glyphs: "lit" });
+  const northObject = create26({ seed: seed * 31 + 12, model: "standard", height: R3.sas.h, state: "closed", glyphs: "lit" });
   northObject.traverse((child) => {
     if (child.isMesh && child.name === "glow") enableReveal(child.material, reveal, GLYPH_OFF);
   });
@@ -15391,7 +17905,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   railing(-1.6, 4.15, HALF_PI4);
   railing(1.6, 4.15, HALF_PI4);
   put("hand-lamp", 1.85, 7, -0.6);
-  sources.push({ position: new THREE59.Vector3(1.85, 0.55, 7), color: AMBER5, radius: 2.6, strength: 0.75, dust: 6 });
+  sources.push({ position: new THREE70.Vector3(1.85, 0.55, 7), color: AMBER5, radius: 2.6, strength: 0.75, dust: 6 });
   counts.furniture += 1;
   const lampModels = {
     hanging: { asset: filament_lamp_exports, params: { height: 3, chain: 1.5 }, cut: VIEW_HIDE4, radius: 4.4, drop: 0.8 },
@@ -15399,8 +17913,8 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   };
   const lamps = [];
   const hooks = /* @__PURE__ */ new Set();
-  const _v = new THREE59.Vector3();
-  const lamp = (kind, x, z, turn, lit4) => {
+  const _v = new THREE70.Vector3();
+  const lamp = (kind, x, z, turn, lit5) => {
     const spec = lampModels[kind];
     const onKey = `lamp-${kind}-on`;
     const offKey = `lamp-${kind}-off`;
@@ -15409,10 +17923,10 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     const on = kit.place(onKey, x, z, turn);
     const off = kit.place(offKey, x, z, turn);
     if (kind === "hanging") hooks.add(`${x},${z}`);
-    _v.copy(proto.userData.lightPoint ?? new THREE59.Vector3(0, 2.5, 0)).applyAxisAngle(new THREE59.Vector3(0, 1, 0), turn);
-    const source = { position: new THREE59.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z), color: AMBER5, radius: spec.radius, strength: 0.62, on: lit4 };
+    _v.copy(proto.userData.lightPoint ?? new THREE70.Vector3(0, 2.5, 0)).applyAxisAngle(new THREE70.Vector3(0, 1, 0), turn);
+    const source = { position: new THREE70.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z), color: AMBER5, radius: spec.radius, strength: 0.62, on: lit5 };
     sources.push(source);
-    lamps.push({ onKey, offKey, on, off, source, rest: lit4, distance: source.position.distanceTo(_v.set(reveal.value.x, reveal.value.y, reveal.value.z)) });
+    lamps.push({ onKey, offKey, on, off, source, rest: lit5, distance: source.position.distanceTo(_v.set(reveal.value.x, reveal.value.y, reveal.value.z)) });
     counts.lamps += 1;
   };
   const keep = rng.chance(0.5) ? -2 : 2;
@@ -15441,7 +17955,10 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   const atelier = buildAtelier({ seed, state, colliders, sources, counts, cutObject });
   group.add(atelier.group);
   const gallery = buildGallery({ seed, state, colliders, sources, counts, cutObject });
-  counts.rooms += 3;
+  const studies = ["key", "cassette"].map((id, i) => buildStudy({ id, z: -30 - i * 12, seed: seed + i * 41, state, colliders, counts, sources, cutObject }));
+  for (const study of studies) group.add(study.group, study.ceiling);
+  const studyAt = (x, z) => studies.find((s) => x <= 18.7 && x >= 10 && Math.abs(z - s.z) < (s.id === "key" ? 4.3 : 3.3));
+  counts.rooms += 5;
   group.add(gallery.corridorGroup, gallery.galleryGroup, gallery.rotundaGroup, gallery.corridorCeiling, gallery.ceiling, gallery.rotundaCeiling);
   const makeCeiling = (list, hookSet, key) => {
     const ceilingKit = new InteriorKit();
@@ -15468,6 +17985,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     gallery: { parts: [gallery.galleryGroup], ceiling: gallery.ceiling, visible: true },
     rotunda: { parts: [gallery.rotundaGroup], ceiling: gallery.rotundaCeiling, visible: true }
   };
+  for (const s of studies) zones[s.id] = { parts: [s.group], ceiling: s.ceiling, visible: true };
   let thirdPerson = false;
   const showZones = (on) => {
     for (const [id, zone] of Object.entries(zones)) {
@@ -15475,17 +17993,23 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       for (const part of zone.parts) part.visible = on[id];
       zone.ceiling.visible = on[id] && thirdPerson;
     }
+    for (const [i, s] of studies.entries()) {
+      const door = gallery.gates[i].door;
+      const parent = on.gallery ? gallery.galleryGroup : s.group;
+      if (door.parent !== parent) parent.add(door);
+      s.east.visible = !on.gallery;
+    }
     archives.eastObject.visible = on.archives || on.atelier;
   };
-  showZones({ sas: room === "sas", archives: room === "archives", atelier: room === "atelier", corridor: room === "gallery", gallery: room === "gallery" || room === "rotunda", rotunda: room === "rotunda" });
+  showZones({ key: room === "key", cassette: room === "cassette", sas: room === "sas", archives: room === "archives", atelier: room === "atelier", corridor: room === "gallery", gallery: room === "gallery" || room === "rotunda", rotunda: room === "rotunda" });
   let southShown = true;
   let westShown = true;
   let daylight = null;
   let halos = null;
   let dust = null;
   if (!diorama) {
-    daylight = createDaylight({ azimuth: THREE59.MathUtils.degToRad(160), elevation: THREE59.MathUtils.degToRad(62) });
-    daylight.setSun(THREE59.MathUtils.degToRad(160), THREE59.MathUtils.degToRad(62));
+    daylight = createDaylight({ azimuth: THREE70.MathUtils.degToRad(160), elevation: THREE70.MathUtils.degToRad(62) });
+    daylight.setSun(THREE70.MathUtils.degToRad(160), THREE70.MathUtils.degToRad(62));
     group.add(daylight.light, daylight.light.target);
     halos = createHaloPool(sources);
     dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
@@ -15496,11 +18020,11 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   if (startRoom !== "sas" && checking) reveal.value.w = WAVE_REACH;
   const sequence = { phase: checking && startRoom === "sas" ? "idle" : "done", start: 0, lever: 0, radius: reveal.value.w };
   const verifiedLevers = desk.levers.map((_, i) => i % 2 === 0);
-  const setLamp = (l, lit4) => {
-    if (l.source.on === lit4) return;
-    l.source.on = lit4;
-    kit.setVisible(l.onKey, l.on, lit4);
-    kit.setVisible(l.offKey, l.off, !lit4);
+  const setLamp = (l, lit5) => {
+    if (l.source.on === lit5) return;
+    l.source.on = lit5;
+    kit.setVisible(l.onKey, l.on, lit5);
+    kit.setVisible(l.offKey, l.off, !lit5);
     halos?.refresh();
     dust?.refresh();
   };
@@ -15509,7 +18033,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     sequence.start = time;
   };
   let time = 0;
-  const _focus = new THREE59.Vector3();
+  const _focus = new THREE70.Vector3();
   const inside = (p) => p.z < R3.sas.z1 - 1.4;
   const near = (p, x, z, d) => Math.hypot(p.x - x, p.z - z) < d;
   const updateSequence = (target, dt) => {
@@ -15581,7 +18105,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     { x: 0, z: 4.8, pass: true },
     { x: 0, z: 7.4, pass: true, gate: () => !iris.door.blocking, wait: [0, 4.6] }
   ];
-  const startStep = { archives: "archives", atelier: "atelier", gallery: "gallery", rotunda: "rotunda" }[startRoom];
+  const startStep = { key: "key", cassette: "cassette", archives: "archives", atelier: "atelier", gallery: "gallery", rotunda: "rotunda" }[startRoom];
   let routeIndex = startStep ? Math.max(0, route.findIndex((step) => step[startStep])) : 0;
   function archivesTour() {
     const st = archives.stair;
@@ -15675,19 +18199,23 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     return steps;
   }
   const SPAWNS = {
-    sas: new THREE59.Vector3(0, 0, 8.6),
-    archives: new THREE59.Vector3(0, 0, -1.6),
-    atelier: new THREE59.Vector3(17.6, 0, -7),
-    gallery: new THREE59.Vector3(21, 0, -21),
-    rotunda: new THREE59.Vector3(21, 0, -70.5)
+    key: new THREE70.Vector3(17, 0, -30),
+    cassette: new THREE70.Vector3(17, 0, -42),
+    sas: new THREE70.Vector3(0, 0, 8.6),
+    archives: new THREE70.Vector3(0, 0, -1.6),
+    atelier: new THREE70.Vector3(17.6, 0, -7),
+    gallery: new THREE70.Vector3(21, 0, -21),
+    rotunda: new THREE70.Vector3(21, 0, -70.5)
   };
   const first = SPAWNS[startRoom];
   const CENTERS = {
-    sas: new THREE59.Vector3(0, 0, 5),
-    archives: new THREE59.Vector3(6, 0, -6),
-    atelier: new THREE59.Vector3(21, 0, -7),
-    gallery: new THREE59.Vector3(21, 0, -26),
-    rotunda: new THREE59.Vector3(ROTUNDA.x, 0, ROTUNDA.z)
+    key: new THREE70.Vector3(14.4, 0, -30),
+    cassette: new THREE70.Vector3(14.9, 0, -42),
+    sas: new THREE70.Vector3(0, 0, 5),
+    archives: new THREE70.Vector3(6, 0, -6),
+    atelier: new THREE70.Vector3(21, 0, -7),
+    gallery: new THREE70.Vector3(21, 0, -26),
+    rotunda: new THREE70.Vector3(ROTUNDA.x, 0, ROTUNDA.z)
   };
   return {
     group,
@@ -15696,16 +18224,16 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     state,
     size: room,
     meters: COMPLEX_ROOMS[room].meters,
-    bounds,
+    bounds: bounds2,
     center: CENTERS[startRoom],
     spawn: first,
     counts,
     rooms,
     interior: true,
     /** Face au nord au départ (la Porte-Iris, les Archives, la Galerie, la Rotonde) ; dans l'Atelier, face à l'est. */
-    spawnHeading: startRoom === "atelier" ? HALF_PI4 : Math.PI,
+    spawnHeading: studyAt(first.x, first.z) ? -HALF_PI4 : startRoom === "atelier" ? HALF_PI4 : Math.PI,
     /** On ne recule pas jusqu'à voir le vide autour des pièces, ni ne se couche au ras du sol. */
-    viewLimits: { minZoom: 0.8, minElevation: THREE59.MathUtils.degToRad(22) },
+    viewLimits: { minZoom: 0.8, minElevation: THREE70.MathUtils.degToRad(22) },
     /** Brume : un voile sombre tramé au fond de la pièce (isométrique : compté depuis le point regardé). */
     fog: { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
     /** État de la vérification (lecture, captures). */
@@ -15723,7 +18251,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     },
     /** Hauteur du plafond (la caméra à la 3e personne reste dessous). */
     ceilingAt(x, z) {
-      return roomAt(x, z)?.h ?? gallery.ceilingAt(x, z) ?? Math.min(R3.sas.h, R3.vestibule.h);
+      return studyAt(x, z)?.h ?? roomAt(x, z)?.h ?? gallery.ceilingAt(x, z) ?? Math.min(R3.sas.h, R3.vestibule.h);
     },
     /** Vue à la 3e personne : le plafond se ferme au-dessus de la tête. */
     setThirdPerson(value) {
@@ -15744,8 +18272,8 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       if (walkable(position.x, position.z)) return;
       let best = null, bestDistance = Infinity;
       for (const r of allRooms) {
-        const x = THREE59.MathUtils.clamp(position.x, r.x0 + 0.35, r.x1 - 0.35);
-        const z = THREE59.MathUtils.clamp(position.z, r.z0 + 0.35, r.z1 - 0.35);
+        const x = THREE70.MathUtils.clamp(position.x, r.x0 + 0.35, r.x1 - 0.35);
+        const z = THREE70.MathUtils.clamp(position.z, r.z0 + 0.35, r.z1 - 0.35);
         const d = Math.hypot(x - position.x, z - position.z);
         if (d < bestDistance) [best, bestDistance] = [[x, z], d];
       }
@@ -15771,10 +18299,12 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       updateDoors(target);
       archives.update(time);
       atelier.update(time);
-      gallery.update();
+      gallery.update(target, dt);
+      const study = studyAt(target.x, target.z);
+      for (const s of studies) if (s.group.visible) s.update(time);
       kit.update();
       const g = gallery.where(target.x, target.z);
-      const inNorth = g.corridor || g.gallery || g.rotunda;
+      const inNorth = !!study || g.corridor || g.gallery || g.rotunda;
       const inAtelier = target.x > ARCHIVES.x1 && !inNorth;
       const northSide = target.z < R3.sas.z0;
       const inArchives = northSide && !inAtelier && !inNorth;
@@ -15787,7 +18317,9 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
         // De la baie nord de l'Atelier, on voit le couloir ; la Galerie, du couloir et près de la porte sud de la
         // Rotonde (toujours ouverte) ; la Rotonde, du bout de la Galerie.
         corridor: g.corridor || g.gallery && target.z > -32 || inAtelier && target.z < -8.4 && Math.abs(target.x - ROTUNDA.x) < 3.5,
-        gallery: g.corridor || g.gallery || g.rotunda && target.z > ROTUNDA.z + 3.5,
+        key: study?.id === "key" || thirdPerson && g.gallery && Math.abs(target.z + 30) < 1.8 && target.x < 21.3,
+        cassette: study?.id === "cassette" || thirdPerson && g.gallery && Math.abs(target.z + 42) < 1.8 && target.x < 21.3,
+        gallery: !!study && thirdPerson && target.x > 16.2 || g.corridor || g.gallery || g.rotunda && target.z > ROTUNDA.z + 3.5,
         rotunda: g.rotunda || g.gallery && target.z < -60
       };
       if (Object.keys(zones).some((id) => zones[id].visible !== on[id])) showZones(on);
@@ -15805,7 +18337,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       if (shadows && daylight) daylight.update(target, Math.min(viewRadius + 6, 30));
     },
     stats() {
-      const parts = [kit.stats(), archives.stats(), atelier.stats(), gallery.stats()];
+      const parts = [kit.stats(), archives.stats(), atelier.stats(), gallery.stats(), ...studies.map((s) => s.stats())];
       const sum = (k) => parts.reduce((t, p) => t + p[k], 0);
       return { meshes: sum("meshes"), triangles: sum("triangles"), models: sum("models"), fraction: 1 };
     },
@@ -15820,6 +18352,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       atelier.dispose();
       atelierCeiling.dispose();
       gallery.dispose();
+      for (const s of studies) s.dispose();
       for (const object of objects) {
         object.traverse((child) => {
           child.geometry?.dispose();
@@ -15833,18 +18366,18 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
 }
 
 // src/assets/worlds/interiors/ancient-complex.js
-var params50 = {
+var params64 = {
   seed: seedParam("Usure et variantes des dalles (trappe, fissure), place de la niche, leviers, lampe de veille, contenu de la malle."),
-  room: choiceParam("Pi\xE8ce", Object.fromEntries(Object.entries(COMPLEX_ROOMS).map(([id, r]) => [id, r.label])), "La pi\xE8ce montr\xE9e (et celle o\xF9 l'on commence la visite) : le Sas, les Archives, l'Atelier, la Grande Galerie ou la Rotonde ; les salles d'\xE9tude viendront."),
+  room: choiceParam("Pi\xE8ce", Object.fromEntries(Object.entries(COMPLEX_ROOMS).map(([id, r]) => [id, r.label])), "La pi\xE8ce montr\xE9e (et celle o\xF9 l'on commence la visite) : le Sas, les Archives, l'Atelier, la Grande Galerie ou la Rotonde, la Clef et la Cassette."),
   state: choiceParam("\xC9tat du Sas", SAS_STATES, "V\xE9rification (on entre, l'Iris se scelle, le pupitre v\xE9rifie et la lueur gagne tout le Sas), \xE9veill\xE9 (tout allum\xE9) ou endormi (glyphes \xE9teints, une lampe sur deux).", "awake")
 };
-var meta50 = {
+var meta64 = {
   id: "worlds/interiors/ancient-complex",
   name: "Le Complexe",
   nameEn: "The Ancient Complex",
   category: "worlds",
   subcategory: "interiors",
-  description: "Le lieu ancien-technologique, vu en coupe, une pi\xE8ce \xE0 la fois. Le Sas de Scellement (10 \xD7 6 \xD7 5 m) et son vestibule : Porte-Iris qui s'ouvre \xE0 l'approche puis se scelle derri\xE8re soi, pupitre de v\xE9rification dont la lueur ambre gagne en vague glyphes, rainures et lampes jusqu'\xE0 la porte nord. Derri\xE8re elle, les Archives (18 \xD7 12 \xD7 7 m) : rayonnages monumentaux \xE0 tiroirs et rouages, mezzanine en caillebotis \xE0 3,4 m qu'on rejoint par un escalier \xE0 vis, meuble-catalogue central au pupitre tournant, colonnes cannel\xE9es, tables de lecture, \xE9chelles roulantes, vitrines, poussi\xE8re dans la lumi\xE8re des lampes. \xC0 l'est, l'Atelier de l'Artisan (12 \xD7 10 \xD7 5,5 m) : poutres rivet\xE9es, four \xE0 bobines \xE0 la lueur orange, portique roulant dont la caisse monte et descend, palan sur poutre-rail, tour \xE0 m\xE9taux, \xE9tablis, r\xE2telier, table \xE0 calques, f\xFBts et touret. Praticable par tous les personnages, \xE9tages compris. Au nord de l'Atelier, un couloir m\xE8ne \xE0 la Grande Galerie (48 \xD7 4 \xD7 5,5 m, douze trav\xE9es vo\xFBt\xE9es, bandeau de glyphes, chemins de c\xE2bles, appliques, cinq portes d'\xE9tude ferm\xE9es, fen\xEAtres d'observation) puis \xE0 la Rotonde (\xD8 14 m, rosace de laiton, colonnes cannel\xE9es, grand lustre, coupole, cinq grandes portes de liaison grav\xE9es).",
+  description: "Le lieu ancien-technologique, vu en coupe, une pi\xE8ce \xE0 la fois. Le Sas de Scellement (10 \xD7 6 \xD7 5 m) et son vestibule : Porte-Iris qui s'ouvre \xE0 l'approche puis se scelle derri\xE8re soi, pupitre de v\xE9rification dont la lueur ambre gagne en vague glyphes, rainures et lampes jusqu'\xE0 la porte nord. Derri\xE8re elle, les Archives (18 \xD7 12 \xD7 7 m) : rayonnages monumentaux \xE0 tiroirs et rouages, mezzanine en caillebotis \xE0 3,4 m qu'on rejoint par un escalier \xE0 vis, meuble-catalogue central au pupitre tournant, colonnes cannel\xE9es, tables de lecture, \xE9chelles roulantes, vitrines, poussi\xE8re dans la lumi\xE8re des lampes. \xC0 l'est, l'Atelier de l'Artisan (12 \xD7 10 \xD7 5,5 m) : poutres rivet\xE9es, four \xE0 bobines \xE0 la lueur orange, portique roulant dont la caisse monte et descend, palan sur poutre-rail, tour \xE0 m\xE9taux, \xE9tablis, r\xE2telier, table \xE0 calques, f\xFBts et touret. Praticable par tous les personnages, \xE9tages compris. Au nord de l'Atelier, un couloir m\xE8ne \xE0 la Grande Galerie (48 \xD7 4 \xD7 5,5 m, douze trav\xE9es vo\xFBt\xE9es, bandeau de glyphes, chemins de c\xE2bles, appliques, cinq portes dont deux ouvertes \xE0 la visite (Clef-Disque et Cassette-Ma\xEEtre), fen\xEAtres d'observation) puis \xE0 la Rotonde (\xD8 14 m, rosace de laiton, colonnes cannel\xE9es, grand lustre, coupole, cinq grandes portes de liaison grav\xE9es).",
   tags: [
     "monde",
     "carte",
@@ -15896,7 +18429,7 @@ var meta50 = {
     "procedural"
   ],
   biomes: ["interior"],
-  version: 5,
+  version: 6,
   added: "2026-11-18",
   units: "1 unit\xE9 = 1 m\xE8tre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas de z = 0 \xE0 6, le vestibule de z = 6 \xE0 10, les Archives de z = \u221212 \xE0 0 (x de \u22123 \xE0 15), mezzanine \xE0 3,4 m ; l'Atelier de x = 15 \xE0 27 (z de \u221212 \xE0 \u22122) ; le couloir et la Galerie de z = \u221212 \xE0 \u221268 (x de 19 \xE0 23), la Rotonde centr\xE9e en (21, \u221275)",
   footprint: { radius: 86, height: 9.5 },
@@ -15904,19 +18437,21 @@ var meta50 = {
   pedestal: false,
   composite: true,
   experience: "explorer",
-  params: params50,
+  params: params64,
   variants: [
     ...Object.entries(SAS_STATES).map(([id, s]) => ({ id, name: `Le Sas : ${s.label.toLowerCase()}`, params: { state: id } })),
     { id: "archives", name: "Les Archives", params: { room: "archives" } },
     { id: "atelier", name: "L'Atelier", params: { room: "atelier" } },
     { id: "gallery", name: "La Grande Galerie", params: { room: "gallery" } },
+    { id: "key", name: "La Clef-Disque", params: { room: "key" } },
+    { id: "cassette", name: "La Cassette-Ma\xEEtre", params: { room: "cassette" } },
     { id: "rotunda", name: "La Rotonde", params: { room: "rotunda" } }
   ]
 };
-function create49(given = {}) {
-  const p = resolveParams(meta50.params, given);
+function create64(given = {}) {
+  const p = resolveParams(meta64.params, given);
   const world = createAncientComplex({ ...p, diorama: true });
-  world.group.userData.asset = { id: meta50.id, params: p, counts: world.counts };
+  world.group.userData.asset = { id: meta64.id, params: p, counts: world.counts };
   world.group.userData.world = world;
   return world.group;
 }
@@ -15924,9 +18459,9 @@ function dispose(group) {
   group.userData.world?.dispose();
 }
 export {
-  create49 as create,
+  create64 as create,
   dispose,
-  meta50 as meta,
+  meta64 as meta,
   setWind,
   tick
 };
