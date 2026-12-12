@@ -82,6 +82,10 @@ import * as armMagnifier from "./props/tools/arm-magnifier.js";
 import * as anvil from "./props/tools/anvil.js";
 import * as complexCart from "./props/machines/complex-cart.js";
 import * as crankRecorder from "./props/machines/crank-recorder.js";
+import * as projectionScreen from "./props/machines/projection-screen.js";
+import * as masterCassette from "./props/artifacts/master-cassette.js";
+import * as keyDisc from "./props/artifacts/key-disc.js";
+import * as torsionBalance from "./props/machines/torsion-balance.js";
 import * as glassBell from "./props/machines/glass-bell.js";
 import * as sensorCrown from "./props/machines/sensor-crown.js";
 import * as testAltar from "./props/machines/test-altar.js";
@@ -142,6 +146,10 @@ export const assets = [birch, oak, linden, boulder, buriedRock, snowPatch, mossP
   testAltar,
   sensorCrown,
   glassBell,
+  torsionBalance,
+  keyDisc,
+  masterCassette,
+  projectionScreen,
   summerMeadow, ancientComplex, complexTest,
 ];
 
