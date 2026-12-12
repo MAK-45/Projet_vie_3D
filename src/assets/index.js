@@ -82,6 +82,11 @@ import * as armMagnifier from "./props/tools/arm-magnifier.js";
 import * as anvil from "./props/tools/anvil.js";
 import * as complexCart from "./props/machines/complex-cart.js";
 import * as crankRecorder from "./props/machines/crank-recorder.js";
+import * as glassBell from "./props/machines/glass-bell.js";
+import * as sensorCrown from "./props/machines/sensor-crown.js";
+import * as testAltar from "./props/machines/test-altar.js";
+import * as brassFloorRing from "./buildings/structure/brass-floor-ring.js";
+import * as chalkBoard from "./props/decor/chalk-board.js";
 import * as recordingConsole from "./props/machines/recording-console.js";
 import * as arcProjector from "./props/machines/arc-projector.js";
 import * as isolationCage from "./props/machines/isolation-cage.js";
@@ -132,6 +137,11 @@ export const assets = [birch, oak, linden, boulder, buriedRock, snowPatch, mossP
   isolationCage,
   arcProjector,
   recordingConsole,
+  chalkBoard,
+  brassFloorRing,
+  testAltar,
+  sensorCrown,
+  glassBell,
   summerMeadow, ancientComplex, complexTest,
 ];
 

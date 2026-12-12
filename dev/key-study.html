@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Étude de la Clef · Lot 14</title>
+  <style>
+    body {
+      margin: 0;
+    }
+    #viewer {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+    }
+  </style>
+  <div id="viewer"></div>
+  <script type="module">
+    import * as THREE from "three";
+    import { getAsset } from "../src/assets/index.js";
+    import { Viewer } from "../src/gallery/viewer.js";
+    import { stoneMaterial } from "../src/assets/kit/complex-parts.js";
+    import { STONES } from "../src/assets/kit/palettes.js";
+
+    // Montage de contrôle du lot 14. La Clef et la salle viendront au lot 15.
+    const viewer = new Viewer(document.getElementById("viewer"));
+    viewer.setOption("ground", false);
+    viewer.setOption("pixelSize", innerWidth < 600 ? 2 : 3);
+    viewer.resize();
+    viewer.setAsset({
+      meta: { footprint: { radius: 1.55, height: 2.2 } },
+      create() {
+        const group = new THREE.Group();
+        const floor = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.42, 0.19, 32), stoneMaterial(STONES.blackBasalt));
+        floor.position.y = -0.095;
+        floor.receiveShadow = true;
+        group.add(floor);
+        function place(id, x = 0, y = 0, z = 0) {
+          const obj = getAsset(id).create();
+          obj.position.set(x, y, z);
+          group.add(obj);
+          return obj;
+        }
+        place("buildings/structure/brass-floor-ring");
+        place("props/machines/sensor-crown");
+        const altar = place("props/machines/test-altar");
+        const bell = place("props/machines/glass-bell", 0, 1);
+        const board = place("props/decor/chalk-board", 0, 0.45, -1.2);
+        for (const x of [-0.65, 0.65]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.55, 0.07), board.children[1].material);
+          post.position.set(x, 0.275, -1.2);
+          group.add(post);
+        }
+        const base = group.updateMatrixWorld.bind(group);
+        let last = -1;
+        group.updateMatrixWorld = (force) => {
+          const frame = Math.floor(performance.now() * 0.012);
+          if (frame !== last) {
+            const t = (frame % 120) / 12;
+            const lift = THREE.MathUtils.clamp(Math.min(t - 1, 9 - t), 0, 1);
+            bell.userData.bell.setLift(lift);
+            altar.userData.altar.setFold(THREE.MathUtils.clamp(Math.min(t - 3, 7 - t), 0, 1));
+            last = frame;
+          }
+          base(force);
+        };
+        return group;
+      },
+    });
+    viewer.iso.camera.zoom *= 1.32;
+    viewer.iso.camera.updateProjectionMatrix();
+    viewer.start();
+    window.viewer = viewer;
+  </script>
+</html>
