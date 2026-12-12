@@ -23,8 +23,8 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 ## Point d'étape
 
 - **Dernière mise à jour** : 2026-12-12
-- **Étape actuelle** : lot 14 validé. Les cinq équipements sont visibles ensemble dans `dev/key-study.html`.
-- **Prochaine action** : proposer le lot 15 (Clef-Disque, Cassette-Maître et salles 1 et 2).
+- **Étape actuelle** : lot 15 à valider. Les portes 1 et 2 de la Grande Galerie desservent la Clef et la Cassette.
+- **Prochaine action** : recueillir les retours sur le lot 15 puis proposer le lot 16, le Prisme.
 
 ## Les lots
 
@@ -46,7 +46,7 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 | 12 | Galerie et Rotonde, puis Monde : la circulation | 4 | ✅ validé | 2026-12-11 | d76edf8, e680921 : travée de galerie, fenêtre d'observation, sol de rotonde, coque de voûte ; kit : `buildHexahedron`, `barrelVoussoirs`, `domeVoussoirs`, `sectorBlock` ; 44001b2 : couloir, Grande Galerie et Rotonde (`ancient-complex-gallery.js`), barrière de l'Atelier retirée ; 64–68 draw calls (Galerie), 36–42 (Rotonde) |
 | 13 | Kit d'étude : capteurs et consoles | 5 | ✅ validé | 2026-12-12 | 01daf77, ae06d41 — cinq machines, 18 variantes |
 | 14 | Salle 1, la Clef : le matériel | 5 | ✅ validé | 2026-12-12 | 0eaf8ab, c62abbe — cinq équipements, 16 variantes |
-| 15 | La Clef-Disque et la Cassette-Maître, puis Monde : salles 1 et 2 | 4 | ⬜ à faire | | |
+| 15 | La Clef-Disque et la Cassette-Maître, puis Monde : salles 1 et 2 | 4 | 👀 à valider | 2026-12-12 | 78b8263, b60a4a4, c34ee3f — quatre objets et deux salles |
 | 16 | Le Prisme, puis Monde : salle 3 | 4 | ⬜ à faire | | |
 | 17 | Le Marteau, puis Monde : salle 4 | 4 | ⬜ à faire | | |
 | 18 | L'Éveil, puis Monde : salle 5 | 3 | ⬜ à faire | | |
@@ -127,10 +127,10 @@ colonne « Remarques » garde ce qui a été décidé pour lui (réglages, versi
 | 14 | `props/machines/test-altar` | E1-01 | ✅ | Cuvette de 34 cm, altar.discCenter à 1,05 m, altar.setFold de 0 à 1. |
 | 14 | `props/machines/sensor-crown` | E1-03 | ✅ | Six sondes, visée de 0,75 à 1,5 m, mesure ou veille. |
 | 14 | `props/machines/glass-bell` | E1-04 | ✅ | Plaque ajourée à y = 1 m sur l’autel. bell.setLift de 0 à 1, lever avant de replier les pointes. |
-| 15 | `props/machines/torsion-balance` | E1-05 | ⬜ | |
-| 15 | `props/artifacts/key-disc` ★ | E1-A1 | ⬜ | |
-| 15 | `props/machines/projection-screen` | E2-03, E3-04 | ⬜ | |
-| 15 | `props/artifacts/master-cassette` ★ | E2-A1 | ⬜ | |
+| 15 | `props/machines/torsion-balance` | E1-05 | 👀 | Miroir fixe ou oscillant dans le verre tramé. |
+| 15 | `props/artifacts/key-disc` ★ | E1-A1 | 👀 | Libre ou avec électrodes, opale à 0,5 Hz et anneau à 2 tr/min. |
+| 15 | `props/machines/projection-screen` | E2-03, E3-04 | 👀 | Plan progressif, toile vierge ou écran sur rails à six teintes. |
+| 15 | `props/artifacts/master-cassette` ★ | E2-A1 | 👀 | Libre, équipée ou en lecture, poignée articulée et tranche cyan. |
 | 16 | `props/machines/optical-bench` | E3-01, E3-02, E3-03 | ⬜ | |
 | 16 | `props/decor/heavy-curtain` | E3-05 (+ rideau de E2) | ⬜ | |
 | 16 | `buildings/structure/wall-panel` | E3-06, E4-04, ORA-08 | ⬜ | |
@@ -220,6 +220,7 @@ Choix validés par l'utilisateur (ou faits en route et à confirmer), à respect
 
 | Date | Ce qui a été fait | Prochaine étape |
 |---|---|---|
+| 2026-12-12 | Lot 14 poussé sur complexe_codex (d369f58). Lot 15 réalisé sur proposition acceptée. Passage aller-retour vérifié avec deux rayons (node scripts/check-rooms.mjs), 116 assets contrôlés, 53 à 72 appels de rendu sur trois captures. Visite et Atelier fournis hors ligne. | Validation du lot 15. |
 | 2026-12-12 | Lot 14 validé. | Lot 15, objets et salles 1 et 2. |
 | 2026-12-12 | Lot 14, proposition acceptée (« Go »). Planches et montage vérifiés sur ordinateur et mobile émulé, 112 assets sans erreur. Démo et Atelier fournis en HTML hors ligne. | Validation du lot 14. |
 | 2026-12-12 | Lot 13 validé par l’utilisateur. | Proposer le lot 14, matériel de la salle de la Clef. |
