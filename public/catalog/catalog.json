@@ -20232,6 +20232,661 @@
       }
     },
     {
+      "id": "props/decor/chalk-board",
+      "name": "Tableau de notes",
+      "nameEn": "Chalkboard",
+      "category": "props",
+      "subcategory": "decor",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Ardoise à cadre de chêne noirci, calculs et croquis à la craie, chiffon sur le rebord. ETU-13.",
+      "tags": [
+        "ardoise",
+        "tableau",
+        "craie",
+        "formules",
+        "schéma",
+        "chalkboard",
+        "slate",
+        "chalk",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au centre de la base, face vers +z",
+      "footprint": {
+        "radius": 0.83,
+        "height": 1
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Modifie les notes, le tracé et le chiffon."
+        },
+        "model": {
+          "type": "enum",
+          "default": "diagram",
+          "values": [
+            "diagram",
+            "formula",
+            "clean"
+          ],
+          "labels": {
+            "diagram": "Schéma",
+            "formula": "Formules",
+            "clean": "Effacé"
+          },
+          "label": "Forme",
+          "description": "Ardoise à cadre de chêne noirci, calculs et croquis à la craie, chiffon sur le rebord. ETU-13."
+        }
+      },
+      "variants": [
+        {
+          "id": "diagram",
+          "name": "Schéma",
+          "params": {
+            "model": "diagram"
+          }
+        },
+        {
+          "id": "formula",
+          "name": "Formules",
+          "params": {
+            "model": "formula"
+          }
+        },
+        {
+          "id": "clean",
+          "name": "Effacé",
+          "params": {
+            "model": "clean"
+          }
+        }
+      ],
+      "slug": "props-decor-chalk-board",
+      "path": "src/assets/props/decor/chalk-board.js",
+      "module": "public/catalog/modules/props-decor-chalk-board.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 396,
+          "vertices": 792,
+          "drawCalls": 3
+        },
+        "diagram": {
+          "triangles": 396,
+          "vertices": 792,
+          "drawCalls": 3
+        },
+        "formula": {
+          "triangles": 660,
+          "vertices": 1320,
+          "drawCalls": 3
+        },
+        "clean": {
+          "triangles": 96,
+          "vertices": 192,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 3950,
+        "standalone": 45890
+      }
+    },
+    {
+      "id": "buildings/structure/brass-floor-ring",
+      "name": "Cercle de mesure",
+      "nameEn": "Brass floor ring",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Incrustations de laiton au sol, rail ou méridien. E1-02, E6-02, E9-04, E4 et ETU-15.",
+      "tags": [
+        "cercle",
+        "mesure",
+        "laiton",
+        "rail",
+        "méridien",
+        "périmètre",
+        "brass",
+        "ring",
+        "railway",
+        "meridian",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au centre de la base, face vers +z",
+      "footprint": {
+        "radius": 6.15,
+        "height": 0.16
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Varie la patine et les raccords du laiton."
+        },
+        "model": {
+          "type": "enum",
+          "default": "measure",
+          "values": [
+            "measure",
+            "rail",
+            "meridian",
+            "sound",
+            "boundary"
+          ],
+          "labels": {
+            "measure": "Mesure",
+            "rail": "Rail",
+            "meridian": "Méridien",
+            "sound": "Acoustique",
+            "boundary": "Périmètre"
+          },
+          "label": "Forme",
+          "description": "Incrustations de laiton au sol, rail ou méridien. E1-02, E6-02, E9-04, E4 et ETU-15."
+        },
+        "radius": {
+          "type": "number",
+          "default": 2,
+          "min": 1,
+          "max": 6,
+          "step": 0.25,
+          "unit": "m",
+          "label": "Rayon du périmètre",
+          "description": "Seulement pour le périmètre."
+        }
+      },
+      "variants": [
+        {
+          "id": "measure",
+          "name": "Mesure",
+          "params": {
+            "model": "measure"
+          }
+        },
+        {
+          "id": "rail",
+          "name": "Rail",
+          "params": {
+            "model": "rail"
+          }
+        },
+        {
+          "id": "meridian",
+          "name": "Méridien",
+          "params": {
+            "model": "meridian"
+          }
+        },
+        {
+          "id": "sound",
+          "name": "Acoustique",
+          "params": {
+            "model": "sound"
+          }
+        },
+        {
+          "id": "boundary",
+          "name": "Périmètre",
+          "params": {
+            "model": "boundary"
+          }
+        }
+      ],
+      "slug": "buildings-structure-brass-floor-ring",
+      "path": "src/assets/buildings/structure/brass-floor-ring.js",
+      "module": "public/catalog/modules/buildings-structure-brass-floor-ring.js",
+      "dependencies": [
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/variation.js",
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 960,
+          "vertices": 1920,
+          "drawCalls": 1
+        },
+        "measure": {
+          "triangles": 960,
+          "vertices": 1920,
+          "drawCalls": 1
+        },
+        "rail": {
+          "triangles": 1680,
+          "vertices": 3360,
+          "drawCalls": 1
+        },
+        "meridian": {
+          "triangles": 2844,
+          "vertices": 5688,
+          "drawCalls": 1
+        },
+        "sound": {
+          "triangles": 2448,
+          "vertices": 4896,
+          "drawCalls": 1
+        },
+        "boundary": {
+          "triangles": 816,
+          "vertices": 1632,
+          "drawCalls": 1
+        }
+      },
+      "bytes": {
+        "source": 3116,
+        "standalone": 50305
+      }
+    },
+    {
+      "id": "props/machines/test-altar",
+      "name": "Autel d’essai",
+      "nameEn": "Test altar",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Basalte à deux étages et cuvette cyan de 34 cm. Les trois pointes se replient au retrait de la Clef. E1-01.",
+      "tags": [
+        "autel",
+        "basalte",
+        "clef",
+        "pointes",
+        "bronze",
+        "altar",
+        "key",
+        "basalt",
+        "animated",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au centre de la base, face vers +z",
+      "footprint": {
+        "radius": 0.66,
+        "height": 1.14
+      },
+      "animated": [
+        "pins"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Éclats du socle et usure des arêtes."
+        },
+        "model": {
+          "type": "enum",
+          "default": "active",
+          "values": [
+            "active",
+            "folded",
+            "cycle"
+          ],
+          "labels": {
+            "active": "Éveillé",
+            "folded": "Replié",
+            "cycle": "Retrait en boucle"
+          },
+          "label": "Forme",
+          "description": "Basalte à deux étages et cuvette cyan de 34 cm. Les trois pointes se replient au retrait de la Clef. E1-01."
+        }
+      },
+      "variants": [
+        {
+          "id": "active",
+          "name": "Éveillé",
+          "params": {
+            "model": "active"
+          }
+        },
+        {
+          "id": "folded",
+          "name": "Replié",
+          "params": {
+            "model": "folded"
+          }
+        },
+        {
+          "id": "cycle",
+          "name": "Retrait en boucle",
+          "params": {
+            "model": "cycle"
+          }
+        }
+      ],
+      "slug": "props-machines-test-altar",
+      "path": "src/assets/props/machines/test-altar.js",
+      "module": "public/catalog/modules/props-machines-test-altar.js",
+      "dependencies": [
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/variation.js",
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 944,
+          "vertices": 1888,
+          "drawCalls": 3
+        },
+        "active": {
+          "triangles": 944,
+          "vertices": 1888,
+          "drawCalls": 3
+        },
+        "folded": {
+          "triangles": 944,
+          "vertices": 1888,
+          "drawCalls": 3
+        },
+        "cycle": {
+          "triangles": 944,
+          "vertices": 1888,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 3826,
+        "standalone": 52177
+      }
+    },
+    {
+      "id": "props/machines/sensor-crown",
+      "name": "Couronne de capteurs",
+      "nameEn": "Sensor crown",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Six sondes de laiton sur quatre pieds. Les optiques convergent vers la Clef au centre de l’autel. E1-03.",
+      "tags": [
+        "couronne",
+        "sondes",
+        "capteurs",
+        "clef",
+        "lentilles",
+        "crown",
+        "sensor",
+        "probe",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au centre de la base, face vers +z",
+      "footprint": {
+        "radius": 0.95,
+        "height": 0.85
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Courbure et profondeur des boucles de câble."
+        },
+        "model": {
+          "type": "enum",
+          "default": "active",
+          "values": [
+            "active",
+            "off"
+          ],
+          "labels": {
+            "active": "Mesure",
+            "off": "En veille"
+          },
+          "label": "Forme",
+          "description": "Six sondes de laiton sur quatre pieds. Les optiques convergent vers la Clef au centre de l’autel. E1-03."
+        },
+        "target": {
+          "type": "number",
+          "default": 1.05,
+          "min": 0.75,
+          "max": 1.5,
+          "step": 0.05,
+          "unit": "m",
+          "label": "Hauteur de visée",
+          "description": "Hauteur de la cible au centre de la couronne."
+        }
+      },
+      "variants": [
+        {
+          "id": "active",
+          "name": "Mesure",
+          "params": {
+            "model": "active"
+          }
+        },
+        {
+          "id": "off",
+          "name": "En veille",
+          "params": {
+            "model": "off"
+          }
+        }
+      ],
+      "slug": "props-machines-sensor-crown",
+      "path": "src/assets/props/machines/sensor-crown.js",
+      "module": "public/catalog/modules/props-machines-sensor-crown.js",
+      "dependencies": [
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/variation.js",
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 2664,
+          "vertices": 4698,
+          "drawCalls": 3
+        },
+        "active": {
+          "triangles": 2664,
+          "vertices": 4698,
+          "drawCalls": 3
+        },
+        "off": {
+          "triangles": 2664,
+          "vertices": 4698,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 3406,
+        "standalone": 54404
+      }
+    },
+    {
+      "id": "props/machines/glass-bell",
+      "name": "Cloche de confinement",
+      "nameEn": "Glass bell",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-12",
+      "description": "Verre soufflé tramé et poignée en anneau sur potence de bronze. Plaque ajourée à poser sur l’autel. E1-04.",
+      "tags": [
+        "cloche",
+        "verre",
+        "confinement",
+        "potence",
+        "levage",
+        "bell",
+        "glass",
+        "hoist",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine au centre de la base, face vers +z",
+      "footprint": {
+        "radius": 0.54,
+        "height": 1.22
+      },
+      "animated": [
+        "lift"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Taille du renfort et position des frettes."
+        },
+        "model": {
+          "type": "enum",
+          "default": "closed",
+          "values": [
+            "closed",
+            "raised",
+            "cycle"
+          ],
+          "labels": {
+            "closed": "Abaissée",
+            "raised": "Levée",
+            "cycle": "Levage en boucle"
+          },
+          "label": "Forme",
+          "description": "Verre soufflé tramé et poignée en anneau sur potence de bronze. Plaque ajourée à poser sur l’autel. E1-04."
+        }
+      },
+      "variants": [
+        {
+          "id": "closed",
+          "name": "Abaissée",
+          "params": {
+            "model": "closed"
+          }
+        },
+        {
+          "id": "raised",
+          "name": "Levée",
+          "params": {
+            "model": "raised"
+          }
+        },
+        {
+          "id": "cycle",
+          "name": "Levage en boucle",
+          "params": {
+            "model": "cycle"
+          }
+        }
+      ],
+      "slug": "props-machines-glass-bell",
+      "path": "src/assets/props/machines/glass-bell.js",
+      "module": "public/catalog/modules/props-machines-glass-bell.js",
+      "dependencies": [
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/variation.js",
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1192,
+          "vertices": 2384,
+          "drawCalls": 3
+        },
+        "closed": {
+          "triangles": 1192,
+          "vertices": 2384,
+          "drawCalls": 3
+        },
+        "raised": {
+          "triangles": 1192,
+          "vertices": 2384,
+          "drawCalls": 3
+        },
+        "cycle": {
+          "triangles": 1192,
+          "vertices": 2384,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 4151,
+        "standalone": 52617
+      }
+    },
+    {
       "id": "worlds/islands/summer-meadow",
       "name": "Prairie d'été",
       "nameEn": "Summer meadow",
