@@ -260,6 +260,8 @@ avec deux vantaux de bronze patiné et un encadrement de basalte. Les glyphes am
 des murs à 1,10 m du sol. Le médaillon central s’ouvre en deux avant le coulissement. La Porte-Iris conserve son propre mécanisme.
 À l’approche du personnage, le verrou amorce sa course. Le moteur construit alors la zone voisine pendant
 que les panneaux sont encore joints. Le franchissement transfère les collisions et la progression à cette zone.
+En isométrique, seule la salle du personnage est visible et éclairée. L’affichage bascule au seuil,
+même en cas de demi-tour. En troisième personne, la porte ouverte laisse voir la pièce voisine.
 Quand la porte finit de se refermer, le moteur libère le décor quitté. Un demi-tour avant fermeture
 réutilise les deux décors. Les sondes de la caméra ne changent jamais la pièce active.
 

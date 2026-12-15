@@ -870,9 +870,17 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
 
     return { id, root, part, counts, colliders, walk, dust, sources, ...prepareZone(root, id) };
   }
-  function lighting() {
+  function syncView() {
+    current.root.visible = true;
+    current.part.ceiling.visible = thirdPerson;
+    if (neighbor) {
+      // En coupe, chaque salle garde sa propre porte au franchissement.
+      neighbor.root.visible = thirdPerson;
+      neighbor.part.ceiling.visible = thirdPerson;
+      transition.reverse.object.visible = !thirdPerson;
+    }
     halos?.dispose();
-    halos = diorama ? null : createHaloPool([...current.sources, ...(neighbor?.sources ?? [])]);
+    halos = diorama ? null : createHaloPool([...current.sources, ...(thirdPerson && neighbor ? neighbor.sources : [])]);
   }
   function release(zone) {
     if (!zone) return;
@@ -887,12 +895,14 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     if (neighbor?.id === id) {
       [current, neighbor] = [neighbor, current];
       current.coverage.value = 1;
+      if (current.dust) current.dust.mesh.visible = true;
+      if (!thirdPerson) syncView();
     } else {
       release(neighbor);
       release(current);
       neighbor = transition = null;
       current = mount(id);
-      lighting();
+      syncView();
     }
     if (id === "archives" && !planned) {
       route.push(...archivesTour(current.part), { x: 0, z: 2, pass: true }, { x: 0, z: 4.2, pass: true });
@@ -927,8 +937,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
       story.restore(t.to);
       if (t.to === "sas") neighbor.part.update(player, 0, time);
       t.reverse = neighbor.doors.get(t.from);
-      t.reverse.object.visible = false;
-      lighting();
+      syncView();
     }
     t.gate.door.setOpen(t.progress);
     if (neighbor) {
@@ -941,7 +950,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
         if (current.id === t.to) t.reverse.object.visible = true;
         release(neighbor);
         neighbor = null;
-        lighting();
+        syncView();
       }
       transition = null;
     }
@@ -979,9 +988,9 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
       return current.part.clearance?.(x, z) ?? current.part.h;
     },
     setThirdPerson(value) {
+      if (thirdPerson === value) return;
       thirdPerson = value;
-      current.part.ceiling.visible = value;
-      if (neighbor) neighbor.part.ceiling.visible = value;
+      syncView();
     },
     collide(p, radius, y, probe = false) {
       // La caméra sonde plusieurs points par image, sans changer de salle.
@@ -1033,7 +1042,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
       } else focus.copy(target);
       halos?.update(focus, time, camera);
       current.dust?.update(focus, camera);
-      neighbor?.dust?.update(focus, camera);
+      if (thirdPerson) neighbor?.dust?.update(focus, camera);
       if (shadows && daylight) daylight.update(target, Math.min(viewRadius + 6, 30));
     },
     stats() {

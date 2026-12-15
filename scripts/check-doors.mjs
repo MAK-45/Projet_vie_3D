@@ -41,9 +41,16 @@ for (const third of [false, true]) {
         .filter((o) => o.isGroup)
         .map((o) => o.name)
         .sort();
+    function checkView(mode) {
+      for (const room of world.group.children.filter((o) => o.isGroup))
+        assert.equal(room.visible, mode || room.name === world.room, room.name);
+    }
     function stand(x, z, frames) {
       const target = world.spawn.clone().set(x, 0, z);
-      for (let i = 0; i < frames; i++) world.update({ target, dt: 1 / 30 });
+      for (let i = 0; i < frames; i++) {
+        world.update({ target, dt: 1 / 30 });
+        checkView(third);
+      }
     }
     const sas = world.group.getObjectByName("sas");
     const north = sas.getObjectByName("Porte du Complexe").userData.door;
@@ -54,7 +61,13 @@ for (const third of [false, true]) {
     stand(0, 1.8, 40);
     assert(!north.blocking);
     stand(0, -0.8, 10);
+    assert.equal(world.room, "archives");
+    world.setThirdPerson(!third);
+    checkView(!third);
+    world.setThirdPerson(third);
+    checkView(third);
     stand(0, 0.8, 10);
+    assert.equal(world.room, "sas");
     stand(0, -0.8, 10);
     assert.equal(archives, world.group.getObjectByName("archives"));
     stand(0, -3.3, 12);
