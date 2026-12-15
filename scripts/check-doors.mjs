@@ -1,12 +1,21 @@
 import "./catalog-lib.mjs";
 import assert from "node:assert/strict";
 import { createAncientComplex } from "../src/worlds/ancient-complex.js";
+import { GLOWS } from "../src/assets/kit/palettes.js";
+import { rgb } from "../src/engine/toon-material.js";
 import * as asset from "../src/assets/buildings/structure/complex-door.js";
 
 // Les panneaux ne pivotent pas. Une fermeture complète retrouve les sommets initiaux.
 for (const model of ["standard", "double", "link", "study", "emergency"]) {
   const object = asset.create({ model });
   const gate = object.userData.door;
+  // La même rampe que les bandeaux du mur, sur les cinq modèles et dans chaque état.
+  for (const [glyphs, level] of [["lit", 2], ["dim", 1], ["off", 0]]) {
+    const sample = asset.create({ model, glyphs });
+    const ramp = sample.getObjectByName("glow").material.uniforms.uRamp.value;
+    assert(ramp.every((color) => color.equals(rgb(GLOWS.amber.ramp[level]))));
+    asset.dispose(sample);
+  }
   const pos = object.getObjectByName("leaves").geometry.attributes.position;
   const start = pos.array.slice();
   gate.setOpen(0.2);

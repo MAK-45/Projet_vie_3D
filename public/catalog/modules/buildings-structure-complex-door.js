@@ -1,4 +1,4 @@
-// Projet Vie 3D — Porte du Complexe (buildings/structure/complex-door), version 2
+// Projet Vie 3D — Porte du Complexe (buildings/structure/complex-door), version 3
 // Module autonome : seule dépendance, three@0.186.0 (import "three" et, pour les assets importés, "three/addons/...").
 // Exports : meta, create(params) → THREE.Group, tick(secondes), setWind(force), dispose(objet).
 
@@ -763,6 +763,61 @@ function disposeObject(root) {
   });
 }
 
+// src/assets/kit/palettes.js
+var STONES = {
+  granite: { label: "Granit", ramp: ["#4a4658", "#6f6c7c", "#9a98a3", "#c9c7c8"], ink: "#2b2836" },
+  sandstone: { label: "Gr\xE8s", ramp: ["#6b4438", "#9a6a48", "#c59760", "#e8c88a"], ink: "#43272a" },
+  limestone: { label: "Calcaire", ramp: ["#746a6e", "#a59a8f", "#d3c8b0", "#f1e8cf"], ink: "#4a4148" },
+  basalt: { label: "Basalte", ramp: ["#23222f", "#383846", "#55566a", "#7b7e90"], ink: "#15141d" },
+  slate: { label: "Ardoise", ramp: ["#2c3a48", "#44586a", "#66808f", "#96adb5"], ink: "#1a232e" },
+  // Le Complexe (docs/complexe/README.md) : basalte noir-bleu des murs et des sols, pierre fumée des voûtes et piliers.
+  blackBasalt: { label: "Basalte noir-bleu", ramp: ["#13161d", "#1e2228", "#2f353e", "#4c5560"], ink: "#0a0c11" },
+  smoked: { label: "Pierre fum\xE9e", ramp: ["#211d1b", "#3a3631", "#575049", "#7d7467"], ink: "#13100f" }
+};
+var METALS = {
+  bronze: { label: "Bronze", ramp: ["#3a2622", "#6b4527", "#a5702f", "#dcae58"], ink: "#22140f" },
+  gold: { label: "Or", ramp: ["#5a3418", "#9a6320", "#d39a2c", "#f6d878"], ink: "#341c0e" },
+  iron: { label: "Fer", ramp: ["#262833", "#40434f", "#666a74", "#9a9ca2"], ink: "#16171e" },
+  // Le Complexe : métaux vieillis. Le bronze patiné verdit dans l'ombre (vert-de-gris) ; le dernier ton des rampes
+  // à 5 couleurs est l'arête polie ou le reflet d'un pixel (seuil haut dans `steps`).
+  patinatedBronze: { label: "Bronze patin\xE9", ramp: ["#263732", "#4a7366", "#8a6a3b", "#b48a4c", "#e2c47e"], ink: "#16130f" },
+  blackenedBrass: { label: "Laiton noirci", ramp: ["#221b11", "#3b2f1a", "#5e4a26", "#857036", "#d6c27c"], ink: "#120e08" },
+  oxidizedCopper: { label: "Cuivre oxyd\xE9", ramp: ["#1c3532", "#2c5a51", "#3f7f6e", "#68a58b", "#c98b6b"], ink: "#0f1d1c" },
+  castIron: { label: "Fonte", ramp: ["#16171c", "#25272e", "#3a3d45", "#5c6069"], ink: "#0b0c0f" },
+  // Cuivre resté vif (bandes gravées des rouleaux, fils neufs) : rose-orangé, ombre brun-violet.
+  copper: { label: "Cuivre", ramp: ["#3a1f22", "#6e3a2c", "#a85f3c", "#d8935c", "#f4c79a"], ink: "#1f1013" }
+};
+var GLOWS = {
+  amber: { label: "Ambre", ramp: ["#5a2a12", "#b8581c", "#ff9a3c", "#ffd796"], light: "#ff9a3c" },
+  cyan: { label: "Cyan", ramp: ["#12505e", "#2a9bb0", "#5fd4e6", "#d6fbff"], light: "#5fd4e6" },
+  alarm: { label: "Rouge d'alerte", ramp: ["#3a0d0c", "#6e1815", "#a3261f", "#e0574a"], light: "#c8302a" }
+};
+var DATA_GLOWS = {
+  amber: GLOWS.amber,
+  cyan: GLOWS.cyan,
+  green: { label: "Vert", ramp: ["#123f22", "#2a8a45", "#5fd07a", "#c8f7cf"], light: "#5fd07a" },
+  red: { label: "Rouge", ramp: GLOWS.alarm.ramp, light: GLOWS.alarm.light }
+};
+var COVERS = {
+  moss: { label: "Mousse", ramp: ["#22473c", "#33663e", "#4f8a3f", "#86b44a"], ink: "#142a26" },
+  snow: { label: "Neige", ramp: ["#8a97b8", "#b9c3dc", "#e2e8f2", "#fbfbf6"], ink: "#5a6584" }
+};
+var GROUNDS = {
+  dirt: { label: "Terre", ramp: ["#3e2a2c", "#5d3f33", "#7f5a3f", "#a07a52"], ink: "#24181b" }
+};
+var SNOWS = {
+  fresh: { label: "Fra\xEEche", ramp: COVERS.snow.ramp, ink: COVERS.snow.ink },
+  old: { label: "Tass\xE9e", ramp: ["#6b7390", "#959db4", "#bfc4d0", "#dddcd4"], ink: "#454b63" }
+};
+var MOSSES = {
+  spring: { label: "Printemps", ramp: ["#285640", "#3f7d40", "#69a645", "#a6cf60"], ink: "#16302a" },
+  summer: { label: "\xC9t\xE9", ramp: COVERS.moss.ramp, ink: COVERS.moss.ink },
+  autumn: { label: "Automne", ramp: ["#45452c", "#68652f", "#93863a", "#bfa854"], ink: "#29281b" },
+  winter: { label: "Hiver", ramp: ["#2a3c43", "#3f574f", "#5d775b", "#8ba283"], ink: "#18242a" }
+};
+GROUNDS.clay = { label: "Argile", ramp: ["#4a2724", "#7a3e2c", "#a65b39", "#c98552"], ink: "#2a1517" };
+GROUNDS.mud = { label: "Boue", ramp: ["#2a2026", "#3e2f2f", "#574236", "#735a44"], ink: "#18121a" };
+
 // src/assets/kit/geometry.js
 import * as THREE2 from "three";
 var _tangent = new THREE2.Vector3();
@@ -806,6 +861,41 @@ function mergeGeometries(geometries) {
 var SPRITE_NORMAL = new THREE2.Vector3(0, 1, 0);
 var _rockPoint = new THREE2.Vector3();
 var _rockEuler = new THREE2.Euler();
+function buildQuads(quads) {
+  const n = quads.length;
+  const position = new Float32Array(n * 12);
+  const normal = new Float32Array(n * 12);
+  const toned = quads.some((q) => q.tone !== void 0);
+  const tone = toned ? new Float32Array(n * 4) : null;
+  const index = n * 4 > 65535 ? new Uint32Array(n * 6) : new Uint16Array(n * 6);
+  const N = new THREE2.Vector3(), U = new THREE2.Vector3(), R = new THREE2.Vector3();
+  quads.forEach((q, i) => {
+    N.set(...q.normal ?? [0, 0, 1]).normalize();
+    U.set(0, 1, 0);
+    if (Math.abs(N.y) > 0.9) U.set(0, 0, -Math.sign(N.y));
+    R.crossVectors(U, N).normalize();
+    U.crossVectors(N, R);
+    const [w, h] = q.size;
+    const [cx, cy, cz] = q.position;
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], k) => {
+      const o = (i * 4 + k) * 3;
+      position[o] = cx + R.x * a * w / 2 + U.x * b * h / 2;
+      position[o + 1] = cy + R.y * a * w / 2 + U.y * b * h / 2;
+      position[o + 2] = cz + R.z * a * w / 2 + U.z * b * h / 2;
+      normal[o] = N.x;
+      normal[o + 1] = N.y;
+      normal[o + 2] = N.z;
+      if (tone) tone[i * 4 + k] = q.tone ?? 0;
+    });
+    index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  });
+  const geometry = new THREE2.BufferGeometry();
+  geometry.setAttribute("position", new THREE2.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE2.BufferAttribute(normal, 3));
+  if (tone) geometry.setAttribute("aTone", new THREE2.BufferAttribute(tone, 1));
+  geometry.setIndex(new THREE2.BufferAttribute(index, 1));
+  return geometry;
+}
 function buildBlock(size, position = [0, 0, 0], rotation = [0, 0, 0], { taper = 0 } = {}) {
   const geometry = new THREE2.BoxGeometry(size[0], size[1], size[2]);
   geometry.deleteAttribute("uv");
@@ -859,40 +949,6 @@ function buildPrism(outline, bottom, top) {
 
 // src/assets/kit/complex-parts.js
 import * as THREE3 from "three";
-
-// src/assets/kit/palettes.js
-var GLOWS = {
-  amber: { label: "Ambre", ramp: ["#5a2a12", "#b8581c", "#ff9a3c", "#ffd796"], light: "#ff9a3c" },
-  cyan: { label: "Cyan", ramp: ["#12505e", "#2a9bb0", "#5fd4e6", "#d6fbff"], light: "#5fd4e6" },
-  alarm: { label: "Rouge d'alerte", ramp: ["#3a0d0c", "#6e1815", "#a3261f", "#e0574a"], light: "#c8302a" }
-};
-var DATA_GLOWS = {
-  amber: GLOWS.amber,
-  cyan: GLOWS.cyan,
-  green: { label: "Vert", ramp: ["#123f22", "#2a8a45", "#5fd07a", "#c8f7cf"], light: "#5fd07a" },
-  red: { label: "Rouge", ramp: GLOWS.alarm.ramp, light: GLOWS.alarm.light }
-};
-var COVERS = {
-  moss: { label: "Mousse", ramp: ["#22473c", "#33663e", "#4f8a3f", "#86b44a"], ink: "#142a26" },
-  snow: { label: "Neige", ramp: ["#8a97b8", "#b9c3dc", "#e2e8f2", "#fbfbf6"], ink: "#5a6584" }
-};
-var GROUNDS = {
-  dirt: { label: "Terre", ramp: ["#3e2a2c", "#5d3f33", "#7f5a3f", "#a07a52"], ink: "#24181b" }
-};
-var SNOWS = {
-  fresh: { label: "Fra\xEEche", ramp: COVERS.snow.ramp, ink: COVERS.snow.ink },
-  old: { label: "Tass\xE9e", ramp: ["#6b7390", "#959db4", "#bfc4d0", "#dddcd4"], ink: "#454b63" }
-};
-var MOSSES = {
-  spring: { label: "Printemps", ramp: ["#285640", "#3f7d40", "#69a645", "#a6cf60"], ink: "#16302a" },
-  summer: { label: "\xC9t\xE9", ramp: COVERS.moss.ramp, ink: COVERS.moss.ink },
-  autumn: { label: "Automne", ramp: ["#45452c", "#68652f", "#93863a", "#bfa854"], ink: "#29281b" },
-  winter: { label: "Hiver", ramp: ["#2a3c43", "#3f574f", "#5d775b", "#8ba283"], ink: "#18242a" }
-};
-GROUNDS.clay = { label: "Argile", ramp: ["#4a2724", "#7a3e2c", "#a65b39", "#c98552"], ink: "#2a1517" };
-GROUNDS.mud = { label: "Boue", ramp: ["#2a2026", "#3e2f2f", "#574236", "#735a44"], ink: "#18121a" };
-
-// src/assets/kit/complex-parts.js
 var PX = 1 / 16;
 function withTone(geometry, tone) {
   const p = geometry.attributes.position;
@@ -915,24 +971,165 @@ function mergeToned(geometries) {
   }
   return mergeGeometries(geometries);
 }
-function withShade(geometry, index, count = 2) {
-  const array = new Float32Array(geometry.attributes.position.count).fill((index + 0.5) / count);
-  geometry.setAttribute("aShade", new THREE3.BufferAttribute(array, 1));
-  return geometry;
+var snap = (v) => Math.round(v / PX) * PX;
+function buildMasonry(rng, o) {
+  const {
+    width,
+    height,
+    depth = 0.6,
+    holes = [],
+    band = null,
+    course = [0.42, 0.66],
+    block = [0.5, 1.1],
+    bothSides = false,
+    soot: sootAmount = -0.24,
+    split = Infinity,
+    facing = true
+  } = o;
+  const relief = 0.09;
+  const front = depth / 2;
+  const core = front - relief;
+  const back = -depth / 2;
+  const backCore = bothSides ? back + relief : back;
+  const sootAt = soot(height * 0.55, height, sootAmount);
+  const parts = [];
+  const fixed = /* @__PURE__ */ new Set([0, snap(height)]);
+  if (band) fixed.add(snap(band.y0)).add(snap(band.y1));
+  for (const h of holes) {
+    if (h.y0 > 0.01) fixed.add(snap(h.y0));
+    if (h.y1 < height - 0.01) fixed.add(snap(h.y1));
+  }
+  const bounds = [...fixed].filter((y) => y >= 0 && y <= height + 1e-6).sort((a, b) => a - b);
+  const courses = [0];
+  for (let i = 0; i < bounds.length - 1; i++) {
+    const gap = bounds[i + 1] - bounds[i];
+    const n = Math.max(1, Math.round(gap / rng.range(course[0], course[1])));
+    for (let k = 1; k <= n; k++) courses.push(k === n ? bounds[i + 1] : snap(bounds[i] + gap * k / n));
+  }
+  const box = (x0, x1, y0, y1, z0, z1, tone) => {
+    const n = Math.max(1, Math.ceil((x1 - x0) / split - 1e-6));
+    for (let k = 0; k < n; k++) {
+      const a = x0 + (x1 - x0) * k / n, b = x0 + (x1 - x0) * (k + 1) / n;
+      const g = buildBlock([b - a, y1 - y0, z1 - z0], [(a + b) / 2, (y0 + y1) / 2, (z0 + z1) / 2]);
+      parts.push(withTone(g, (x, y, z) => tone + sootAt(x, y)));
+    }
+  };
+  for (let c = 0; c < courses.length - 1; c++) {
+    const y0 = courses[c], y1 = courses[c + 1];
+    const mid = (y0 + y1) / 2;
+    const isBand = band && Math.abs(y0 - snap(band.y0)) < 1e-6 && Math.abs(y1 - snap(band.y1)) < 1e-6;
+    let spans = [[-width / 2, width / 2]];
+    const cut = [];
+    for (const h of holes) {
+      if (mid < h.y0 || mid > h.y1) continue;
+      cut.push(h);
+      spans = spans.flatMap(([a, b]) => {
+        if (h.x1 <= a || h.x0 >= b) return [[a, b]];
+        const out = [];
+        if (h.x0 > a) out.push([a, h.x0]);
+        if (h.x1 < b) out.push([h.x1, b]);
+        return out;
+      });
+    }
+    for (const h of cut) {
+      if (h.depth == null) continue;
+      box(h.x0, h.x1, y0, y1, backCore, front - h.depth, -0.32);
+    }
+    for (const [a, b] of spans) {
+      if (b - a < 1e-3) continue;
+      if (isBand) {
+        box(a, b, y0, y1, back, front - PX, -0.12);
+        continue;
+      }
+      box(a, b, y0, y1, backCore, core, -0.34);
+      if (!facing) continue;
+      let x = a;
+      while (b - x > 1e-3) {
+        let len = rng.range(block[0], block[1]);
+        if (b - (x + len) < block[0] * 0.6) len = b - x;
+        const x1 = Math.min(b, snap(x + len) || b);
+        const end = x1 <= x ? b : x1;
+        const tone = rng.range(-0.08, 0.08);
+        box(x + PX / 2, end - PX / 2, y0 + PX / 2, y1 - PX / 2, core - 0.01, front, tone);
+        if (bothSides) box(x + PX / 2, end - PX / 2, y0 + PX / 2, y1 - PX / 2, back, backCore + 0.01, rng.range(-0.08, 0.08));
+        x = end;
+      }
+    }
+  }
+  return { parts, courses, bandFace: front - PX, coreFace: core };
 }
-function glowMixMaterial(colors, { id = 40 } = {}) {
-  const ramp = colors.map(([name, level]) => {
-    const r = (typeof name === "object" ? name : GLOWS[name] ?? GLOWS.amber).ramp;
-    return r[Math.max(0, Math.min(r.length - 1, Math.round(level)))];
-  });
-  if (ramp.length === 1) ramp.push(ramp[0]);
-  const steps = ramp.slice(1).map((_, i) => (i + 1) / ramp.length);
-  return createToonMaterial({ ramp, steps, unlit: true, shade: true, emissive: 1e-3, glow: false, outline: false, id });
+function soot(from, to, amount = -0.22) {
+  return (x, y) => amount * THREE3.MathUtils.smoothstep(y, from, to);
+}
+function arcBlock({ r0, r1, a0, a1, z0, z1, segments = Math.max(1, Math.ceil(Math.abs(a1 - a0) / (Math.PI / 12))) }) {
+  const parts = [];
+  for (let s = 0; s < segments; s++) {
+    const b0 = a0 + (a1 - a0) * s / segments, b1 = a0 + (a1 - a0) * (s + 1) / segments;
+    const pts = [[r0, b0], [r1, b0], [r1, b1], [r0, b1]].map(([r, a]) => [Math.cos(a) * r, -Math.sin(a) * r]);
+    const g = buildPrism(pts, z0, () => z1);
+    g.rotateX(Math.PI / 2);
+    parts.push(g);
+  }
+  return mergeGeometries(parts);
 }
 function slantPlate(outline, back, front) {
   const g = buildPrism(outline.map(([x, y]) => [x, -y]), back, (x, z) => front(x, -z));
   g.rotateX(Math.PI / 2);
   return g;
+}
+function straightGlyphRuns(rng, columns, rows = 2) {
+  const grid = Array.from({ length: rows }, () => new Uint8Array(columns));
+  let col = rng.int(0, 1);
+  while (col < columns) {
+    const width = Math.min(rng.pick([1, 2, 2, 3, 3]), columns - col);
+    const cells = Array.from({ length: rows }, () => new Uint8Array(width));
+    if (width === 1 || rng.next() < 0.7) {
+      const c = rng.int(0, width - 1);
+      const from = rows > 2 ? rng.int(0, 1) : 0;
+      const to = rows > 2 ? rows - 1 - rng.int(0, 1) : rows - 1;
+      for (let r = from; r <= to; r++) cells[r][c] = 1;
+    }
+    for (let r = 0; r < rows; r++) {
+      if (width > 1 && rng.next() < 0.5) {
+        const a = rng.int(0, width - 2);
+        const b = rng.int(a + 1, width - 1);
+        for (let c = a; c <= b; c++) cells[r][c] = 1;
+      }
+    }
+    let filled = 0;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < width; c++) filled += cells[r][c];
+    if (filled === 0) cells[rng.int(0, rows - 1)][rng.int(0, width - 1)] = 1;
+    if (filled === rows * width && filled > 2) cells[rng.int(0, rows - 1)][rng.int(0, width - 1)] = 0;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < width; c++) grid[r][col + c] = cells[r][c];
+    col += width + (rng.next() < 0.18 ? 2 : 1);
+  }
+  const runs = [];
+  for (let r = 0; r < rows; r++) {
+    let c = 0;
+    while (c < columns) {
+      if (!grid[r][c]) {
+        c++;
+        continue;
+      }
+      const start = c;
+      while (c < columns && grid[r][c]) c++;
+      runs.push([start, r, c - start]);
+    }
+  }
+  return runs;
+}
+function stoneMaterial(entry, { seed = 0, id = 20, grain = 0.06, crease = true } = {}) {
+  return createToonMaterial({
+    ramp: entry.ramp,
+    ink: entry.ink,
+    steps: entry.ramp.length === 5 ? [0.3, 0.5, 0.7, 0.9] : [0.32, 0.54, 0.78],
+    pattern: "speckle",
+    patternParams: [16, grain, 0.2, 1],
+    seed,
+    crease,
+    tone: true,
+    id
+  });
 }
 function metalMaterial(entry, { id = 30, crease = true, grain = 0, seed = 0, tone = false, steps } = {}) {
   const five = entry.ramp.length === 5;
@@ -945,6 +1142,19 @@ function metalMaterial(entry, { id = 30, crease = true, grain = 0, seed = 0, ton
     seed,
     crease,
     tone,
+    id
+  });
+}
+function glowMaterial(name = "amber", { level = 2, id = 40 } = {}) {
+  const ramp = (typeof name === "object" ? name : GLOWS[name] ?? GLOWS.amber).ramp;
+  const color = ramp[Math.max(0, Math.min(ramp.length - 1, Math.round(level)))];
+  return createToonMaterial({
+    ramp: [color, color],
+    steps: [0.5],
+    unlit: true,
+    emissive: level > 0 ? 0.01 : 0,
+    glow: false,
+    outline: false,
     id
   });
 }
@@ -1057,7 +1267,7 @@ function variantsOf(name, spec) {
 // src/assets/buildings/structure/complex-door.js
 var TRAVEL = 1.25;
 var params = {
-  seed: seedParam("D\xE9coupe des t\xF4les et disposition des \xE9vents."),
+  seed: seedParam("Appareil du basalte, patine du bronze et dessin des glyphes."),
   model: choiceParam(
     "Mod\xE8le",
     {
@@ -1075,12 +1285,11 @@ var params = {
     "D\xE9verrouillage, coulissement dans le mur et fermeture."
   ),
   number: { type: "int", default: 1, min: 1, max: 10, label: "Secteur", description: "Num\xE9ro lumineux de la salle." },
-  light: choiceParam(
-    "Signal",
-    { auto: "Automatique", cyan: "Cyan", amber: "Ambre", alarm: "Rouge" },
-    "Balisage du passage."
+  glyphs: choiceParam(
+    "\xC9clairage",
+    { lit: "Actif", dim: "Veille", off: "\xC9teint" },
+    "Intensit\xE9 des glyphes ambre, comme sur les murs."
   ),
-  glyphs: choiceParam("\xC9clairage", { lit: "Actif", dim: "Veille", off: "\xC9teint" }, "Intensit\xE9 des bandes de guidage."),
   height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du module, avec un minimum de 5,7 m pour le grand sas.", {
     step: 0.5,
     unit: "m"
@@ -1092,13 +1301,16 @@ var meta = {
   nameEn: "Complex sliding door",
   category: "buildings",
   subcategory: "structure",
-  description: "Sas de transit \xE0 double panneau escamotable. Une coque en titane clair prot\xE8ge les rails en graphite. Les m\xE2choires motoris\xE9es se r\xE9tractent avant le d\xE9part des panneaux. Des lignes lumineuses et un afficheur de secteur balisent le passage sur les deux faces.",
+  description: "Deux vantaux de bronze patin\xE9 coulissent dans un encadrement de basalte. Le bandeau de glyphes ambre prolonge celui du mur. Les deux moiti\xE9s du sceau se s\xE9parent avant l\u2019ouverture et se rejoignent \xE0 la fermeture.",
   tags: [
     "porte",
     "sas",
     "coulissante",
-    "science-fiction",
-    "voyant",
+    "basalte",
+    "bronze",
+    "glyphes",
+    "ambre",
+    "m\xE9daillon",
     "verrou",
     "le complexe",
     "anim\xE9",
@@ -1106,13 +1318,13 @@ var meta = {
     "int\xE9rieur",
     "door",
     "sliding door",
-    "sci-fi",
+    "glyphs",
     "airlock",
     "indoor",
     "animated"
   ],
   biomes: ["interior"],
-  version: 2,
+  version: 3,
   added: "2026-11-17",
   units: "1 unit\xE9 = 1 m\xE8tre. Origine au sol, au centre du passage. Les panneaux coulissent suivant x.",
   footprint: { radius: 2.1, height: 5.7 },
@@ -1120,8 +1332,6 @@ var meta = {
   params,
   variants: variantsOf("model", params.model)
 };
-var titanium = { ramp: ["#101623", "#263448", "#52647b", "#9eb4c3", "#e0eef0"], ink: "#090e19" };
-var digits = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abcdfg"];
 var FIXED = 255;
 function create(given = {}) {
   const p = resolveParams(params, given), rng = createRng(p.seed + 7429);
@@ -1130,7 +1340,17 @@ function create(given = {}) {
   const H = Math.max(oh + 0.7, p.height), jamb = (width - ow) / 2, scale = big ? 1.55 : 1;
   const metal = [], lightParts = [];
   const box = (w, h, d, x, y, z, tone, k = FIXED) => metal.push([withTone(buildBlock([w, h, d], [x, y, z]), tone), k]);
-  const strip = (w, h, x, y, z, k = FIXED, level2 = 1) => lightParts.push([withShade(buildBlock([w, h, 0.014], [x, y, z]), level2), k]);
+  function inscription(x, y, z, length, k = FIXED) {
+    const columns = Math.floor(length / PX);
+    const face = Math.sign(z);
+    const runs = straightGlyphRuns(rng, columns, 2);
+    const quads = runs.map(([col, row, n]) => ({
+      position: [x + face * (col + (n - columns) / 2) * PX, y + (row - 0.5) * PX, z + face * 0.012],
+      size: [n * PX, PX],
+      normal: [0, 0, face]
+    }));
+    lightParts.push([buildQuads(quads), k]);
+  }
   function plate(x, y, z, w, h, cut, tone, k = FIXED) {
     const a = w / 2, b = h / 2, c = Math.min(a, b, cut);
     const g = slantPlate(
@@ -1149,90 +1369,120 @@ function create(given = {}) {
     );
     metal.push([withTone(g.translate(x, y, z), tone), k]);
   }
-  box(width, H - oh, 0.56, 0, (H + oh) / 2, 0, -0.28);
-  box(ow, 0.038, 0.55, 0, 0.019, 0, -0.16);
-  const ventCount = rng.int(3, 6);
+  const stone = buildMasonry(createRng(p.seed * 7919 + 71), {
+    width,
+    height: H,
+    depth: 0.6,
+    band: { y0: 1, y1: 1.25 },
+    bothSides: true,
+    holes: [{ x0: -half, x1: half, y0: 0, y1: oh }]
+  }).parts;
+  stone.push(withTone(buildBlock([ow, 0.05, 0.6], [0, 0.025, 0]), -0.14));
+  const numbered = p.model === "study" || p.model === "link";
+  const markY = oh + 0.22;
+  const sealY = big ? 2.36 : 1.71;
   for (const face of [-1, 1]) {
     const z = (v) => face * v;
-    plate(0, oh + 0.284, z(0.32), width - 0.04, 0.55, 0.13, 0.09);
-    plate(0, oh + 0.265, z(0.355), ow * 0.93, 0.39, 0.09, -0.48);
-    strip(ow * 0.62, 0.045, 0, oh + 0.108, z(0.38));
-    const numbered = p.model === "study" || p.model === "link";
+    stone.push(withTone(buildBlock([width - 0.04, 0.42, 0.12], [0, markY, z(0.31)]), 0.1));
+    box(width - 0.08, 0.063, 0.065, 0, oh + 0.45, z(0.35), 0.17);
+    plate(0, markY, z(0.38), width - 0.23, 0.282, 0.065, -0.44);
+    const span = (width - 0.38 - (numbered ? 0.54 : 0.16)) / 2;
+    for (const sign of [-1, 1]) inscription(sign * ((width - 0.38) / 2 - span / 2), markY, z(0.405), span);
     if (numbered) {
-      const chars = String(p.number).padStart(2, "0");
-      const segs = { a: [0, 1], b: [0.5, 0.5], c: [0.5, -0.5], d: [0, -1], e: [-0.5, -0.5], f: [-0.5, 0.5], g: [0, 0] };
-      for (let i = 0; i < 2; i++)
-        for (const key of digits[Number(chars[i])]) {
-          const [x, y] = segs[key];
-          strip(
-            x ? 0.028 : 0.096,
-            x ? 0.087 : 0.028,
-            face * ((i - 0.5) * 0.177 + x * 0.108),
-            oh + 0.3 + y * 0.106,
-            z(0.387)
-          );
+      const digits = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abcdfg"];
+      const segments = {
+        a: [0, 1],
+        b: [0.5, 0.5],
+        c: [0.5, -0.5],
+        d: [0, -1],
+        e: [-0.5, -0.5],
+        f: [-0.5, 0.5],
+        g: [0, 0]
+      };
+      const text = String(p.number);
+      for (let i = 0; i < text.length; i++)
+        for (const key of digits[Number(text[i])]) {
+          const [x, y] = segments[key];
+          lightParts.push([
+            buildBlock(
+              [x ? 0.036 : 0.095, x ? 0.083 : 0.034, 0.014],
+              [face * ((i - (text.length - 1) / 2) * 0.178 + x * 0.104), markY + y * 0.096, z(0.412)]
+            ),
+            FIXED
+          ]);
         }
     } else {
-      for (let i = -1; i <= 1; i++) strip(0.12, 0.063, i * 0.17, oh + 0.31, z(0.39), FIXED, i === 0 ? 1 : 0);
-    }
-    const top = H - oh - 0.62;
-    if (top > 0.16) {
-      plate(0, H - top / 2, z(0.293), width - 0.08, top - 0.06, 0.16, -0.09);
-      for (let i = 0; i < ventCount; i++)
-        box(
-          width * 0.46,
-          0.036,
-          0.03,
-          0,
-          H - top * 0.5 + (i - (ventCount - 1) / 2) * Math.min(0.1, top / (ventCount + 1)),
-          z(0.327),
-          -0.6
-        );
+      const keystone = buildBlock([0.1, 0.1, 0.02]).rotateZ(Math.PI / 4).translate(0, markY, z(0.414));
+      lightParts.push([keystone, FIXED]);
     }
   }
   for (const sign of [-1, 1]) {
     const k = sign === -1 ? 0 : 1, x = sign * half / 2, rail = sign * (half + jamb / 2);
-    box(jamb, oh, 0.58, rail, oh / 2, 0, -0.34);
-    box(half, oh, 0.14, x, oh / 2, 0, -0.38, k);
-    const split = oh * rng.range(0.45, 0.5);
+    const patina = rng.range(-0.09, 0.025);
+    box(half, oh, 0.14, x, oh / 2, 0, -0.27, k);
     for (const face of [-1, 1]) {
+      let arc = function(r0, r1, depth, start, end, n) {
+        return arcBlock({
+          r0: r0 * scale,
+          r1: r1 * scale,
+          a0: angle + start,
+          a1: angle + end,
+          z0: -0.014,
+          z1: 0.014,
+          segments: n
+        }).translate(0, sealY, z(depth));
+      };
       const z = (v) => face * v;
-      plate(rail, oh / 2, z(0.3), jamb - 0.032, oh - 0.04, 0.1, 0.17);
-      box(0.105, oh * 0.72, 0.055, rail, oh * 0.52, z(0.33), -0.55);
-      for (const y2 of [0.29, 0.75]) strip(0.081, oh * 0.245, rail, oh * y2, z(0.367), FIXED, 0);
-      for (const y2 of [0.1, 0.92]) plate(rail, oh * y2, z(0.35), jamb * 0.96, 0.31 * scale, 0.06, -0.2);
-      for (const [a, b] of [
-        [0.06, split - 0.042],
-        [split + 0.042, oh - 0.06]
-      ]) {
-        plate(x, (a + b) / 2, z(0.088), half - 0.075, b - a, 0.16 * scale, 0.21, k);
-        plate(x, (a + b) / 2, z(0.117), half - 0.18, b - a - 0.16, 0.135 * scale, 0.025, k);
+      box(0.068, oh, 0.07, sign * (half + 0.045), oh / 2, z(0.32), 0.14);
+      for (const y of [0.15, oh - 0.15]) box(jamb - 0.018, 0.27, 0.12, rail, y, z(0.324), -0.12);
+      box(jamb - 0.035, 0.242, 0.043, rail, 1.12, z(0.341), -0.5);
+      inscription(rail, 1.1, z(0.365), jamb - 0.078);
+      const panels = big ? [
+        [0.12, 0.96],
+        [1.27, sealY],
+        [sealY + 0.055, oh - 0.13]
+      ] : [
+        [0.12, 0.96],
+        [1.27, oh - 0.13]
+      ];
+      for (const [a, b] of panels) {
+        plate(x, (a + b) / 2, z(0.093), half - 0.07, b - a, 0.09 * scale, patina + 0.15, k);
+        plate(x, (a + b) / 2, z(0.128), half - 0.18, b - a - 0.12, 0.065 * scale, patina - 0.13, k);
       }
-      box(0.072, oh * 0.89, 0.065, sign * (half - 0.086), oh / 2, z(0.14), -0.33, k);
-      box(0.089, oh - 0.12, 0.06, sign * 0.05, oh / 2, z(0.137), -0.54, k);
-      for (const y2 of [0.26, 0.74]) strip(0.062 * scale, oh * 0.34, sign * 0.053, y2 * oh, z(0.173), k);
-      for (const row of [-1, 1]) {
-        const y2 = oh * (0.5 + row * 0.245);
-        const angle = sign * row * 0.54;
-        const line = (w, h, depth) => buildBlock([w, h, 0.025]).rotateZ(angle).translate(x, y2, z(depth));
-        metal.push([withTone(line(half * 0.78, 0.124 * scale, 0.151), -0.51), k]);
-        lightParts.push([withShade(line(half * 0.49, 0.052 * scale, 0.169), 0), k]);
+      for (const y of [0.99, 1.248]) box(half - 0.03, 0.042, 0.054, x, y, z(0.135), 0.18, k);
+      inscription(x, 1.1, z(0.118), half - 0.14, k);
+      box(0.057, oh - 0.08, 0.055, sign * 0.038, oh / 2, z(0.132), 0.17, k);
+      for (const y of [0.22, oh - 0.21, sealY]) {
+        box(half * 0.56, 0.104 * scale, 0.049, sign * half * 0.705, y, z(0.165), 0.04, k);
+        for (const f of [0.53, 0.89]) box(PX, PX, 0.036, sign * half * f, y, z(0.201), 0.34, k);
       }
-      for (let j = 0; j < 3; j++) {
-        const slash = buildBlock([0.045, 0.16 * scale, 0.022]);
-        slash.rotateZ(-sign * 0.51).translate(x + sign * (j - 1) * 0.088, 0.35 * scale, z(0.155));
-        metal.push([withTone(slash, -0.4), k]);
-      }
-      const y = oh * 0.5;
-      plate(sign * 0.22 * scale, y, z(0.165), 0.439 * scale, 0.48 * scale, 0.097 * scale, -0.46, k);
-      plate(sign * 0.133 * scale, y, z(0.203), 0.266 * scale, 0.326 * scale, 0.057 * scale, 0.34, k + 2);
-      strip(0.062 * scale, 0.16 * scale, sign * 0.071 * scale, y, z(0.234), k + 2);
+      const angle = sign > 0 ? 0 : Math.PI;
+      metal.push([withTone(arc(0.012, 0.344, 0.194, -1.56, 1.56, 8), -0.42), k]);
+      metal.push([withTone(arc(0.303, 0.35, 0.226, -1.56, 1.56, 8), 0.25), k]);
+      metal.push([withTone(arc(0.02, 0.19, 0.218, -1.56, 1.56, 6), 0.07), k + 2]);
+      for (const a of [-1, 0, 1]) lightParts.push([arc(0.227, 0.266, 0.224, a - 0.36, a + 0.36, 3), k]);
+      const jewel = slantPlate(
+        [
+          [0, -0.11 * scale],
+          [sign * 0.108 * scale, 0],
+          [0, 0.11 * scale]
+        ],
+        -8e-3,
+        () => 8e-3
+      );
+      lightParts.push([jewel.translate(sign * 8e-3, sealY, z(0.245)), k + 2]);
     }
   }
   const group = new THREE4.Group();
   group.name = meta.name;
-  const signal = p.light === "auto" ? p.model === "emergency" ? "alarm" : "cyan" : p.light;
-  const level = { lit: 3, dim: 2, off: 0 }[p.glyphs];
+  const wall = new THREE4.Mesh(
+    mergeToned(stone),
+    stoneMaterial(STONES.blackBasalt, { id: 20, seed: p.seed, grain: 0.06 })
+  );
+  wall.name = "wall";
+  wall.castShadow = wall.receiveShadow = true;
+  group.add(wall);
+  const level = { lit: 2, dim: 1, off: 0 }[p.glyphs];
   function assemble(entries, material, name) {
     const { geometry, partOf } = mergeParts(entries);
     const mesh = new THREE4.Mesh(geometry, material);
@@ -1252,25 +1502,19 @@ function create(given = {}) {
         if (partOf[i] !== FIXED) pos.setX(i, THREE4.MathUtils.clamp(pos.getX(i), -half - 0.1, half + 0.1));
     };
   }
-  const panels = assemble(metal, metalMaterial(titanium, { id: 21, tone: true }), "leaves");
-  const leds = assemble(
-    lightParts,
-    glowMixMaterial(
-      [
-        [signal, Math.max(0, level - 1)],
-        [signal, level]
-      ],
-      { id: 22 }
-    ),
-    "glow"
+  const leaves = assemble(
+    metal,
+    metalMaterial(METALS.patinatedBronze, { id: 21, tone: true, seed: p.seed, grain: 0.04 }),
+    "leaves"
   );
+  const glyphs = assemble(lightParts, glowMaterial("amber", { level, id: 22 }), "glow");
   let shown = -1;
   function pose(t) {
     if (t === shown) return;
     shown = t;
     const lock = THREE4.MathUtils.smoothstep(t, 0, 0.24), slide = THREE4.MathUtils.smoothstep(t, 0.24, 1);
-    panels(lock, slide);
-    leds(lock, slide);
+    leaves(lock, slide);
+    glyphs(lock, slide);
   }
   const door = {
     opening: { width: ow, height: oh, x0: -ow / 2, x1: ow / 2 },

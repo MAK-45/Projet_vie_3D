@@ -10447,13 +10447,16 @@
       "nameEn": "Complex sliding door",
       "category": "buildings",
       "subcategory": "structure",
-      "description": "Sas de transit à double panneau escamotable. Une coque en titane clair protège les rails en graphite. Les mâchoires motorisées se rétractent avant le départ des panneaux. Des lignes lumineuses et un afficheur de secteur balisent le passage sur les deux faces.",
+      "description": "Deux vantaux de bronze patiné coulissent dans un encadrement de basalte. Le bandeau de glyphes ambre prolonge celui du mur. Les deux moitiés du sceau se séparent avant l’ouverture et se rejoignent à la fermeture.",
       "tags": [
         "porte",
         "sas",
         "coulissante",
-        "science-fiction",
-        "voyant",
+        "basalte",
+        "bronze",
+        "glyphes",
+        "ambre",
+        "médaillon",
         "verrou",
         "le complexe",
         "animé",
@@ -10461,7 +10464,7 @@
         "intérieur",
         "door",
         "sliding door",
-        "sci-fi",
+        "glyphs",
         "airlock",
         "indoor",
         "animated"
@@ -10469,7 +10472,7 @@
       "biomes": [
         "interior"
       ],
-      "version": 2,
+      "version": 3,
       "added": "2026-11-17",
       "units": "1 unité = 1 mètre. Origine au sol, au centre du passage. Les panneaux coulissent suivant x.",
       "footprint": {
@@ -10487,7 +10490,7 @@
           "min": 0,
           "max": 9999,
           "label": "Graine",
-          "description": "Découpe des tôles et disposition des évents."
+          "description": "Appareil du basalte, patine du bronze et dessin des glyphes."
         },
         "model": {
           "type": "enum",
@@ -10533,24 +10536,6 @@
           "label": "Secteur",
           "description": "Numéro lumineux de la salle."
         },
-        "light": {
-          "type": "enum",
-          "default": "auto",
-          "values": [
-            "auto",
-            "cyan",
-            "amber",
-            "alarm"
-          ],
-          "labels": {
-            "auto": "Automatique",
-            "cyan": "Cyan",
-            "amber": "Ambre",
-            "alarm": "Rouge"
-          },
-          "label": "Signal",
-          "description": "Balisage du passage."
-        },
         "glyphs": {
           "type": "enum",
           "default": "lit",
@@ -10565,7 +10550,7 @@
             "off": "Éteint"
           },
           "label": "Éclairage",
-          "description": "Intensité des bandes de guidage."
+          "description": "Intensité des glyphes ambre, comme sur les murs."
         },
         "height": {
           "type": "number",
@@ -10620,8 +10605,8 @@
       "module": "public/catalog/modules/buildings-structure-complex-door.js",
       "dependencies": [
         "src/engine/toon-material.js",
-        "src/assets/kit/geometry.js",
         "src/assets/kit/palettes.js",
+        "src/assets/kit/geometry.js",
         "src/assets/kit/complex-parts.js",
         "src/assets/kit/params.js",
         "src/assets/kit/rng.js",
@@ -10629,39 +10614,39 @@
       ],
       "stats": {
         "default": {
-          "triangles": 2136,
-          "vertices": 3936,
-          "drawCalls": 2
+          "triangles": 3656,
+          "vertices": 7176,
+          "drawCalls": 3
         },
         "standard": {
-          "triangles": 2136,
-          "vertices": 3936,
-          "drawCalls": 2
+          "triangles": 3656,
+          "vertices": 7176,
+          "drawCalls": 3
         },
         "study": {
-          "triangles": 2256,
-          "vertices": 4176,
-          "drawCalls": 2
+          "triangles": 3670,
+          "vertices": 7204,
+          "drawCalls": 3
         },
         "double": {
-          "triangles": 2008,
-          "vertices": 3696,
-          "drawCalls": 2
+          "triangles": 4080,
+          "vertices": 7960,
+          "drawCalls": 3
         },
         "link": {
-          "triangles": 2128,
-          "vertices": 3936,
-          "drawCalls": 2
+          "triangles": 4114,
+          "vertices": 8028,
+          "drawCalls": 3
         },
         "emergency": {
-          "triangles": 2136,
-          "vertices": 3936,
-          "drawCalls": 2
+          "triangles": 3656,
+          "vertices": 7176,
+          "drawCalls": 3
         }
       },
       "bytes": {
-        "source": 11511,
-        "standalone": 54634
+        "source": 12662,
+        "standalone": 64269
       }
     },
     {
@@ -25614,29 +25599,29 @@
       ],
       "stats": {
         "default": {
-          "triangles": 28406,
-          "vertices": 52074,
-          "drawCalls": 60
+          "triangles": 29960,
+          "vertices": 55382,
+          "drawCalls": 61
         },
         "check": {
-          "triangles": 28406,
-          "vertices": 52074,
-          "drawCalls": 60
+          "triangles": 29960,
+          "vertices": 55382,
+          "drawCalls": 61
         },
         "awake": {
-          "triangles": 28406,
-          "vertices": 52074,
-          "drawCalls": 60
+          "triangles": 29960,
+          "vertices": 55382,
+          "drawCalls": 61
         },
         "asleep": {
-          "triangles": 28406,
-          "vertices": 52074,
-          "drawCalls": 60
+          "triangles": 29960,
+          "vertices": 55382,
+          "drawCalls": 61
         }
       },
       "bytes": {
         "source": 4382,
-        "standalone": 954723
+        "standalone": 955330
       }
     }
   ]

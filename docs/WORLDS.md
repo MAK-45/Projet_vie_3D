@@ -256,7 +256,8 @@ pendant la marche. Coordonnées testées jusqu'à 5 km de l'origine sans défaut
 La visite commence dans le **Sas de Scellement**. Le vestibule reste accessible par la Porte-Iris.
 Le monde d’essai est retiré. Le [guide de visite](complexe/VISITE.md) décrit le parcours et les contrôles.
 Le plan est commun aux deux vues. Chaque porte utilise le module `buildings/structure/complex-door`
-avec deux panneaux en titane, un verrou motorisé et des repères lumineux. La Porte-Iris conserve son propre mécanisme.
+avec deux vantaux de bronze patiné et un encadrement de basalte. Les glyphes ambre prolongent le bandeau
+des murs à 1,10 m du sol. Le médaillon central s’ouvre en deux avant le coulissement. La Porte-Iris conserve son propre mécanisme.
 À l’approche du personnage, le verrou amorce sa course. Le moteur construit alors la zone voisine pendant
 que les panneaux sont encore joints. Le franchissement transfère les collisions et la progression à cette zone.
 Quand la porte finit de se refermer, le moteur libère le décor quitté. Un demi-tour avant fermeture

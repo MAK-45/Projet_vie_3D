@@ -1,15 +1,21 @@
 // Portes de transit du Complexe. Le verrou se sépare avant le départ des deux panneaux.
-// Le joint, les voyants et le bâti sont présents sur les deux faces.
+// Le médaillon, les glyphes et le bâti sont présents sur les deux faces.
 import * as THREE from "three";
 import { sharedUniforms } from "../../../engine/toon-material.js";
-import { buildBlock } from "../../kit/geometry.js";
+import { METALS, STONES } from "../../kit/palettes.js";
+import { buildBlock, buildQuads } from "../../kit/geometry.js";
 import {
   createRigidParts,
-  glowMixMaterial,
+  arcBlock,
+  buildMasonry,
+  glowMaterial,
+  straightGlyphRuns,
+  mergeToned,
+  PX,
+  stoneMaterial,
   mergeParts,
   metalMaterial,
   slantPlate,
-  withShade,
   withTone,
 } from "../../kit/complex-parts.js";
 import { resolveParams } from "../../kit/params.js";
@@ -19,7 +25,7 @@ export { disposeObject as dispose, setWind, tick } from "../../../engine/toon-ma
 
 const TRAVEL = 1.25;
 const params = {
-  seed: seedParam("Découpe des tôles et disposition des évents."),
+  seed: seedParam("Appareil du basalte, patine du bronze et dessin des glyphes."),
   model: choiceParam(
     "Modèle",
     {
@@ -37,12 +43,11 @@ const params = {
     "Déverrouillage, coulissement dans le mur et fermeture.",
   ),
   number: { type: "int", default: 1, min: 1, max: 10, label: "Secteur", description: "Numéro lumineux de la salle." },
-  light: choiceParam(
-    "Signal",
-    { auto: "Automatique", cyan: "Cyan", amber: "Ambre", alarm: "Rouge" },
-    "Balisage du passage.",
+  glyphs: choiceParam(
+    "Éclairage",
+    { lit: "Actif", dim: "Veille", off: "Éteint" },
+    "Intensité des glyphes ambre, comme sur les murs.",
   ),
-  glyphs: choiceParam("Éclairage", { lit: "Actif", dim: "Veille", off: "Éteint" }, "Intensité des bandes de guidage."),
   height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du module, avec un minimum de 5,7 m pour le grand sas.", {
     step: 0.5,
     unit: "m",
@@ -55,13 +60,16 @@ export const meta = {
   category: "buildings",
   subcategory: "structure",
   description:
-    "Sas de transit à double panneau escamotable. Une coque en titane clair protège les rails en graphite. Les mâchoires motorisées se rétractent avant le départ des panneaux. Des lignes lumineuses et un afficheur de secteur balisent le passage sur les deux faces.",
+    "Deux vantaux de bronze patiné coulissent dans un encadrement de basalte. Le bandeau de glyphes ambre prolonge celui du mur. Les deux moitiés du sceau se séparent avant l’ouverture et se rejoignent à la fermeture.",
   tags: [
     "porte",
     "sas",
     "coulissante",
-    "science-fiction",
-    "voyant",
+    "basalte",
+    "bronze",
+    "glyphes",
+    "ambre",
+    "médaillon",
     "verrou",
     "le complexe",
     "animé",
@@ -69,13 +77,13 @@ export const meta = {
     "intérieur",
     "door",
     "sliding door",
-    "sci-fi",
+    "glyphs",
     "airlock",
     "indoor",
     "animated",
   ],
   biomes: ["interior"],
-  version: 2,
+  version: 3,
   added: "2026-11-17",
   units: "1 unité = 1 mètre. Origine au sol, au centre du passage. Les panneaux coulissent suivant x.",
   footprint: { radius: 2.1, height: 5.7 },
@@ -83,8 +91,6 @@ export const meta = {
   params,
   variants: variantsOf("model", params.model),
 };
-const titanium = { ramp: ["#101623", "#263448", "#52647b", "#9eb4c3", "#e0eef0"], ink: "#090e19" };
-const digits = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abcdfg"];
 const FIXED = 255;
 
 export function create(given = {}) {
@@ -101,9 +107,19 @@ export function create(given = {}) {
   const metal = [],
     lightParts = [];
   const box = (w, h, d, x, y, z, tone, k = FIXED) => metal.push([withTone(buildBlock([w, h, d], [x, y, z]), tone), k]);
-  const strip = (w, h, x, y, z, k = FIXED, level = 1) =>
-    lightParts.push([withShade(buildBlock([w, h, 0.014], [x, y, z]), level), k]);
-  // Coins tronqués, taillés dans l'épaisseur de la tôle.
+  function inscription(x, y, z, length, k = FIXED) {
+    // Même alphabet que glyph-wall. Seule la face affleurant le bandeau est visible.
+    const columns = Math.floor(length / PX);
+    const face = Math.sign(z);
+    const runs = straightGlyphRuns(rng, columns, 2);
+    const quads = runs.map(([col, row, n]) => ({
+      position: [x + face * (col + (n - columns) / 2) * PX, y + (row - 0.5) * PX, z + face * 0.012],
+      size: [n * PX, PX],
+      normal: [0, 0, face],
+    }));
+    lightParts.push([buildQuads(quads), k]);
+  }
+  // Coins abattus des panneaux de bronze.
   function plate(x, y, z, w, h, cut, tone, k = FIXED) {
     const a = w / 2,
       b = h / 2,
@@ -124,95 +140,133 @@ export function create(given = {}) {
     );
     metal.push([withTone(g.translate(x, y, z), tone), k]);
   }
-  box(width, H - oh, 0.56, 0, (H + oh) / 2, 0, -0.28);
-  box(ow, 0.038, 0.55, 0, 0.019, 0, -0.16);
-  const ventCount = rng.int(3, 6);
+  // Même assise et même grain que les modules de mur du Complexe.
+  const stone = buildMasonry(createRng(p.seed * 7919 + 71), {
+    width,
+    height: H,
+    depth: 0.6,
+    band: { y0: 1, y1: 1.25 },
+    bothSides: true,
+    holes: [{ x0: -half, x1: half, y0: 0, y1: oh }],
+  }).parts;
+  stone.push(withTone(buildBlock([ow, 0.05, 0.6], [0, 0.025, 0]), -0.14));
+  const numbered = p.model === "study" || p.model === "link";
+  const markY = oh + 0.22;
+  const sealY = big ? 2.36 : 1.71;
   for (const face of [-1, 1]) {
     const z = (v) => face * v;
-    plate(0, oh + 0.284, z(0.32), width - 0.04, 0.55, 0.13, 0.09);
-    plate(0, oh + 0.265, z(0.355), ow * 0.93, 0.39, 0.09, -0.48);
-    strip(ow * 0.62, 0.045, 0, oh + 0.108, z(0.38));
-    const numbered = p.model === "study" || p.model === "link";
+    // Linteau à ressauts et cartouche encastré dans le basalte.
+    stone.push(withTone(buildBlock([width - 0.04, 0.42, 0.12], [0, markY, z(0.31)]), 0.1));
+    box(width - 0.08, 0.063, 0.065, 0, oh + 0.45, z(0.35), 0.17);
+    plate(0, markY, z(0.38), width - 0.23, 0.282, 0.065, -0.44);
+    const span = (width - 0.38 - (numbered ? 0.54 : 0.16)) / 2;
+    for (const sign of [-1, 1]) inscription(sign * ((width - 0.38) / 2 - span / 2), markY, z(0.405), span);
     if (numbered) {
-      const chars = String(p.number).padStart(2, "0");
-      const segs = { a: [0, 1], b: [0.5, 0.5], c: [0.5, -0.5], d: [0, -1], e: [-0.5, -0.5], f: [-0.5, 0.5], g: [0, 0] };
-      for (let i = 0; i < 2; i++)
-        for (const key of digits[Number(chars[i])]) {
-          const [x, y] = segs[key];
-          strip(
-            x ? 0.028 : 0.096,
-            x ? 0.087 : 0.028,
-            face * ((i - 0.5) * 0.177 + x * 0.108),
-            oh + 0.3 + y * 0.106,
-            z(0.387),
-          );
+      // Chiffres gravés sur le cartouche, lisibles depuis les deux côtés.
+      const digits = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abcdfg"];
+      const segments = {
+        a: [0, 1],
+        b: [0.5, 0.5],
+        c: [0.5, -0.5],
+        d: [0, -1],
+        e: [-0.5, -0.5],
+        f: [-0.5, 0.5],
+        g: [0, 0],
+      };
+      const text = String(p.number);
+      for (let i = 0; i < text.length; i++)
+        for (const key of digits[Number(text[i])]) {
+          const [x, y] = segments[key];
+          lightParts.push([
+            buildBlock(
+              [x ? 0.036 : 0.095, x ? 0.083 : 0.034, 0.014],
+              [face * ((i - (text.length - 1) / 2) * 0.178 + x * 0.104), markY + y * 0.096, z(0.412)],
+            ),
+            FIXED,
+          ]);
         }
     } else {
-      for (let i = -1; i <= 1; i++) strip(0.12, 0.063, i * 0.17, oh + 0.31, z(0.39), FIXED, i === 0 ? 1 : 0);
-    }
-    const top = H - oh - 0.62;
-    if (top > 0.16) {
-      plate(0, H - top / 2, z(0.293), width - 0.08, top - 0.06, 0.16, -0.09);
-      for (let i = 0; i < ventCount; i++)
-        box(
-          width * 0.46,
-          0.036,
-          0.03,
-          0,
-          H - top * 0.5 + (i - (ventCount - 1) / 2) * Math.min(0.1, top / (ventCount + 1)),
-          z(0.327),
-          -0.6,
-        );
+      const keystone = buildBlock([0.1, 0.1, 0.02])
+        .rotateZ(Math.PI / 4)
+        .translate(0, markY, z(0.414));
+      lightParts.push([keystone, FIXED]);
     }
   }
   for (const sign of [-1, 1]) {
     const k = sign === -1 ? 0 : 1,
       x = (sign * half) / 2,
       rail = sign * (half + jamb / 2);
-    box(jamb, oh, 0.58, rail, oh / 2, 0, -0.34);
-    box(half, oh, 0.14, x, oh / 2, 0, -0.38, k);
-    const split = oh * rng.range(0.45, 0.5);
+    const patina = rng.range(-0.09, 0.025);
+    box(half, oh, 0.14, x, oh / 2, 0, -0.27, k);
     for (const face of [-1, 1]) {
       const z = (v) => face * v;
-      plate(rail, oh / 2, z(0.3), jamb - 0.032, oh - 0.04, 0.1, 0.17);
-      box(0.105, oh * 0.72, 0.055, rail, oh * 0.52, z(0.33), -0.55);
-      for (const y of [0.29, 0.75]) strip(0.081, oh * 0.245, rail, oh * y, z(0.367), FIXED, 0);
-      for (const y of [0.1, 0.92]) plate(rail, oh * y, z(0.35), jamb * 0.96, 0.31 * scale, 0.06, -0.2);
-      for (const [a, b] of [
-        [0.06, split - 0.042],
-        [split + 0.042, oh - 0.06],
-      ]) {
-        plate(x, (a + b) / 2, z(0.088), half - 0.075, b - a, 0.16 * scale, 0.21, k);
-        plate(x, (a + b) / 2, z(0.117), half - 0.18, b - a - 0.16, 0.135 * scale, 0.025, k);
+      // Montants, sabots et bandeau à 1,10 m, dans le prolongement du mur.
+      box(0.068, oh, 0.07, sign * (half + 0.045), oh / 2, z(0.32), 0.14);
+      for (const y of [0.15, oh - 0.15]) box(jamb - 0.018, 0.27, 0.12, rail, y, z(0.324), -0.12);
+      box(jamb - 0.035, 0.242, 0.043, rail, 1.12, z(0.341), -0.5);
+      inscription(rail, 1.1, z(0.365), jamb - 0.078);
+      const panels = big
+        ? [
+            [0.12, 0.96],
+            [1.27, sealY],
+            [sealY + 0.055, oh - 0.13],
+          ]
+        : [
+            [0.12, 0.96],
+            [1.27, oh - 0.13],
+          ];
+      for (const [a, b] of panels) {
+        plate(x, (a + b) / 2, z(0.093), half - 0.07, b - a, 0.09 * scale, patina + 0.15, k);
+        plate(x, (a + b) / 2, z(0.128), half - 0.18, b - a - 0.12, 0.065 * scale, patina - 0.13, k);
       }
-      // Nervure extérieure et joint lumineux protégé par une gorge noire.
-      box(0.072, oh * 0.89, 0.065, sign * (half - 0.086), oh / 2, z(0.14), -0.33, k);
-      box(0.089, oh - 0.12, 0.06, sign * 0.05, oh / 2, z(0.137), -0.54, k);
-      for (const y of [0.26, 0.74]) strip(0.062 * scale, oh * 0.34, sign * 0.053, y * oh, z(0.173), k);
-      // Diagonales encastrées et repères de sens sur les deux panneaux.
-      for (const row of [-1, 1]) {
-        const y = oh * (0.5 + row * 0.245);
-        const angle = sign * row * 0.54;
-        const line = (w, h, depth) => buildBlock([w, h, 0.025]).rotateZ(angle).translate(x, y, z(depth));
-        metal.push([withTone(line(half * 0.78, 0.124 * scale, 0.151), -0.51), k]);
-        lightParts.push([withShade(line(half * 0.49, 0.052 * scale, 0.169), 0), k]);
+      for (const y of [0.99, 1.248]) box(half - 0.03, 0.042, 0.054, x, y, z(0.135), 0.18, k);
+      inscription(x, 1.1, z(0.118), half - 0.14, k);
+      box(0.057, oh - 0.08, 0.055, sign * 0.038, oh / 2, z(0.132), 0.17, k);
+      // Frettes et rivets sur les bords extérieurs.
+      for (const y of [0.22, oh - 0.21, sealY]) {
+        box(half * 0.56, 0.104 * scale, 0.049, sign * half * 0.705, y, z(0.165), 0.04, k);
+        for (const f of [0.53, 0.89]) box(PX, PX, 0.036, sign * half * f, y, z(0.201), 0.34, k);
       }
-      for (let j = 0; j < 3; j++) {
-        const slash = buildBlock([0.045, 0.16 * scale, 0.022]);
-        slash.rotateZ(-sign * 0.51).translate(x + sign * (j - 1) * 0.088, 0.35 * scale, z(0.155));
-        metal.push([withTone(slash, -0.4), k]);
+      // Le médaillon est scindé dans le plan du joint. Les deux demi-lunes
+      // se rétractent indépendamment des vantaux pendant le déverrouillage.
+      const angle = sign > 0 ? 0 : Math.PI;
+      function arc(r0, r1, depth, start, end, n) {
+        return arcBlock({
+          r0: r0 * scale,
+          r1: r1 * scale,
+          a0: angle + start,
+          a1: angle + end,
+          z0: -0.014,
+          z1: 0.014,
+          segments: n,
+        }).translate(0, sealY, z(depth));
       }
-      // Mâchoires opposées. La course de déverrouillage précède celle des vantaux.
-      const y = oh * 0.5;
-      plate(sign * 0.22 * scale, y, z(0.165), 0.439 * scale, 0.48 * scale, 0.097 * scale, -0.46, k);
-      plate(sign * 0.133 * scale, y, z(0.203), 0.266 * scale, 0.326 * scale, 0.057 * scale, 0.34, k + 2);
-      strip(0.062 * scale, 0.16 * scale, sign * 0.071 * scale, y, z(0.234), k + 2);
+      metal.push([withTone(arc(0.012, 0.344, 0.194, -1.56, 1.56, 8), -0.42), k]);
+      metal.push([withTone(arc(0.303, 0.35, 0.226, -1.56, 1.56, 8), 0.25), k]);
+      metal.push([withTone(arc(0.02, 0.19, 0.218, -1.56, 1.56, 6), 0.07), k + 2]);
+      for (const a of [-1, 0, 1]) lightParts.push([arc(0.227, 0.266, 0.224, a - 0.36, a + 0.36, 3), k]);
+      const jewel = slantPlate(
+        [
+          [0, -0.11 * scale],
+          [sign * 0.108 * scale, 0],
+          [0, 0.11 * scale],
+        ],
+        -0.008,
+        () => 0.008,
+      );
+      lightParts.push([jewel.translate(sign * 0.008, sealY, z(0.245)), k + 2]);
     }
   }
   const group = new THREE.Group();
   group.name = meta.name;
-  const signal = p.light === "auto" ? (p.model === "emergency" ? "alarm" : "cyan") : p.light;
-  const level = { lit: 3, dim: 2, off: 0 }[p.glyphs];
+  const wall = new THREE.Mesh(
+    mergeToned(stone),
+    stoneMaterial(STONES.blackBasalt, { id: 20, seed: p.seed, grain: 0.06 }),
+  );
+  wall.name = "wall";
+  wall.castShadow = wall.receiveShadow = true;
+  group.add(wall);
+  const level = { lit: 2, dim: 1, off: 0 }[p.glyphs];
   function assemble(entries, material, name) {
     const { geometry, partOf } = mergeParts(entries);
     const mesh = new THREE.Mesh(geometry, material);
@@ -234,26 +288,20 @@ export function create(given = {}) {
         if (partOf[i] !== FIXED) pos.setX(i, THREE.MathUtils.clamp(pos.getX(i), -half - 0.1, half + 0.1));
     };
   }
-  const panels = assemble(metal, metalMaterial(titanium, { id: 21, tone: true }), "leaves");
-  const leds = assemble(
-    lightParts,
-    glowMixMaterial(
-      [
-        [signal, Math.max(0, level - 1)],
-        [signal, level],
-      ],
-      { id: 22 },
-    ),
-    "glow",
+  const leaves = assemble(
+    metal,
+    metalMaterial(METALS.patinatedBronze, { id: 21, tone: true, seed: p.seed, grain: 0.04 }),
+    "leaves",
   );
+  const glyphs = assemble(lightParts, glowMaterial("amber", { level, id: 22 }), "glow");
   let shown = -1;
   function pose(t) {
     if (t === shown) return;
     shown = t;
     const lock = THREE.MathUtils.smoothstep(t, 0, 0.24),
       slide = THREE.MathUtils.smoothstep(t, 0.24, 1);
-    panels(lock, slide);
-    leds(lock, slide);
+    leaves(lock, slide);
+    glyphs(lock, slide);
   }
   // Pilotage : l'état de départ vient du réglage ; open()/close() lancent le mouvement depuis l'heure partagée.
   const door = {
