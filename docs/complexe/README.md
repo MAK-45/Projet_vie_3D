@@ -11,6 +11,7 @@ ambiance et sa logique (un site ancien où une technologie avancée a été gref
 | `README.md` (ce fichier) | Direction artistique, traduction HD → pixel art, budgets, plan d'ensemble |
 | `PIECES.md` | Les quatre pièces du Complexe (Sas, Archives, Atelier, Galerie et Rotonde) et le kit d'étude partagé |
 | `SALLES.md` | Les dix salles d'étude, leurs assets et leurs artefacts ; récapitulatif |
+| [VISITE.md](VISITE.md) | Parcours des dix salles, ouverture de la Porte, mesures et adaptations de la bible |
 | `PLAN.md` | Le plan d'implémentation par lots de 4 à 5 assets, et la correspondance fiche → module |
 | `SUIVI.md` | **L'état d'avancement** : ce qui est fait, validé, en cours ; à lire en début de session |
 

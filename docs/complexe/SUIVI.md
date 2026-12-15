@@ -22,9 +22,10 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 
 ## Point d'étape
 
-- **Dernière mise à jour** : 2026-12-12
-- **Étape actuelle** : lot 15 validé. Les portes 1 et 2 de la Grande Galerie desservent la Clef et la Cassette.
-- **Prochaine action** : attendre la demande de reprise de l’utilisateur.
+- **Dernière mise à jour** le 2026-12-15.
+- **Étape actuelle** — Lots 0 à 27 réalisés. Validation globale donnée en amont pour les lots 16 à 27.
+- **Visite** — Les dix salles sont reliées au monde. Voir [le parcours, les contrôles et les adaptations](VISITE.md).
+- **À vérifier sur matériel réel** — Cadence sur téléphone et transitions entre pièces. Les mesures de rendu portent sur quinze vues fixes.
 
 ## Les lots
 
@@ -47,18 +48,18 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 | 13 | Kit d'étude : capteurs et consoles | 5 | ✅ validé | 2026-12-12 | 01daf77, ae06d41 — cinq machines, 18 variantes |
 | 14 | Salle 1, la Clef : le matériel | 5 | ✅ validé | 2026-12-12 | 0eaf8ab, c62abbe — cinq équipements, 16 variantes |
 | 15 | La Clef-Disque et la Cassette-Maître, puis Monde : salles 1 et 2 | 4 | ✅ validé | 2026-12-12 | 78b8263, b60a4a4, c34ee3f — quatre objets et deux salles |
-| 16 | Le Prisme, puis Monde : salle 3 | 4 | ⬜ à faire | | |
-| 17 | Le Marteau, puis Monde : salle 4 | 4 | ⬜ à faire | | |
-| 18 | L'Éveil, puis Monde : salle 5 | 3 | ⬜ à faire | | |
-| 19 | L'Arbre de Mémoire, puis Monde : salle 6 | 3 | ⬜ à faire | | |
-| 20 | Le Cœur : la machinerie | 5 | ⬜ à faire | | |
-| 21 | Le Cœur, puis Monde : salle 7 | 2 | ⬜ à faire | | |
-| 22 | L'Oracle : l'amphithéâtre | 4 | ⬜ à faire | | |
-| 23 | L'Oracle et le Triptyque, puis Monde : salle 8 | 2 | ⬜ à faire | | |
-| 24 | L'Orrery, puis Monde : salle 9 | 4 | ⬜ à faire | | |
-| 25 | La salle de la Porte : instruments et coordonnées | 4 | ⬜ à faire | | |
-| 26 | La Porte des Étoiles, puis Monde : salle 10 | 1 | ⬜ à faire | | |
-| 27 | Finitions | — | ⬜ à faire | | |
+| 16 | Le Prisme, puis Monde : salle 3 | 4 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Banc, rideau, panneaux et Prisme |
+| 17 | Le Marteau, puis Monde : salle 4 | 4 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Frappe et figures de sable |
+| 18 | L'Éveil, puis Monde : salle 5 | 3 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962, 7d2bdfb — Confinement et galerie accessible |
+| 19 | L'Arbre de Mémoire, puis Monde : salle 6 | 3 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Cinq couronnes et 180 fruits |
+| 20 | Le Cœur : la machinerie | 5 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Cuves, jauge, isolateur, ventilateur et siège |
+| 21 | Le Cœur, puis Monde : salle 7 | 2 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962, 7d2bdfb — Fosse, anneaux et passerelle |
+| 22 | L'Oracle : l'amphithéâtre | 4 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Gradins, allée, vasques et cloches |
+| 23 | L'Oracle et le Triptyque, puis Monde : salle 8 | 2 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Trois verrous et neuf disques |
+| 24 | L'Orrery, puis Monde : salle 9 | 4 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Quatre orbites et bassin |
+| 25 | La salle de la Porte : instruments et coordonnées | 4 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Portique, cabine, stèles et cercle |
+| 26 | La Porte des Étoiles, puis Monde : salle 10 | 1 | ✅ validé | 2026-12-15 | 69a4cc8, 9a8c962 — Ouverture en six phases de charge |
+| 27 | Finitions | — | ✅ validé | 2026-12-15 | 2d2c5fb, 7d2bdfb — Parcours, mesures et fichiers hors ligne |
 
 ## Les modules
 
@@ -131,44 +132,44 @@ colonne « Remarques » garde ce qui a été décidé pour lui (réglages, versi
 | 15 | `props/artifacts/key-disc` ★ | E1-A1 | ✅ | Libre ou avec électrodes, opale à 0,5 Hz et anneau à 2 tr/min. |
 | 15 | `props/machines/projection-screen` | E2-03, E3-04 | ✅ | Plan progressif, toile vierge ou écran sur rails à six teintes. |
 | 15 | `props/artifacts/master-cassette` ★ | E2-A1 | ✅ | Libre, équipée ou en lecture, poignée articulée et tranche cyan. |
-| 16 | `props/machines/optical-bench` | E3-01, E3-02, E3-03 | ⬜ | |
-| 16 | `props/decor/heavy-curtain` | E3-05 (+ rideau de E2) | ⬜ | |
-| 16 | `buildings/structure/wall-panel` | E3-06, E4-04, ORA-08 | ⬜ | |
-| 16 | `props/artifacts/phase-prism` ★ | E3-A1 | ⬜ | |
-| 17 | `props/machines/strike-arm` | E4-02 | ⬜ | |
-| 17 | `props/machines/sand-table` | E4-03 | ⬜ | |
-| 17 | `props/decor/honor-rack` | E4-07 | ⬜ | |
-| 17 | `props/artifacts/resonant-hammer` ★ | E4-A1 | ⬜ | |
-| 18 | `buildings/structure/scaffold` | E5-04 | ⬜ | |
-| 18 | `props/machines/wake-harness` | E5-03 | ⬜ | |
-| 18 | `props/artifacts/artisan-automaton` ★ | E5-A1 (compte double : l'asset le plus complexe) | ⬜ | |
-| 19 | `buildings/structure/trial-dais` | E6-01, ORA-02, E10-01 | ⬜ | |
-| 19 | `props/machines/observation-pod` | E6-03, E9-05 | ⬜ | |
-| 19 | `props/artifacts/memory-tree` ★ | E6-A1 | ⬜ | |
-| 20 | `props/machines/cooling-tank` | COE-06 | ⬜ | |
-| 20 | `props/machines/wall-gauge` | COE-09 | ⬜ | |
-| 20 | `props/machines/insulator-column` | COE-11 | ⬜ | |
-| 20 | `props/machines/extractor-fan` | COE-13 | ⬜ | |
-| 20 | `furniture/seating/operator-chair` | COE-05 | ⬜ | |
-| 21 | `buildings/structure/energy-pit` | fosse du Cœur | ⬜ | |
-| 21 | `props/artifacts/the-heart` ★ | E7-A1 | ⬜ | |
-| 22 | `buildings/structure/processional-path` | ORA-03, E10-02 | ⬜ | |
-| 22 | `furniture/lighting/brazier` | ORA-04 | ⬜ | |
-| 22 | `buildings/structure/circular-tiers` | ORA-05 | ⬜ | |
-| 22 | `props/machines/resonance-bell` | ORA-09 | ⬜ | |
-| 23 | `props/artifacts/oracle` ★ | E8-A1 | ⬜ | |
-| 23 | `props/machines/lock-triptych` ★ | ORA-14 | ⬜ | |
-| 24 | `buildings/structure/mirror-basin` | E9-01 | ⬜ | |
-| 24 | `props/machines/zenith-telescope` | E9-02, E9-03 | ⬜ | |
-| 24 | `props/machines/winch` | E9-06 | ⬜ | |
-| 24 | `props/artifacts/dome-orrery` ★ | E9-A1 | ⬜ | |
-| 25 | `props/machines/measuring-frame` | E10-03 | ⬜ | |
-| 25 | `buildings/structure/control-cabin` | E10-04 | ⬜ | |
-| 25 | `props/artifacts/coordinate-stele` ★ | E10-A1 (les 6 stèles) | ⬜ | |
-| 25 | `props/artifacts/alignment-circle` ★ | E10-A1 (le cercle) | ⬜ | |
-| 26 | `props/artifacts/hex-star-gate` ★ | E10-A1 (l'arche et sa membrane, séquence commune avec stèles et cercle) | ⬜ | |
+| 16 | `props/machines/optical-bench` | E3-01, E3-02, E3-03 | ✅ | Deux rails gradués en V, montures ajourées et platine à trois griffes. |
+| 16 | `props/decor/heavy-curtain` | E3-05 (+ rideau de E2) | ✅ | Plis de cuir noir, ourlet lesté et anneaux coulissant sur une tringle. |
+| 16 | `buildings/structure/wall-panel` | E3-06, E4-04, ORA-08 | ✅ | Cadre de bronze, feutre plissé, lattes acoustiques ou frise de pierre. |
+| 16 | `props/artifacts/phase-prism` ★ | E3-A1 | ✅ | Quartz hexagonal à nervures d’argent, faille oblique et anneau de suspension. |
+| 17 | `props/machines/strike-arm` | E4-02 | ✅ | Portique riveté, balancier à contrepoids et pince articulée. |
+| 17 | `props/machines/sand-table` | E4-03 | ✅ | Sable noir en caisse de bois, lignes nodales de Chladni à chaque impact. |
+| 17 | `props/decor/honor-rack` | E4-07 | ✅ | Plaque d’inventaire à quatre entailles et deux crochets de bronze. |
+| 17 | `props/artifacts/resonant-hammer` ★ | E4-A1 | ✅ | Fer météoritique quadrillé, manche en os, bagues de jade et pommeau de cristal. |
+| 18 | `buildings/structure/scaffold` | E5-04 | ✅ | Platelage de bois sur tubes croisés à manchons et échelle latérale. |
+| 18 | `props/machines/wake-harness` | E5-03 | ✅ | Bretelles en cuir à boucles carrées, chaîne alternée et palan double. |
+| 18 | `props/artifacts/artisan-automaton` ★ | E5-A1 (compte double : l'asset le plus complexe) | ✅ | Céladon restauré à l’or, œil de cristal, deux bras porteurs et deux bras à outils. |
+| 19 | `buildings/structure/trial-dais` | E6-01, ORA-02, E10-01 | ✅ | Degrés de basalte ceinturés de bronze, balises gravées ou cales de l’arche. |
+| 19 | `props/machines/observation-pod` | E6-03, E9-05 | ✅ | Nacelle à tablette sur galets ou berceau suspendu par quatre câbles. |
+| 19 | `props/artifacts/memory-tree` ★ | E6-A1 | ✅ | Sept racines minérales, cinq couronnes contrarotatives et 180 fruits suspendus. |
+| 20 | `props/machines/cooling-tank` | COE-06 | ✅ | Cage de bronze, tube de niveau et cœur de liquide froid à bulles mobiles. |
+| 20 | `props/machines/wall-gauge` | COE-09 | ✅ | Cadran cerclé de bronze à aiguille oscillante et secteur de surpression. |
+| 20 | `props/machines/insulator-column` | COE-11 | ✅ | Douze jupes de porcelaine empilées et bornes de cuivre massif. |
+| 20 | `props/machines/extractor-fan` | COE-13 | ✅ | Six pales profilées sous grille concentrique et moyeu à bobines. |
+| 20 | `furniture/seating/operator-chair` | COE-05 | ✅ | Fauteuil de cuir sur pivot à quatre patins et dossier riveté. |
+| 21 | `buildings/structure/energy-pit` | fosse du Cœur | ✅ | Puits profond à grille de fond, seize montants de protection et évents lumineux. |
+| 21 | `props/artifacts/the-heart` ★ | E7-A1 | ✅ | Sphère de cristal dans une cage méridienne et trois gyroscopes d’obsidienne filigranés. |
+| 22 | `buildings/structure/processional-path` | ORA-03, E10-02 | ✅ | Huit dalles et double filet gravé, en allée plane ou rampe vers le seuil. |
+| 22 | `furniture/lighting/brazier` | ORA-04 | ✅ | Coupe à trois pieds et langues de flamme d’ambre vacillantes. |
+| 22 | `buildings/structure/circular-tiers` | ORA-05 | ✅ | Trois rangs de pierre à nez de bronze, interrompus pour l’allée centrale. |
+| 22 | `props/machines/resonance-bell` | ORA-09 | ✅ | Cloche de bronze à lèvre évasée et battant de cristal sur portique. |
+| 23 | `props/artifacts/oracle` ★ | E8-A1 | ✅ | Neuf disques de jaspe, iris à huit lamelles et colonne de réponse. |
+| 23 | `props/machines/lock-triptych` ★ | ORA-14 | ✅ | Pupitre à douze voyants en cascade et empreinte de la clef correspondante. |
+| 24 | `buildings/structure/mirror-basin` | E9-01 | ✅ | Margelle de basalte et miroir noir ponctué des orbites du dôme. |
+| 24 | `props/machines/zenith-telescope` | E9-02, E9-03 | ✅ | Tube vertical à contrepoids ou théodolite à deux cercles gradués. |
+| 24 | `props/machines/winch` | E9-06 | ✅ | Tambour à spires serrées, rochet de bronze et manivelle excentrée. |
+| 24 | `props/artifacts/dome-orrery` ★ | E9-A1 | ✅ | Sept astres sur quatre orbites inclinées, graduées d’or autour d’un soleil d’ambre. |
+| 25 | `props/machines/measuring-frame` | E10-03 | ✅ | Poutres rivetées et vingt-quatre sondes orientées vers le passage. |
+| 25 | `buildings/structure/control-cabin` | E10-04 | ✅ | Poste sur quatre consoles, fenêtres panoramiques à meneaux et toit amovible. |
+| 25 | `props/artifacts/coordinate-stele` ★ | E10-A1 (les 6 stèles) | ✅ | Albâtre et cylindre à huit signes stellaires, index de lecture lumineux. |
+| 25 | `props/artifacts/alignment-circle` ★ | E10-A1 (le cercle) | ✅ | Carte céleste d’albâtre et six rayons lumineux autour d’un cabochon cyan. |
+| 26 | `props/artifacts/hex-star-gate` ★ | E10-A1 (l'arche et sa membrane, séquence commune avec stèles et cercle) | ✅ | Six voussoirs d’albâtre, quarante-huit étoiles et membrane ondulante. |
 
-Monde : `worlds/interiors/ancient-complex` — pièces assemblées : le Sas (et son vestibule), lot 5 ; les Archives, lot 8 ; l'Atelier, lot 11 ; le couloir, la Grande Galerie et la Rotonde, lot 12. Monde d'essai (hors plan) :
+Monde : `worlds/interiors/ancient-complex` — pièces assemblées : le Sas (et son vestibule), lot 5 ; les Archives, lot 8 ; l'Atelier, lot 11 ; le couloir, la Grande Galerie et la Rotonde, lot 12. Les cinq portes de la Galerie donnent sur les salles 1 à 5. Les cinq couloirs de la Rotonde mènent aux salles 6 à 10. Monde d'essai (hors plan) :
 `worlds/interiors/complex-test` (Sas, Archives, Atelier, tronçon de Galerie, avec les assets des lots 1 à 4) ; son
 kit (`src/worlds/kit/interior.js`, vue en coupe du moteur, explorateur générique) servira au lot 5.
 
@@ -178,6 +179,7 @@ Choix validés par l'utilisateur (ou faits en route et à confirmer), à respect
 
 | Date | Décision | Statut |
 |---|---|---|
+| 2026-12-15 | Feu vert global avant réalisation des douze derniers lots. Démonstration pilotée par les entrées dans les pièces, en attendant le moteur de scénario. Les écarts de réalisation sont consignés dans [VISITE.md](VISITE.md). | validation globale |
 | 2026-12-12 | Lot 15 validé tel quel, quatre objets et deux salles. | validé |
 | 2026-12-12 | Lot 14 validé tel quel, cinq équipements et seize variantes. | validé |
 | 2026-12-12 | Lot 13 validé tel quel, avec les cinq instruments et leurs 18 variantes. | validé |
@@ -221,6 +223,7 @@ Choix validés par l'utilisateur (ou faits en route et à confirmer), à respect
 
 | Date | Ce qui a été fait | Prochaine étape |
 |---|---|---|
+| 2026-12-15 | Lots 16 à 27 réalisés sur accord global. 36 modules, 8 salles supplémentaires, 152 assets contrôlés. Dix accès vérifiés avec le mannequin et le blob. Build Vite, catalogue, Atelier et visite hors ligne générés. | Mesures sur téléphone physique et publication Claude externe à effectuer séparément. |
 | 2026-12-12 | Lot 15 validé par l’utilisateur. | Pause à sa demande. |
 | 2026-12-12 | Lot 14 poussé sur complexe_codex (d369f58). Lot 15 réalisé sur proposition acceptée. Passage aller-retour vérifié avec deux rayons (node scripts/check-rooms.mjs), 116 assets contrôlés, 53 à 72 appels de rendu sur trois captures. Visite et Atelier fournis hors ligne. | Validation du lot 15. |
 | 2026-12-12 | Lot 14 validé. | Lot 15, objets et salles 1 et 2. |
