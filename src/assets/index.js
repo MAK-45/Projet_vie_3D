@@ -83,6 +83,42 @@ import * as anvil from "./props/tools/anvil.js";
 import * as complexCart from "./props/machines/complex-cart.js";
 import * as crankRecorder from "./props/machines/crank-recorder.js";
 import * as projectionScreen from "./props/machines/projection-screen.js";
+import * as opticalBench from "./props/machines/optical-bench.js";
+import * as heavyCurtain from "./props/decor/heavy-curtain.js";
+import * as wallPanel from "./buildings/structure/wall-panel.js";
+import * as phasePrism from "./props/artifacts/phase-prism.js";
+import * as strikeArm from "./props/machines/strike-arm.js";
+import * as sandTable from "./props/machines/sand-table.js";
+import * as honorRack from "./props/decor/honor-rack.js";
+import * as resonantHammer from "./props/artifacts/resonant-hammer.js";
+import * as scaffold from "./buildings/structure/scaffold.js";
+import * as wakeHarness from "./props/machines/wake-harness.js";
+import * as artisanAutomaton from "./props/artifacts/artisan-automaton.js";
+import * as trialDais from "./buildings/structure/trial-dais.js";
+import * as observationPod from "./props/machines/observation-pod.js";
+import * as memoryTree from "./props/artifacts/memory-tree.js";
+import * as coolingTank from "./props/machines/cooling-tank.js";
+import * as wallGauge from "./props/machines/wall-gauge.js";
+import * as insulatorColumn from "./props/machines/insulator-column.js";
+import * as extractorFan from "./props/machines/extractor-fan.js";
+import * as operatorChair from "./furniture/seating/operator-chair.js";
+import * as energyPit from "./buildings/structure/energy-pit.js";
+import * as theHeart from "./props/artifacts/the-heart.js";
+import * as processionalPath from "./buildings/structure/processional-path.js";
+import * as brazier from "./furniture/lighting/brazier.js";
+import * as circularTiers from "./buildings/structure/circular-tiers.js";
+import * as resonanceBell from "./props/machines/resonance-bell.js";
+import * as oracle from "./props/artifacts/oracle.js";
+import * as lockTriptych from "./props/machines/lock-triptych.js";
+import * as mirrorBasin from "./buildings/structure/mirror-basin.js";
+import * as zenithTelescope from "./props/machines/zenith-telescope.js";
+import * as winch from "./props/machines/winch.js";
+import * as domeOrrery from "./props/artifacts/dome-orrery.js";
+import * as measuringFrame from "./props/machines/measuring-frame.js";
+import * as controlCabin from "./buildings/structure/control-cabin.js";
+import * as coordinateStele from "./props/artifacts/coordinate-stele.js";
+import * as alignmentCircle from "./props/artifacts/alignment-circle.js";
+import * as hexStarGate from "./props/artifacts/hex-star-gate.js";
 import * as masterCassette from "./props/artifacts/master-cassette.js";
 import * as keyDisc from "./props/artifacts/key-disc.js";
 import * as torsionBalance from "./props/machines/torsion-balance.js";
@@ -148,6 +184,42 @@ export const assets = [birch, oak, linden, boulder, buriedRock, snowPatch, mossP
   glassBell,
   torsionBalance,
   keyDisc,
+  opticalBench,
+  heavyCurtain,
+  wallPanel,
+  phasePrism,
+  strikeArm,
+  sandTable,
+  honorRack,
+  resonantHammer,
+  scaffold,
+  wakeHarness,
+  artisanAutomaton,
+  trialDais,
+  observationPod,
+  memoryTree,
+  coolingTank,
+  wallGauge,
+  insulatorColumn,
+  extractorFan,
+  operatorChair,
+  energyPit,
+  theHeart,
+  processionalPath,
+  brazier,
+  circularTiers,
+  resonanceBell,
+  oracle,
+  lockTriptych,
+  mirrorBasin,
+  zenithTelescope,
+  winch,
+  domeOrrery,
+  measuringFrame,
+  controlCabin,
+  coordinateStele,
+  alignmentCircle,
+  hexStarGate,
   masterCassette,
   projectionScreen,
   summerMeadow, ancientComplex, complexTest,
