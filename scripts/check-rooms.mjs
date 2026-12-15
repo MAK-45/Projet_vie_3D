@@ -25,6 +25,7 @@ try {
       world.setThirdPerson(radius === 0.45);
       p.set(x, 0, z);
       world.collide(p, radius);
+      for (let f = 0; f < 45; f++) world.update({ target: p, dt: 1 / 30 });
       for (const dir of [1, -1])
         for (let i = 0; i < Math.round(len * 20); i++) {
           const X = p.x + 0.05 * dir * Math.sin(a),
@@ -33,6 +34,11 @@ try {
           tick((time += 1 / 30));
           world.update({ target: p, dt: 1 / 30 });
           world.collide(p, radius, p.y);
+          if (Math.hypot(X - p.x, Z - p.z) > 0.001) {
+            for (let f = 0; f < 45; f++) world.update({ target: p, dt: 1 / 30 });
+            p.set(X, p.y, Z);
+            world.collide(p, radius, p.y);
+          }
           assert(Math.hypot(X - p.x, Z - p.z) < 0.001, id + " bloquée à " + [X, Z, radius]);
           p.y = world.heightAt(p.x, p.z, p.y);
         }
@@ -113,6 +119,7 @@ try {
   for (const radius of [0.3, 0.45]) {
     const pos = heart.localToWorld(p.clone().set(0, 0, -5.62));
     world.collide(pos, radius);
+    for (let i = 0; i < 45; i++) world.update({ target: pos, dt: 1 / 30 });
     for (let i = 0; i < 140; i++) {
       const expected = heart.localToWorld(p.clone().set(0, 0, -5.62 - 0.04 * i));
       world.update({ target: pos, dt: 1 / 30 });

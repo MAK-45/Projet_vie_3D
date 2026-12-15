@@ -151,9 +151,9 @@ export function buildAtelier({ seed, state, colliders, sources, counts, cutObjec
     put("pillar", r.x1, z, 0, [0.9, 0.9]);
   }
 
-  // La grande baie nord : la porte double, ouverte pour de bon (ses battants rabattus contre le couloir) ; derrière,
+  // La grande baie nord : la porte double escamotable ; derrière,
   // le couloir de liaison vers la Grande Galerie (posé par `ancient-complex-gallery.js`).
-  const bay = complexDoor.create({ seed: seed * 31 + 41, model: "double", height: r.h, state: "open", glyphs: "dim" });
+  const bay = complexDoor.create({ seed: seed * 31 + 41, model: "double", height: r.h, state: "closed", glyphs: "dim" });
   bay.position.set(NORTH_BAY, 0, r.z0);
   group.add(bay);
   objects.push(bay);

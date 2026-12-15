@@ -229,8 +229,8 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
   const wallTurn = (axis, inward) => (axis === "x" ? (inward > 0 ? 0 : Math.PI) : inward > 0 ? HALF_PI : -HALF_PI);
   const wallXZ = (axis, line, c) => (axis === "x" ? [c, line] : [line, c]);
   // La Porte-Iris (6 m de mur, face décorée vers le Sas) et la porte nord (glyphes du chambranle dans la vague).
-  const doors = [];
-  const addDoor = ({ axis, line, at, width, object, role }) => {
+
+  const addDoor = ({ axis, line, at, width, object }) => {
     const centers = width === 6 ? [at - 2, at, at + 2] : [at];
     const first = pieces.get(`${axis}:${line}:${centers[0]}`);
     for (const c of centers) pieces.delete(`${axis}:${line}:${c}`);
@@ -245,17 +245,16 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     // Emprise : les jambages toujours, la baie tant que la porte bloque.
     for (const s of [-1, 1]) colliders.add(x + (s * (width / 2 + open / 2)) / 2, z, (width / 2 - open / 2) / 2, 0.3);
     colliders.add(x, z, open / 2, 0.3, () => door.blocking);
-    const entry = { door, x, z, role };
-    doors.push(entry);
+
     counts.doors += 1;
-    return entry;
+    return door;
   };
   const iris = addDoor({
     axis: "x",
     line: 6,
     at: 0,
     width: 6,
-    role: "iris",
+
     object: irisDoor.create({ seed: seed * 31 + 11, height: R.sas.h, state: "closed" }),
   });
 
@@ -270,10 +269,10 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     northObject.traverse((child) => {
       if (child.isMesh && child.name === "glow") enableReveal(child.material, reveal, GLYPH_OFF);
     });
-    addDoor({ axis: "x", line: 0, at: 0, width: 2, role: "north", object: northObject });
+    addDoor({ axis: "x", line: 0, at: 0, width: 2, object: northObject });
   }
   // Seuil de l'Iris : une marche de 0,20 m (surface de marche), praticable sur la largeur de l'ouverture.
-  const sill = iris.door.opening;
+  const sill = iris.opening;
   const surfaces = [{ minX: -sill.width / 2, maxX: sill.width / 2, minZ: 5.66, maxZ: 6.34, top: sill.sill }];
 
   // Modules de mur : le Sas (5 m, glyphes dans la vague), le vestibule (4 m, glyphes éteints). Une niche au mur
@@ -349,8 +348,7 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     return {
       ...base,
       hooks: new Set(),
-      update(target, dt) {
-        animateDoor(iris.door, Math.hypot(target.x, target.z - 6) < 2.4, dt);
+      update() {
         kit.update();
       },
     };
@@ -528,25 +526,15 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     for (const l of lamps) setLamp(l, l.rest || s.radius > l.distance);
   };
 
-  const unlocked = () => !checking || sequence.phase === "done";
-
   return {
     ...base,
     hooks,
     update(target, dt, elapsed) {
       time = elapsed;
       updateSequence(target);
-      for (const d of doors) {
-        const allowed = unlocked() || (d.role === "iris" && target.z > 4.6);
-        animateDoor(d.door, allowed && Math.hypot(target.x - d.x, target.z - d.z) < 2.4, dt);
-      }
       kit.update();
     },
   };
-}
-function animateDoor(door, near, dt) {
-  if (door.openness !== Number(near))
-    door.setOpen(THREE.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt * (door.opening.width > 2 ? 1 : 4), 0, 1));
 }
 const extensions = wings.map(wingPlan);
 const studies = [
@@ -563,6 +551,59 @@ function zoneAt(x, z) {
   if (Math.hypot(x - 21, z + 75) <= 7 || (z < -68 && z > -69 && Math.abs(x - 21) < 1.4)) return "rotunda";
   for (const e of extensions) if (e.contains(x, z)) return e.ray && e.localZ(x, z) > e.d ? "link-" + e.id : e.id;
   return null;
+}
+
+// Seuils communs aux deux côtés. Les points des liaisons suivent les axes de la Rotonde.
+const passages = [
+  ["sas", "vestibule", { x: 0, z: 6 }],
+  ["sas", "archives", { x: 0, z: 0 }],
+  ["archives", "atelier", { x: 15, z: -7 }],
+  ["atelier", "corridor", { x: 21, z: -12 }],
+  ["corridor", "gallery", { x: 21, z: -20 }],
+  ["gallery", "rotunda", { x: 21, z: -68 }],
+  ...studies.map((s) => ["gallery", s.id, { x: 18.7, z: s.z }]),
+  ...extensions.flatMap((e) =>
+    e.ray
+      ? [
+          ["rotunda", "link-" + e.id, e.point(0, e.end)],
+          ["link-" + e.id, e.id, e.point(0, e.d)],
+        ]
+      : [["gallery", e.id, e.point(0, e.end)]],
+  ),
+];
+// Apparition tramée de la zone voisine pendant le retrait des verrous.
+// Les portes elles-mêmes restent opaques pour masquer la jonction.
+function prepareZone(root, id) {
+  const coverage = { value: 1 },
+    doors = new Map();
+  root.updateWorldMatrix(true, true);
+  function register(obj) {
+    if (obj.userData.door) {
+      const pos = obj.getWorldPosition(new THREE.Vector3());
+      const edge = passages.find(([a, b, p]) => (id === a || id === b) && Math.hypot(p.x - pos.x, p.z - pos.z) < 0.2);
+      if (edge) doors.set(edge[0] === id ? edge[1] : edge[0], { object: obj, door: obj.userData.door, point: edge[2] });
+      return;
+    }
+    const m = obj.material;
+    if (m?.uniforms?.uRamp && !m.uniforms.uRoomCoverage) {
+      m.uniforms.uRoomCoverage = coverage;
+      m.fragmentShader = m.fragmentShader.replace(
+        "void main() {",
+        `uniform float uRoomCoverage;
+ void main() {
+ if(uRoomCoverage<1.0){
+ vec2 a=mod(floor(gl_FragCoord.xy),4.0);
+ vec2 b=mod(a,2.0);
+ vec2 c=floor(a/2.0);
+ float threshold=(4.0*mod(2.0*b.x+3.0*b.y,4.0)+mod(2.0*c.x+3.0*c.y,4.0)+0.5)/16.0;
+ if(uRoomCoverage<=threshold) discard;
+ }`,
+      );
+    }
+    for (const child of obj.children) register(child);
+  }
+  register(root);
+  return { coverage, doors };
 }
 function makeCeiling(seed, r, hookSet, key) {
   const ceilingKit = new InteriorKit();
@@ -605,7 +646,7 @@ function buildZone(context) {
         ? buildArchives(context)
         : buildAtelier(context);
   const roof = r && makeCeiling(seed, r, part.hooks, id === "archives" ? 10 : id === "atelier" ? 20 : 0);
-  const gates = [];
+
   let back;
   if (!entry) {
     const x = study ? 18.7 : id === "archives" ? 0 : 15,
@@ -624,7 +665,7 @@ function buildZone(context) {
     counts.doors++;
     const door = back.userData.door;
     colliders.add(x, z, id === "archives" ? 1 : 0.3, id === "archives" ? 0.3 : 1, () => door.blocking);
-    gates.push({ door, x, z });
+
     if (!study) {
       const opening = door.opening.width / 2;
       for (const sign of [-1, 1]) {
@@ -634,7 +675,6 @@ function buildZone(context) {
         else colliders.add(x, z + offset, 0.3, half);
       }
     }
-    if (part.eastObject) gates.push({ door: part.east, x: 15, z: -7 });
   }
   return {
     ...part,
@@ -642,10 +682,7 @@ function buildZone(context) {
     h: r?.h ?? part.h,
     update(target, dt, time) {
       if (entry) part.update(target, dt, time);
-      else {
-        for (const g of gates) animateDoor(g.door, Math.hypot(target.x - g.x, target.z - g.z) < 2.4, dt);
-        part.update(time);
-      }
+      else part.update(time);
     },
     dispose() {
       if (back) disposeObject(back);
@@ -796,15 +833,15 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     return steps;
   }
 
-  function enter(id, player) {
-    if (!id || current?.id === id) return;
-    last.copy(player);
-    release();
+  let neighbor = null,
+    transition = null,
+    halos = null;
+  function mount(id) {
     const colliders = new BoxColliders(),
       walk = new WalkSurfaces({ stepUp: STEP_UP }),
       sources = [];
     const counts = { rooms: 1, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
-    let halos, dust;
+    let dust;
     const part = buildZone({
       id,
       seed,
@@ -827,26 +864,87 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     group.add(root);
     part.ceiling.visible = thirdPerson;
     if (!diorama && sources.length) {
-      halos = createHaloPool(sources);
       dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
       root.add(dust.mesh);
     }
-    current = { id, root, part, counts, colliders, walk, dust, halos };
+
+    return { id, root, part, counts, colliders, walk, dust, sources, ...prepareZone(root, id) };
+  }
+  function lighting() {
+    halos?.dispose();
+    halos = diorama ? null : createHaloPool([...current.sources, ...(neighbor?.sources ?? [])]);
+  }
+  function release(zone) {
+    if (!zone) return;
+    group.remove(zone.root);
+    zone.dust?.dispose();
+    zone.part.dispose();
+    if (zone.id === "oracle" || zone.id === "gate") story.detach();
+  }
+  function enter(id, player) {
+    if (!id || current?.id === id) return;
+    last.copy(player);
+    if (neighbor?.id === id) {
+      [current, neighbor] = [neighbor, current];
+      current.coverage.value = 1;
+    } else {
+      release(neighbor);
+      release(current);
+      neighbor = transition = null;
+      current = mount(id);
+      lighting();
+    }
     if (id === "archives" && !planned) {
-      route.push(...archivesTour(part), { x: 0, z: 2, pass: true }, { x: 0, z: 4.2, pass: true });
+      route.push(...archivesTour(current.part), { x: 0, z: 2, pass: true }, { x: 0, z: 4.2, pass: true });
       planned = true;
     }
     story.visit(id);
-    part.update(player, 1, time);
   }
-  function release() {
-    if (!current) return;
-    group.remove(current.root);
-    current.halos?.dispose();
-    current.dust?.dispose();
-    current.part.dispose();
-    story.detach();
-    current = null;
+  function updatePassage(player, dt) {
+    const distance = ({ point }) => Math.hypot(player.x - point.x, player.z - point.z);
+    if (!transition) {
+      let best = Infinity;
+      for (const [id, gate] of current.doors) {
+        if (current.id === "sas" && !unlocked() && (id === "archives" || player.z <= 4.6)) continue;
+        const d = distance(gate);
+        const limit = current.id === "gallery" && gate.door.opening.width < 2 ? 2.16 : 2.55;
+        if (d < limit && d < best) {
+          best = d;
+          transition = { from: current.id, to: id, gate, progress: 0 };
+        }
+      }
+    }
+    if (!transition) return;
+    const t = transition;
+    const near = distance(t.gate) < 2.65;
+    if ((near && t.progress === 1) || dt <= 0) return;
+    const duration = t.gate.door.duration ?? 1.6;
+    t.progress = THREE.MathUtils.clamp(t.progress + (near ? dt : -dt * 1.35) / duration, 0, 1);
+    // Laisser le mécanisme démarrer à l'écran avant de construire la destination.
+    if (!neighbor && t.progress >= 0.08) {
+      neighbor = mount(t.to);
+      // Restaurer le décor visible sans déclencher la collecte derrière la porte.
+      story.restore(t.to);
+      if (t.to === "sas") neighbor.part.update(player, 0, time);
+      t.reverse = neighbor.doors.get(t.from);
+      t.reverse.object.visible = false;
+      lighting();
+    }
+    t.gate.door.setOpen(t.progress);
+    if (neighbor) {
+      t.reverse.door.setOpen(t.progress);
+      neighbor.coverage.value = THREE.MathUtils.smoothstep(t.progress, 0.08, 0.24);
+      if (neighbor.dust) neighbor.dust.mesh.visible = t.progress > 0.22;
+    }
+    if (t.progress === 0) {
+      if (neighbor) {
+        if (current.id === t.to) t.reverse.object.visible = true;
+        release(neighbor);
+        neighbor = null;
+        lighting();
+      }
+      transition = null;
+    }
   }
   enter("sas", first);
   return {
@@ -883,6 +981,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     setThirdPerson(value) {
       thirdPerson = value;
       current.part.ceiling.visible = value;
+      if (neighbor) neighbor.part.ceiling.visible = value;
     },
     collide(p, radius, y, probe = false) {
       // La caméra sonde plusieurs points par image, sans changer de salle.
@@ -890,7 +989,8 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
         current.walk.forget(p);
         current.colliders.collide(p, radius, 0);
         current.walk.collide(p, radius, 0, (x, z, h) => this.heightAt(x, z, h));
-        if (zoneAt(p.x, p.z) !== current.id) {
+        const probeZone = zoneAt(p.x, p.z);
+        if (probeZone !== current.id && probeZone !== neighbor?.id) {
           p.x = last.x;
           p.z = last.z;
         }
@@ -904,7 +1004,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
       current.colliders.collide(p, radius, y);
       current.walk.collide(p, radius, y, (x, z, h) => this.heightAt(x, z, h));
       const next = zoneAt(p.x, p.z);
-      if (!next) {
+      if (!next || (next !== current.id && current.doors.get(next)?.door.blocking)) {
         p.x = last.x;
         p.z = last.z;
       } else {
@@ -924,21 +1024,25 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
       time += dt;
       enter(zoneAt(player.x, player.z), player);
       current.part.update(player, dt, time);
+      updatePassage(player, dt);
       story.update();
       if (thirdPerson && camera) {
         camera.getWorldDirection(focus);
         focus.y = 0;
         focus.normalize().multiplyScalar(4).add(target);
       } else focus.copy(target);
-      current.halos?.update(focus, time, camera);
+      halos?.update(focus, time, camera);
       current.dust?.update(focus, camera);
+      neighbor?.dust?.update(focus, camera);
       if (shadows && daylight) daylight.update(target, Math.min(viewRadius + 6, 30));
     },
     stats() {
       return { ...current.part.stats(), fraction: 1 };
     },
     dispose() {
-      release();
+      halos?.dispose();
+      release(neighbor);
+      release(current);
       daylight?.dispose();
       group.clear();
     },
@@ -992,6 +1096,11 @@ function createStudySequence() {
       this.collect(["key", "cassette", "prism"].indexOf(id) + 1);
       if (id === "oracle") {
         for (let n = 1; n <= 3; n++) this.insert(n, now() + (n - 1) * 1.4);
+      }
+      this.restore(id);
+    },
+    restore(id) {
+      if (id === "oracle") {
         for (const [n, t] of times) {
           const slot = this.locks[n - 1];
           slot.lock.insert(n, t);

@@ -1,4 +1,4 @@
-// Projet Vie 3D — Porte du Complexe (buildings/structure/complex-door), version 1
+// Projet Vie 3D — Porte du Complexe (buildings/structure/complex-door), version 2
 // Module autonome : seule dépendance, three@0.186.0 (import "three" et, pour les assets importés, "three/addons/...").
 // Exports : meta, create(params) → THREE.Group, tick(secondes), setWind(force), dispose(objet).
 
@@ -806,59 +806,6 @@ function mergeGeometries(geometries) {
 var SPRITE_NORMAL = new THREE2.Vector3(0, 1, 0);
 var _rockPoint = new THREE2.Vector3();
 var _rockEuler = new THREE2.Euler();
-function buildLathe(profile, { segments = 32, axis = "y", facets = false, start = 0 } = {}) {
-  const positions = [];
-  const normals = [];
-  const index = [];
-  const n = profile.length;
-  const put = (r, h, angle, nr, nh) => {
-    const c = Math.cos(angle), s = Math.sin(angle);
-    if (axis === "y") {
-      positions.push(r * c, h, r * s);
-      normals.push(nr * c, nh, nr * s);
-    } else {
-      positions.push(r * c, r * s, h);
-      normals.push(nr * c, nr * s, nh);
-    }
-  };
-  for (let e = 0; e < n; e++) {
-    const [r1, h1] = profile[e];
-    const [r2, h2] = profile[(e + 1) % n];
-    const len = Math.hypot(r2 - r1, h2 - h1) || 1;
-    const nr = (h2 - h1) / len, nh = -(r2 - r1) / len;
-    for (let s = 0; s < segments; s++) {
-      const a1 = start + s / segments * Math.PI * 2;
-      const a2 = start + (s + 1) / segments * Math.PI * 2;
-      const first = positions.length / 3;
-      if (facets) {
-        const mid = (a1 + a2) / 2, k = Math.cos((a2 - a1) / 2);
-        const cm = Math.cos(mid), sm = Math.sin(mid);
-        for (const [r, h, a] of [[r1, h1, a1], [r1, h1, a2], [r2, h2, a2], [r2, h2, a1]]) {
-          const c = Math.cos(a), s2 = Math.sin(a);
-          if (axis === "y") {
-            positions.push(r * c, h, r * s2);
-            normals.push(nr * cm, nh * k, nr * sm);
-          } else {
-            positions.push(r * c, r * s2, h);
-            normals.push(nr * cm, nr * sm, nh * k);
-          }
-        }
-      } else {
-        put(r1, h1, a1, nr, nh);
-        put(r1, h1, a2, nr, nh);
-        put(r2, h2, a2, nr, nh);
-        put(r2, h2, a1, nr, nh);
-      }
-      if (axis === "y") index.push(first, first + 2, first + 1, first, first + 3, first + 2);
-      else index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-    }
-  }
-  const geometry = new THREE2.BufferGeometry();
-  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
-  geometry.setIndex(index);
-  return geometry;
-}
 function buildBlock(size, position = [0, 0, 0], rotation = [0, 0, 0], { taper = 0 } = {}) {
   const geometry = new THREE2.BoxGeometry(size[0], size[1], size[2]);
   geometry.deleteAttribute("uv");
@@ -877,31 +824,43 @@ function buildBlock(size, position = [0, 0, 0], rotation = [0, 0, 0], { taper = 
   geometry.applyMatrix4(matrix);
   return geometry;
 }
+function buildPrism(outline, bottom, top) {
+  const area = outline.reduce((sum, [x, z], i) => {
+    const [x2, z2] = outline[(i + 1) % outline.length];
+    return sum + x * z2 - x2 * z;
+  }, 0);
+  if (area < 0) outline = outline.slice().reverse();
+  const positions = [];
+  const normals = [];
+  const index = [];
+  const n = outline.length;
+  const face = (points) => {
+    const first = positions.length / 3;
+    const a = new THREE2.Vector3().subVectors(points[1], points[0]);
+    const b = new THREE2.Vector3().subVectors(points[2], points[0]);
+    const normal = new THREE2.Vector3().crossVectors(a, b).normalize();
+    for (const point of points) positions.push(point.x, point.y, point.z), normals.push(normal.x, normal.y, normal.z);
+    for (let k = 1; k < points.length - 1; k++) index.push(first, first + k, first + k + 1);
+  };
+  const up = outline.map(([x, z]) => new THREE2.Vector3(x, top(x, z), z));
+  const down = outline.map(([x, z]) => new THREE2.Vector3(x, bottom, z));
+  face(up.slice().reverse());
+  face(down);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    face([down[i], down[j], up[j], up[i]].reverse());
+  }
+  const geometry = new THREE2.BufferGeometry();
+  geometry.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE2.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+// src/assets/kit/complex-parts.js
+import * as THREE3 from "three";
 
 // src/assets/kit/palettes.js
-var STONES = {
-  granite: { label: "Granit", ramp: ["#4a4658", "#6f6c7c", "#9a98a3", "#c9c7c8"], ink: "#2b2836" },
-  sandstone: { label: "Gr\xE8s", ramp: ["#6b4438", "#9a6a48", "#c59760", "#e8c88a"], ink: "#43272a" },
-  limestone: { label: "Calcaire", ramp: ["#746a6e", "#a59a8f", "#d3c8b0", "#f1e8cf"], ink: "#4a4148" },
-  basalt: { label: "Basalte", ramp: ["#23222f", "#383846", "#55566a", "#7b7e90"], ink: "#15141d" },
-  slate: { label: "Ardoise", ramp: ["#2c3a48", "#44586a", "#66808f", "#96adb5"], ink: "#1a232e" },
-  // Le Complexe (docs/complexe/README.md) : basalte noir-bleu des murs et des sols, pierre fumée des voûtes et piliers.
-  blackBasalt: { label: "Basalte noir-bleu", ramp: ["#13161d", "#1e2228", "#2f353e", "#4c5560"], ink: "#0a0c11" },
-  smoked: { label: "Pierre fum\xE9e", ramp: ["#211d1b", "#3a3631", "#575049", "#7d7467"], ink: "#13100f" }
-};
-var METALS = {
-  bronze: { label: "Bronze", ramp: ["#3a2622", "#6b4527", "#a5702f", "#dcae58"], ink: "#22140f" },
-  gold: { label: "Or", ramp: ["#5a3418", "#9a6320", "#d39a2c", "#f6d878"], ink: "#341c0e" },
-  iron: { label: "Fer", ramp: ["#262833", "#40434f", "#666a74", "#9a9ca2"], ink: "#16171e" },
-  // Le Complexe : métaux vieillis. Le bronze patiné verdit dans l'ombre (vert-de-gris) ; le dernier ton des rampes
-  // à 5 couleurs est l'arête polie ou le reflet d'un pixel (seuil haut dans `steps`).
-  patinatedBronze: { label: "Bronze patin\xE9", ramp: ["#263732", "#4a7366", "#8a6a3b", "#b48a4c", "#e2c47e"], ink: "#16130f" },
-  blackenedBrass: { label: "Laiton noirci", ramp: ["#221b11", "#3b2f1a", "#5e4a26", "#857036", "#d6c27c"], ink: "#120e08" },
-  oxidizedCopper: { label: "Cuivre oxyd\xE9", ramp: ["#1c3532", "#2c5a51", "#3f7f6e", "#68a58b", "#c98b6b"], ink: "#0f1d1c" },
-  castIron: { label: "Fonte", ramp: ["#16171c", "#25272e", "#3a3d45", "#5c6069"], ink: "#0b0c0f" },
-  // Cuivre resté vif (bandes gravées des rouleaux, fils neufs) : rose-orangé, ombre brun-violet.
-  copper: { label: "Cuivre", ramp: ["#3a1f22", "#6e3a2c", "#a85f3c", "#d8935c", "#f4c79a"], ink: "#1f1013" }
-};
 var GLOWS = {
   amber: { label: "Ambre", ramp: ["#5a2a12", "#b8581c", "#ff9a3c", "#ffd796"], light: "#ff9a3c" },
   cyan: { label: "Cyan", ramp: ["#12505e", "#2a9bb0", "#5fd4e6", "#d6fbff"], light: "#5fd4e6" },
@@ -934,21 +893,7 @@ GROUNDS.clay = { label: "Argile", ramp: ["#4a2724", "#7a3e2c", "#a65b39", "#c985
 GROUNDS.mud = { label: "Boue", ramp: ["#2a2026", "#3e2f2f", "#574236", "#735a44"], ink: "#18121a" };
 
 // src/assets/kit/complex-parts.js
-import * as THREE3 from "three";
 var PX = 1 / 16;
-function plain(geometry) {
-  for (const name of Object.keys(geometry.attributes)) {
-    if (name !== "position" && name !== "normal") geometry.deleteAttribute(name);
-  }
-  if (!geometry.index) {
-    const count = geometry.attributes.position.count;
-    const index = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
-    for (let i = 0; i < count; i++) index[i] = i;
-    geometry.setIndex(new THREE3.BufferAttribute(index, 1));
-  }
-  geometry.clearGroups();
-  return geometry;
-}
 function withTone(geometry, tone) {
   const p = geometry.attributes.position;
   const n = geometry.attributes.normal;
@@ -975,93 +920,6 @@ function withShade(geometry, index, count = 2) {
   geometry.setAttribute("aShade", new THREE3.BufferAttribute(array, 1));
   return geometry;
 }
-var snap = (v) => Math.round(v / PX) * PX;
-function buildMasonry(rng, o) {
-  const {
-    width,
-    height,
-    depth = 0.6,
-    holes = [],
-    band = null,
-    course = [0.42, 0.66],
-    block = [0.5, 1.1],
-    bothSides = false,
-    soot: sootAmount = -0.24,
-    split = Infinity,
-    facing = true
-  } = o;
-  const relief = 0.09;
-  const front = depth / 2;
-  const core = front - relief;
-  const back = -depth / 2;
-  const backCore = bothSides ? back + relief : back;
-  const sootAt = soot(height * 0.55, height, sootAmount);
-  const parts = [];
-  const fixed = /* @__PURE__ */ new Set([0, snap(height)]);
-  if (band) fixed.add(snap(band.y0)).add(snap(band.y1));
-  for (const h of holes) {
-    if (h.y0 > 0.01) fixed.add(snap(h.y0));
-    if (h.y1 < height - 0.01) fixed.add(snap(h.y1));
-  }
-  const bounds = [...fixed].filter((y) => y >= 0 && y <= height + 1e-6).sort((a, b) => a - b);
-  const courses = [0];
-  for (let i = 0; i < bounds.length - 1; i++) {
-    const gap = bounds[i + 1] - bounds[i];
-    const n = Math.max(1, Math.round(gap / rng.range(course[0], course[1])));
-    for (let k = 1; k <= n; k++) courses.push(k === n ? bounds[i + 1] : snap(bounds[i] + gap * k / n));
-  }
-  const box = (x0, x1, y0, y1, z0, z1, tone) => {
-    const n = Math.max(1, Math.ceil((x1 - x0) / split - 1e-6));
-    for (let k = 0; k < n; k++) {
-      const a = x0 + (x1 - x0) * k / n, b = x0 + (x1 - x0) * (k + 1) / n;
-      const g = buildBlock([b - a, y1 - y0, z1 - z0], [(a + b) / 2, (y0 + y1) / 2, (z0 + z1) / 2]);
-      parts.push(withTone(g, (x, y, z) => tone + sootAt(x, y)));
-    }
-  };
-  for (let c = 0; c < courses.length - 1; c++) {
-    const y0 = courses[c], y1 = courses[c + 1];
-    const mid = (y0 + y1) / 2;
-    const isBand = band && Math.abs(y0 - snap(band.y0)) < 1e-6 && Math.abs(y1 - snap(band.y1)) < 1e-6;
-    let spans = [[-width / 2, width / 2]];
-    const cut = [];
-    for (const h of holes) {
-      if (mid < h.y0 || mid > h.y1) continue;
-      cut.push(h);
-      spans = spans.flatMap(([a, b]) => {
-        if (h.x1 <= a || h.x0 >= b) return [[a, b]];
-        const out = [];
-        if (h.x0 > a) out.push([a, h.x0]);
-        if (h.x1 < b) out.push([h.x1, b]);
-        return out;
-      });
-    }
-    for (const h of cut) {
-      if (h.depth == null) continue;
-      box(h.x0, h.x1, y0, y1, backCore, front - h.depth, -0.32);
-    }
-    for (const [a, b] of spans) {
-      if (b - a < 1e-3) continue;
-      if (isBand) {
-        box(a, b, y0, y1, back, front - PX, -0.12);
-        continue;
-      }
-      box(a, b, y0, y1, backCore, core, -0.34);
-      if (!facing) continue;
-      let x = a;
-      while (b - x > 1e-3) {
-        let len = rng.range(block[0], block[1]);
-        if (b - (x + len) < block[0] * 0.6) len = b - x;
-        const x1 = Math.min(b, snap(x + len) || b);
-        const end = x1 <= x ? b : x1;
-        const tone = rng.range(-0.08, 0.08);
-        box(x + PX / 2, end - PX / 2, y0 + PX / 2, y1 - PX / 2, core - 0.01, front, tone);
-        if (bothSides) box(x + PX / 2, end - PX / 2, y0 + PX / 2, y1 - PX / 2, back, backCore + 0.01, rng.range(-0.08, 0.08));
-        x = end;
-      }
-    }
-  }
-  return { parts, courses, bandFace: front - PX, coreFace: core };
-}
 function glowMixMaterial(colors, { id = 40 } = {}) {
   const ramp = colors.map(([name, level]) => {
     const r = (typeof name === "object" ? name : GLOWS[name] ?? GLOWS.amber).ramp;
@@ -1071,149 +929,10 @@ function glowMixMaterial(colors, { id = 40 } = {}) {
   const steps = ramp.slice(1).map((_, i) => (i + 1) / ramp.length);
   return createToonMaterial({ ramp, steps, unlit: true, shade: true, emissive: 1e-3, glow: false, outline: false, id });
 }
-function soot(from, to, amount = -0.22) {
-  return (x, y) => amount * THREE3.MathUtils.smoothstep(y, from, to);
-}
-var toVector = (v) => v?.isVector3 ? v : new THREE3.Vector3(...v ?? [0, 0, 0]);
-function beam(a, b, w, h = w, roll = 0, up = new THREE3.Vector3(0, 1, 0)) {
-  a = toVector(a);
-  b = toVector(b);
-  const dir = new THREE3.Vector3().subVectors(b, a);
-  const length = dir.length();
-  dir.normalize();
-  const geometry = buildBlock([w, h, length]);
-  const side = new THREE3.Vector3().crossVectors(Math.abs(dir.dot(up)) > 0.99 ? new THREE3.Vector3(1, 0, 0) : up, dir).normalize();
-  const top = new THREE3.Vector3().crossVectors(dir, side);
-  const basis = new THREE3.Matrix4().makeBasis(side, top, dir);
-  geometry.applyMatrix4(new THREE3.Matrix4().makeRotationZ(roll));
-  geometry.applyMatrix4(basis);
-  geometry.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-  return geometry;
-}
-function straightGlyphRuns(rng, columns, rows = 2) {
-  const grid = Array.from({ length: rows }, () => new Uint8Array(columns));
-  let col = rng.int(0, 1);
-  while (col < columns) {
-    const width = Math.min(rng.pick([1, 2, 2, 3, 3]), columns - col);
-    const cells = Array.from({ length: rows }, () => new Uint8Array(width));
-    if (width === 1 || rng.next() < 0.7) {
-      const c = rng.int(0, width - 1);
-      const from = rows > 2 ? rng.int(0, 1) : 0;
-      const to = rows > 2 ? rows - 1 - rng.int(0, 1) : rows - 1;
-      for (let r = from; r <= to; r++) cells[r][c] = 1;
-    }
-    for (let r = 0; r < rows; r++) {
-      if (width > 1 && rng.next() < 0.5) {
-        const a = rng.int(0, width - 2);
-        const b = rng.int(a + 1, width - 1);
-        for (let c = a; c <= b; c++) cells[r][c] = 1;
-      }
-    }
-    let filled = 0;
-    for (let r = 0; r < rows; r++) for (let c = 0; c < width; c++) filled += cells[r][c];
-    if (filled === 0) cells[rng.int(0, rows - 1)][rng.int(0, width - 1)] = 1;
-    if (filled === rows * width && filled > 2) cells[rng.int(0, rows - 1)][rng.int(0, width - 1)] = 0;
-    for (let r = 0; r < rows; r++) for (let c = 0; c < width; c++) grid[r][col + c] = cells[r][c];
-    col += width + (rng.next() < 0.18 ? 2 : 1);
-  }
-  const runs = [];
-  for (let r = 0; r < rows; r++) {
-    let c = 0;
-    while (c < columns) {
-      if (!grid[r][c]) {
-        c++;
-        continue;
-      }
-      const start = c;
-      while (c < columns && grid[r][c]) c++;
-      runs.push([start, r, c - start]);
-    }
-  }
-  return runs;
-}
-function glyphStrip(rng, { length, rows = 2, style = "straight", pixel = PX, depth = 0.012 }) {
-  const parts = [];
-  if (style === "straight") {
-    const columns = Math.max(1, Math.floor(length / pixel));
-    const x0 = -(columns * pixel) / 2;
-    for (const [c, r, n] of straightGlyphRuns(rng, columns, rows)) {
-      parts.push(buildBlock([n * pixel, pixel, depth], [x0 + (c + n / 2) * pixel, (r + 0.5) * pixel, depth / 2]));
-    }
-  } else {
-    const size = rows * pixel;
-    const count = Math.max(1, Math.floor(length / (size + pixel)));
-    const x0 = -(count * (size + pixel)) / 2 + (size + pixel) / 2;
-    const w = pixel * 0.75;
-    const seg = (ax, ay, bx, by) => {
-      parts.push(beam([ax, ay, depth / 2], [bx, by, depth / 2], w, depth, 0, new THREE3.Vector3(0, 0, 1)));
-    };
-    for (let i = 0; i < count; i++) {
-      const cx = x0 + i * (size + pixel);
-      const cy = size / 2;
-      const kind = rng.pick(["dot", "ring", "arc", "arc", "spiral"]);
-      const radius = size / 2 - w / 2;
-      if (kind === "dot") {
-        parts.push(buildBlock([pixel, pixel, depth], [cx, cy, depth / 2], [0, 0, Math.PI / 4]));
-        continue;
-      }
-      const turns = kind === "spiral" ? 1.6 : kind === "ring" ? 1 : 0.5;
-      const steps = Math.max(5, Math.round(10 * turns));
-      const start = rng.next() * Math.PI * 2;
-      let px = null, py = null;
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        const a = start + t * turns * Math.PI * 2;
-        const r = kind === "spiral" ? radius * (0.2 + 0.8 * t) : radius;
-        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-        if (px !== null) seg(px, py, x, y);
-        px = x;
-        py = y;
-      }
-      if (kind === "arc") parts.push(buildBlock([pixel * 0.8, pixel * 0.8, depth], [cx, cy, depth / 2]));
-    }
-  }
-  if (parts.length === 0) parts.push(buildBlock([pixel, pixel, depth], [0, pixel / 2, depth / 2]));
-  return mergeGeometries(parts);
-}
-function rivetRow(from, to, { spacing = 0.25, size = PX, depth = PX * 0.6, normal = [0, 0, 1] } = {}) {
-  from = toVector(from);
-  to = toVector(to);
-  const n = toVector(normal).normalize();
-  const count = Math.max(1, Math.round(from.distanceTo(to) / spacing) + 1);
-  const parts = [];
-  const point = new THREE3.Vector3();
-  for (let i = 0; i < count; i++) {
-    point.lerpVectors(from, to, count === 1 ? 0.5 : i / (count - 1));
-    const a = point.clone().addScaledVector(n, -depth / 2);
-    const b = point.clone().addScaledVector(n, depth / 2);
-    parts.push(beam(a, b, size, size));
-  }
-  return mergeGeometries(parts);
-}
-function ring({ radius, height = 2 * PX, y = 0, thickness = PX, segments = 16, facets = true }) {
-  return buildLathe(
-    [[radius, y], [radius + thickness, y], [radius + thickness, y + height], [radius, y + height]],
-    { segments, facets }
-  );
-}
-function bulb({ radius = PX, position = [0, 0, 0], segments = 6 } = {}) {
-  const geometry = plain(new THREE3.SphereGeometry(radius, segments, Math.max(3, segments - 2)));
-  const p = toVector(position);
-  geometry.translate(p.x, p.y, p.z);
-  return geometry;
-}
-function stoneMaterial(entry, { seed = 0, id = 20, grain = 0.06, crease = true } = {}) {
-  return createToonMaterial({
-    ramp: entry.ramp,
-    ink: entry.ink,
-    steps: entry.ramp.length === 5 ? [0.3, 0.5, 0.7, 0.9] : [0.32, 0.54, 0.78],
-    pattern: "speckle",
-    patternParams: [16, grain, 0.2, 1],
-    seed,
-    crease,
-    tone: true,
-    id
-  });
+function slantPlate(outline, back, front) {
+  const g = buildPrism(outline.map(([x, y]) => [x, -y]), back, (x, z) => front(x, -z));
+  g.rotateX(Math.PI / 2);
+  return g;
 }
 function metalMaterial(entry, { id = 30, crease = true, grain = 0, seed = 0, tone = false, steps } = {}) {
   const five = entry.ramp.length === 5;
@@ -1228,6 +947,49 @@ function metalMaterial(entry, { id = 30, crease = true, grain = 0, seed = 0, ton
     tone,
     id
   });
+}
+function createRigidParts(geometry, partOf, count) {
+  const position = geometry.attributes.position;
+  const normal = geometry.attributes.normal;
+  const basePosition = position.array.slice();
+  const baseNormal = normal.array.slice();
+  const matrices = Array.from({ length: count }, () => new THREE3.Matrix4());
+  let first = 0;
+  while (first < partOf.length && partOf[first] === 255) first++;
+  let last = partOf.length - 1;
+  while (last >= first && partOf[last] === 255) last--;
+  const apply = () => {
+    if (last < first) return;
+    const p = position.array, n = normal.array;
+    for (let i = first; i <= last; i++) {
+      const k = partOf[i];
+      if (k === 255) continue;
+      const e = matrices[k].elements;
+      const x = basePosition[i * 3], y = basePosition[i * 3 + 1], z = basePosition[i * 3 + 2];
+      p[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      p[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      p[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const nx = baseNormal[i * 3], ny = baseNormal[i * 3 + 1], nz = baseNormal[i * 3 + 2];
+      n[i * 3] = e[0] * nx + e[4] * ny + e[8] * nz;
+      n[i * 3 + 1] = e[1] * nx + e[5] * ny + e[9] * nz;
+      n[i * 3 + 2] = e[2] * nx + e[6] * ny + e[10] * nz;
+    }
+    position.addUpdateRange(first * 3, (last - first + 1) * 3);
+    normal.addUpdateRange(first * 3, (last - first + 1) * 3);
+    position.needsUpdate = true;
+    normal.needsUpdate = true;
+    geometry.computeBoundingSphere();
+  };
+  return { matrices, apply };
+}
+function mergeParts(entries) {
+  const partOf = new Uint8Array(entries.reduce((sum, [g]) => sum + g.attributes.position.count, 0));
+  let offset = 0;
+  for (const [g, k] of entries) {
+    partOf.fill(k, offset, offset + g.attributes.position.count);
+    offset += g.attributes.position.count;
+  }
+  return { geometry: mergeToned(entries.map(([g]) => g)), partOf };
 }
 
 // src/assets/kit/params.js
@@ -1284,9 +1046,6 @@ function choiceParam(label, options, description, defaultValue = Object.keys(opt
   for (const [value, option] of Object.entries(options)) labels[value] = typeof option === "string" ? option : option.label;
   return { type: "enum", default: defaultValue, values: Object.keys(options), labels, label, description };
 }
-function stoneParam(description, { only, defaultValue } = {}) {
-  return choiceParam("Pierre", pick(STONES, only), description, defaultValue);
-}
 function numberParam(label, defaultValue, min, max, description, { step = 0.1, unit } = {}) {
   return { type: "number", default: defaultValue, min, max, step, ...unit ? { unit } : {}, label, description };
 }
@@ -1294,274 +1053,228 @@ function variantsOf(name, spec) {
   const values = [spec.default, ...spec.values.filter((value) => value !== spec.default)];
   return values.map((value) => ({ id: value, name: spec.labels?.[value] ?? value, params: { [name]: value } }));
 }
-function pick(table, only) {
-  if (!only) return table;
-  return Object.fromEntries(only.map((key) => [key, table[key]]));
-}
 
 // src/assets/buildings/structure/complex-door.js
-var DEPTH = 0.6;
-var BAND = { y0: 1, y1: 1.25 };
-var MODELS = {
-  standard: "Porte standard",
-  study: "Porte d'\xE9tude (hublot, voyant)",
-  double: "Grande porte \xE0 deux battants",
-  link: "Grande porte de liaison (grav\xE9e)",
-  emergency: "Issue de secours"
-};
-var SPECS = {
-  standard: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  study: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  emergency: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  double: { w: 3, h: 5, module: 4, leaves: 2 },
-  link: { w: 3, h: 5, module: 4, leaves: 2 }
-};
-var STATES = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
-var GLYPHS = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS = { lit: 2, dim: 1, off: 0 };
-var SWING = 1.4;
+var TRAVEL = 1.25;
 var params = {
-  seed: seedParam("Change l'appareil du mur, les glyphes du chambranle, les tons des panneaux, la gravure de la porte de liaison."),
-  model: choiceParam("Mod\xE8le", MODELS, "Standard (1,4 \xD7 2,8 m), d'\xE9tude (hublot, plaque, voyant), grande porte double ou de liaison (3 \xD7 5 m), issue de secours."),
-  state: choiceParam("\xC9tat", STATES, "Ferm\xE9e, ouverte, ou qui s'ouvre et se ferme en boucle (pour la regarder). Pilotable : group.userData.door."),
-  number: { type: "int", default: 1, min: 1, max: 5, label: "Num\xE9ro", description: "Porte d'\xE9tude : le num\xE9ro de la salle, en traits sur la plaque (1 \xE0 5)." },
-  light: choiceParam("Voyant", { auto: "Selon le mod\xE8le", amber: "Ambre", alarm: "Rouge d'alerte", cyan: "Cyan" }, "Couleur du voyant (portes d'\xE9tude, de liaison, de secours) ; \xAB selon le mod\xE8le \xBB : rouge pour l'issue de secours, ambre sinon."),
-  glyphs: choiceParam("Glyphes", GLYPHS, "La ligne de glyphes du chambranle et du bandeau : allum\xE9e, en veille ou \xE9teinte."),
-  height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du module de mur autour de la porte (au moins 5,7 m pour une grande porte).", { step: 0.5, unit: "m" }),
-  stone: stoneParam("Pierre du mur et du chambranle.", { only: ["blackBasalt", "smoked"] })
+  seed: seedParam("D\xE9coupe des t\xF4les et disposition des \xE9vents."),
+  model: choiceParam(
+    "Mod\xE8le",
+    {
+      standard: "Transit",
+      study: "Acc\xE8s num\xE9rot\xE9",
+      double: "Grand sas",
+      link: "Liaison radiale",
+      emergency: "\xC9vacuation"
+    },
+    "Passage de 1,4 m ou 3 m de large."
+  ),
+  state: choiceParam(
+    "\xC9tat",
+    { closed: "Ferm\xE9e", open: "Ouverte", cycle: "Cycle automatique" },
+    "D\xE9verrouillage, coulissement dans le mur et fermeture."
+  ),
+  number: { type: "int", default: 1, min: 1, max: 10, label: "Secteur", description: "Num\xE9ro lumineux de la salle." },
+  light: choiceParam(
+    "Signal",
+    { auto: "Automatique", cyan: "Cyan", amber: "Ambre", alarm: "Rouge" },
+    "Balisage du passage."
+  ),
+  glyphs: choiceParam("\xC9clairage", { lit: "Actif", dim: "Veille", off: "\xC9teint" }, "Intensit\xE9 des bandes de guidage."),
+  height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du module, avec un minimum de 5,7 m pour le grand sas.", {
+    step: 0.5,
+    unit: "m"
+  })
 };
 var meta = {
   id: "buildings/structure/complex-door",
   name: "Porte du Complexe",
-  nameEn: "Ancient complex door",
+  nameEn: "Complex sliding door",
   category: "buildings",
   subcategory: "structure",
-  description: "Module de mur perc\xE9 d'une porte haute du Complexe : chambranle de pierre \xE0 glyphes, vantaux de bronze \xE0 panneaux qui pivotent sur leurs charni\xE8res. Porte standard, d'\xE9tude (hublot, plaque num\xE9rot\xE9e, voyant), grande porte \xE0 deux battants, porte de liaison grav\xE9e, issue de secours en fonte. Ferm\xE9e, ouverte, ou pilot\xE9e par le sc\xE9nario.",
+  description: "Sas de transit \xE0 double panneau escamotable. Une coque en titane clair prot\xE8ge les rails en graphite. Les m\xE2choires motoris\xE9es se r\xE9tractent avant le d\xE9part des panneaux. Des lignes lumineuses et un afficheur de secteur balisent le passage sur les deux faces.",
   tags: [
     "porte",
-    "vantail",
-    "battants",
-    "grande porte",
-    "hublot",
+    "sas",
+    "coulissante",
+    "science-fiction",
     "voyant",
-    "chambranle",
-    "bronze",
-    "glyphes",
-    "issue de secours",
+    "verrou",
     "le complexe",
-    "complexe",
-    "ancien-tech",
-    "modulaire",
     "anim\xE9",
     "pilotable",
     "int\xE9rieur",
     "door",
-    "door leaf",
-    "double door",
-    "porthole",
-    "status light",
-    "door frame",
-    "glyphs",
-    "emergency exit",
-    "ancient complex",
-    "ancient-tech",
-    "modular",
-    "animated",
-    "scriptable",
+    "sliding door",
+    "sci-fi",
+    "airlock",
     "indoor",
-    "procedural"
+    "animated"
   ],
   biomes: ["interior"],
-  version: 1,
+  version: 2,
   added: "2026-11-17",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu de la baie ; le mur suit l'axe x (2 m de large, 4 m pour les grandes portes), face avant en +z ; les vantaux s'ouvrent vers \u2212z",
-  footprint: { radius: 2.15, height: 5.7 },
+  units: "1 unit\xE9 = 1 m\xE8tre. Origine au sol, au centre du passage. Les panneaux coulissent suivant x.",
+  footprint: { radius: 2.1, height: 5.7 },
   animated: ["door", "glow"],
   params,
   variants: variantsOf("model", params.model)
 };
+var titanium = { ramp: ["#101623", "#263448", "#52647b", "#9eb4c3", "#e0eef0"], ink: "#090e19" };
+var digits = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abcdfg"];
+var FIXED = 255;
 function create(given = {}) {
-  const p = resolveParams(meta.params, given);
-  const spec = SPECS[p.model];
-  const stone = STONES[p.stone];
-  const layout = createRng(p.seed * 7919 + 17);
-  const masonryRng = createRng(p.seed * 104729 + 71);
-  const glyphRng = createRng(p.seed * 15485863 + 3);
-  const W = spec.module;
-  const H = Math.max(p.height, spec.h + 0.7);
-  const ow = spec.w, oh = spec.h;
-  const jamb = 0.2, lintel = 0.3;
-  const fw = ow + jamb * 2, fh = oh + lintel;
-  const front = DEPTH / 2;
-  const big = spec.leaves === 2;
-  const level = LEVELS[p.glyphs];
-  const masonry = buildMasonry(masonryRng, {
-    width: W,
-    height: H,
-    depth: DEPTH,
-    band: BAND,
-    holes: [{ x0: -fw / 2, x1: fw / 2, y0: 0, y1: fh }]
-  });
-  const stoneParts = masonry.parts;
-  const glowParts = [];
-  const frameTone = (x, y) => 0.14 + (y > H * 0.55 ? -0.18 * Math.min(1, (y - H * 0.55) / (H * 0.45)) : 0);
-  const fd = DEPTH + 0.06;
-  for (const s of [-1, 1]) stoneParts.push(withTone(buildBlock([jamb, oh, fd], [s * (ow / 2 + jamb / 2), oh / 2, 0]), frameTone));
-  stoneParts.push(withTone(buildBlock([fw + 0.08, lintel, fd + 0.02], [0, oh + lintel / 2, 0]), frameTone));
-  stoneParts.push(withTone(buildBlock([ow, PX * 1.2, DEPTH], [0, PX * 0.6, 0]), -0.05));
-  for (const s of [-1, 1]) {
-    const a = s < 0 ? -W / 2 : fw / 2, b = s < 0 ? -fw / 2 : W / 2;
-    if (b - a < 0.3) continue;
-    const strip = glyphStrip(glyphRng, { length: b - a - 0.12, rows: 2 });
-    strip.translate((a + b) / 2, 1.1 - PX, masonry.bandFace);
-    glowParts.push(withShade(strip, 0));
+  const p = resolveParams(params, given), rng = createRng(p.seed + 7429);
+  const big = p.model === "double" || p.model === "link";
+  const ow = big ? 3 : 1.4, oh = big ? 5 : 2.8, half = ow / 2, width = big ? 4 : 2;
+  const H = Math.max(oh + 0.7, p.height), jamb = (width - ow) / 2, scale = big ? 1.55 : 1;
+  const metal = [], lightParts = [];
+  const box = (w, h, d, x, y, z, tone, k = FIXED) => metal.push([withTone(buildBlock([w, h, d], [x, y, z]), tone), k]);
+  const strip = (w, h, x, y, z, k = FIXED, level2 = 1) => lightParts.push([withShade(buildBlock([w, h, 0.014], [x, y, z]), level2), k]);
+  function plate(x, y, z, w, h, cut, tone, k = FIXED) {
+    const a = w / 2, b = h / 2, c = Math.min(a, b, cut);
+    const g = slantPlate(
+      [
+        [-a + c, -b],
+        [a - c, -b],
+        [a, -b + c],
+        [a, b - c],
+        [a - c, b],
+        [-a + c, b],
+        [-a, b - c],
+        [-a, -b + c]
+      ],
+      -0.02,
+      () => 0.02
+    );
+    metal.push([withTone(g.translate(x, y, z), tone), k]);
   }
-  if (p.model !== "emergency") {
-    const strip = glyphStrip(glyphRng, { length: fw - 0.3, rows: 2 });
-    strip.translate(0, oh + lintel / 2 - PX, fd / 2 + 0.01);
-    glowParts.push(withShade(strip, 0));
-  }
-  if (p.model === "study" || p.model === "emergency" || p.model === "link") {
-    const at = p.model === "link" ? [ow / 2 + jamb / 2, 3, fd / 2 + 0.05] : [0, fh + 0.16, front + 0.06];
-    stoneParts.push(withTone(buildBlock([0.2, 0.2, 0.1], [at[0], at[1], at[2] - 0.05]), 0.05));
-    glowParts.push(withShade(bulb({ radius: PX * 1.2, position: at }), 1));
-  }
-  const metal = p.model === "emergency" ? METALS.castIron : METALS.patinatedBronze;
-  const thick = big ? 0.14 : 0.1;
-  const leafW = ow / spec.leaves - 0.01;
-  const leafH = oh - 0.02;
-  const pivots = [];
-  const leafGeometries = [];
-  const motif = big ? straightGlyphRuns(createRng(p.seed * 31 + 7), 5, 7) : null;
-  for (let k = 0; k < spec.leaves; k++) {
-    const dir = k === 0 ? 1 : -1;
-    const px = k === 0 ? -ow / 2 : ow / 2;
-    pivots.push({ x: px, sign: dir });
-    const cx = px + dir * leafW / 2;
-    const parts = [];
-    const panelTone = layout.range(-0.06, 0.06);
-    parts.push(withTone(buildBlock([leafW, leafH, thick], [cx, 0.01 + leafH / 2, 0]), panelTone));
-    const rows = big ? 3 : 2;
-    const margin = big ? 0.2 : 0.14;
-    const ph = (leafH - margin * 2 - (rows - 1) * margin * 0.6) / rows;
-    const panels = p.model === "study" ? [[margin, 1.2], [1.86, leafH - margin]] : Array.from({ length: rows }, (_, r) => [margin + r * (ph + margin * 0.6), margin + r * (ph + margin * 0.6) + ph]);
-    for (const [y0, y1] of panels) {
-      for (const face of [1, -1]) {
-        parts.push(withTone(buildBlock([leafW - margin * 2, y1 - y0, PX * 0.3], [cx, (y0 + y1) / 2, face * (thick / 2 + PX * 0.15)]), panelTone - 0.24));
-      }
-    }
-    for (const face of [1, -1]) {
-      for (const ex of [cx - leafW / 2 + margin / 2, cx + leafW / 2 - margin / 2]) {
-        parts.push(withTone(rivetRow([ex, 0.15, face * (thick / 2 + PX * 0.2)], [ex, leafH - 0.15, face * (thick / 2 + PX * 0.2)], { spacing: big ? 0.35 : 0.3, normal: [0, 0, face] }), 0.3));
-      }
-    }
-    const hinges = big ? 5 : 3;
-    for (let i = 0; i < hinges; i++) {
-      const y = 0.3 + (leafH - 0.6) * i / (hinges - 1);
-      parts.push(withTone(buildBlock([0.1, big ? 0.24 : 0.16, thick + 0.06], [px + dir * 0.04, y, 0]), 0.18));
-    }
-    const freeX = px + dir * (leafW - (big ? 0.35 : 0.18));
-    if (p.model === "emergency") {
-      for (const face of [1, -1]) {
-        parts.push(withTone(buildBlock([leafW - 0.3, 0.08, 0.05], [cx, 1, face * (thick / 2 + 0.05)]), 0.25));
-        for (const ex of [cx - leafW / 2 + 0.2, cx + leafW / 2 - 0.2]) parts.push(withTone(buildBlock([0.05, 0.08, 0.05], [ex, 1, face * (thick / 2 + 0.025)]), 0.1));
-      }
-    } else {
-      const rr = big ? 0.17 : 0.07;
-      for (const face of [1, -1]) {
-        const loop = ring({ radius: rr, height: PX * 0.8, thickness: PX, segments: big ? 12 : 8 });
-        loop.rotateX(Math.PI / 2);
-        loop.translate(freeX, (big ? 1.2 : 1.05) - rr, face * (thick / 2 + PX * 0.5));
-        parts.push(withTone(loop, 0.2));
-        parts.push(withTone(buildBlock([0.08, 0.08, PX], [freeX, big ? 1.2 : 1.05, face * (thick / 2 + PX * 0.5)]), 0.05));
-      }
-    }
-    if (p.model === "study") {
-      const hx = cx, hy = 1.6;
-      const rim = ring({ radius: 0.15, height: thick + 0.04, thickness: PX, segments: 12 });
-      rim.rotateX(Math.PI / 2);
-      rim.translate(hx, hy, (thick + 0.04) / 2);
-      parts.push(withTone(rim, 0.2));
-      const glass = new THREE4.CylinderGeometry(0.15, 0.15, thick + 0.01, 12);
-      glass.deleteAttribute("uv");
-      glass.rotateX(Math.PI / 2);
-      glass.translate(hx, hy, 0);
-      parts.push(withTone(glass, -0.8));
-      for (const face of [1, -1]) parts.push(withTone(buildBlock([PX, PX, 4e-3], [hx - 0.06, hy + 0.06, face * ((thick + 0.01) / 2)]), 0.9));
-      const plate = buildBlock([0.26, 0.14, PX * 0.4], [hx, 1.33, thick / 2 + PX * 0.2]);
-      parts.push(withTone(plate, 0.28));
-      for (let i = 0; i < p.number; i++) {
-        const x = hx + (i - (p.number - 1) / 2) * PX * 2;
-        parts.push(withTone(buildBlock([PX, 0.08, 4e-3], [x, 1.33, thick / 2 + PX * 0.4]), -0.9));
-      }
-    }
-    if (big) {
-      for (const y of [0.45, leafH / 2, leafH - 0.45]) {
-        for (const face of [1, -1]) parts.push(withTone(buildBlock([0.06, 0.42, 0.04], [px + dir * (leafW - 0.09), y, face * (thick / 2 + 0.02)]), 0.12));
-      }
-      if (p.model === "link") {
-        const cell = 0.12;
-        for (const [c, r, n] of motif) {
-          const x0 = (c + n / 2) * cell;
-          const xx = px + dir * (leafW - 0.25 - x0);
-          const yy = 2.1 + (6 - r) * cell + cell / 2;
-          for (const face of [1, -1]) parts.push(withTone(buildBlock([n * cell - PX, cell - PX, PX * 0.4], [xx, yy, face * (thick / 2 + PX * 0.2)]), -0.55));
+  box(width, H - oh, 0.56, 0, (H + oh) / 2, 0, -0.28);
+  box(ow, 0.038, 0.55, 0, 0.019, 0, -0.16);
+  const ventCount = rng.int(3, 6);
+  for (const face of [-1, 1]) {
+    const z = (v) => face * v;
+    plate(0, oh + 0.284, z(0.32), width - 0.04, 0.55, 0.13, 0.09);
+    plate(0, oh + 0.265, z(0.355), ow * 0.93, 0.39, 0.09, -0.48);
+    strip(ow * 0.62, 0.045, 0, oh + 0.108, z(0.38));
+    const numbered = p.model === "study" || p.model === "link";
+    if (numbered) {
+      const chars = String(p.number).padStart(2, "0");
+      const segs = { a: [0, 1], b: [0.5, 0.5], c: [0.5, -0.5], d: [0, -1], e: [-0.5, -0.5], f: [-0.5, 0.5], g: [0, 0] };
+      for (let i = 0; i < 2; i++)
+        for (const key of digits[Number(chars[i])]) {
+          const [x, y] = segs[key];
+          strip(
+            x ? 0.028 : 0.096,
+            x ? 0.087 : 0.028,
+            face * ((i - 0.5) * 0.177 + x * 0.108),
+            oh + 0.3 + y * 0.106,
+            z(0.387)
+          );
         }
-      }
+    } else {
+      for (let i = -1; i <= 1; i++) strip(0.12, 0.063, i * 0.17, oh + 0.31, z(0.39), FIXED, i === 0 ? 1 : 0);
     }
-    leafGeometries.push(mergeToned(parts));
+    const top = H - oh - 0.62;
+    if (top > 0.16) {
+      plate(0, H - top / 2, z(0.293), width - 0.08, top - 0.06, 0.16, -0.09);
+      for (let i = 0; i < ventCount; i++)
+        box(
+          width * 0.46,
+          0.036,
+          0.03,
+          0,
+          H - top * 0.5 + (i - (ventCount - 1) / 2) * Math.min(0.1, top / (ventCount + 1)),
+          z(0.327),
+          -0.6
+        );
+    }
   }
-  const counts = leafGeometries.map((g) => g.attributes.position.count);
-  const leafGeometry = mergeToned(leafGeometries);
+  for (const sign of [-1, 1]) {
+    const k = sign === -1 ? 0 : 1, x = sign * half / 2, rail = sign * (half + jamb / 2);
+    box(jamb, oh, 0.58, rail, oh / 2, 0, -0.34);
+    box(half, oh, 0.14, x, oh / 2, 0, -0.38, k);
+    const split = oh * rng.range(0.45, 0.5);
+    for (const face of [-1, 1]) {
+      const z = (v) => face * v;
+      plate(rail, oh / 2, z(0.3), jamb - 0.032, oh - 0.04, 0.1, 0.17);
+      box(0.105, oh * 0.72, 0.055, rail, oh * 0.52, z(0.33), -0.55);
+      for (const y2 of [0.29, 0.75]) strip(0.081, oh * 0.245, rail, oh * y2, z(0.367), FIXED, 0);
+      for (const y2 of [0.1, 0.92]) plate(rail, oh * y2, z(0.35), jamb * 0.96, 0.31 * scale, 0.06, -0.2);
+      for (const [a, b] of [
+        [0.06, split - 0.042],
+        [split + 0.042, oh - 0.06]
+      ]) {
+        plate(x, (a + b) / 2, z(0.088), half - 0.075, b - a, 0.16 * scale, 0.21, k);
+        plate(x, (a + b) / 2, z(0.117), half - 0.18, b - a - 0.16, 0.135 * scale, 0.025, k);
+      }
+      box(0.072, oh * 0.89, 0.065, sign * (half - 0.086), oh / 2, z(0.14), -0.33, k);
+      box(0.089, oh - 0.12, 0.06, sign * 0.05, oh / 2, z(0.137), -0.54, k);
+      for (const y2 of [0.26, 0.74]) strip(0.062 * scale, oh * 0.34, sign * 0.053, y2 * oh, z(0.173), k);
+      for (const row of [-1, 1]) {
+        const y2 = oh * (0.5 + row * 0.245);
+        const angle = sign * row * 0.54;
+        const line = (w, h, depth) => buildBlock([w, h, 0.025]).rotateZ(angle).translate(x, y2, z(depth));
+        metal.push([withTone(line(half * 0.78, 0.124 * scale, 0.151), -0.51), k]);
+        lightParts.push([withShade(line(half * 0.49, 0.052 * scale, 0.169), 0), k]);
+      }
+      for (let j = 0; j < 3; j++) {
+        const slash = buildBlock([0.045, 0.16 * scale, 0.022]);
+        slash.rotateZ(-sign * 0.51).translate(x + sign * (j - 1) * 0.088, 0.35 * scale, z(0.155));
+        metal.push([withTone(slash, -0.4), k]);
+      }
+      const y = oh * 0.5;
+      plate(sign * 0.22 * scale, y, z(0.165), 0.439 * scale, 0.48 * scale, 0.097 * scale, -0.46, k);
+      plate(sign * 0.133 * scale, y, z(0.203), 0.266 * scale, 0.326 * scale, 0.057 * scale, 0.34, k + 2);
+      strip(0.062 * scale, 0.16 * scale, sign * 0.071 * scale, y, z(0.234), k + 2);
+    }
+  }
   const group = new THREE4.Group();
   group.name = meta.name;
-  const wall = new THREE4.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: layout.int(0, 96), id: 20, grain: 0.06 }));
-  wall.name = "wall";
-  wall.castShadow = true;
-  wall.receiveShadow = true;
-  group.add(wall);
-  const leaves = new THREE4.Mesh(leafGeometry, metalMaterial(metal, { id: 21, tone: true }));
-  leaves.name = "leaves";
-  leaves.castShadow = true;
-  leaves.receiveShadow = true;
-  group.add(leaves);
-  const light = p.light === "auto" ? p.model === "emergency" ? "alarm" : "amber" : p.light;
-  const glow = new THREE4.Mesh(mergeToned(glowParts), glowMixMaterial([["amber", level], [light, 3]], { id: 22 }));
-  glow.name = "glow";
-  group.add(glow);
-  const position = leafGeometry.attributes.position;
-  const normal = leafGeometry.attributes.normal;
-  const basePosition = position.array.slice();
-  const baseNormal = normal.array.slice();
-  const leafOf = new Uint8Array(position.count);
-  let offset = 0;
-  counts.forEach((count, k) => {
-    leafOf.fill(k, offset, offset + count);
-    offset += count;
-  });
+  const signal = p.light === "auto" ? p.model === "emergency" ? "alarm" : "cyan" : p.light;
+  const level = { lit: 3, dim: 2, off: 0 }[p.glyphs];
+  function assemble(entries, material, name) {
+    const { geometry, partOf } = mergeParts(entries);
+    const mesh = new THREE4.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.castShadow = mesh.receiveShadow = name === "leaves";
+    group.add(mesh);
+    const rig = createRigidParts(geometry, partOf, 4);
+    return (lock, slide) => {
+      for (let k = 0; k < 2; k++) {
+        const dir = k === 0 ? -1 : 1, dx = dir * (half + 0.05) * slide;
+        rig.matrices[k].makeTranslation(dx, 0, 0);
+        rig.matrices[k + 2].makeTranslation(dx + dir * lock * 0.167 * scale, 0, 0);
+      }
+      rig.apply();
+      const pos = geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++)
+        if (partOf[i] !== FIXED) pos.setX(i, THREE4.MathUtils.clamp(pos.getX(i), -half - 0.1, half + 0.1));
+    };
+  }
+  const panels = assemble(metal, metalMaterial(titanium, { id: 21, tone: true }), "leaves");
+  const leds = assemble(
+    lightParts,
+    glowMixMaterial(
+      [
+        [signal, Math.max(0, level - 1)],
+        [signal, level]
+      ],
+      { id: 22 }
+    ),
+    "glow"
+  );
   let shown = -1;
-  const pose = (t) => {
-    if (Math.abs(t - shown) < 1e-4) return;
+  function pose(t) {
+    if (t === shown) return;
     shown = t;
-    const theta = Math.PI / 2 * 0.96 * t;
-    const cs = pivots.map(({ sign }) => [Math.cos(theta * sign), Math.sin(theta * sign)]);
-    for (let i = 0; i < position.count; i++) {
-      const [c, s] = cs[leafOf[i]];
-      const px = pivots[leafOf[i]].x;
-      const x = basePosition[i * 3] - px, z = basePosition[i * 3 + 2];
-      position.array[i * 3] = px + x * c + z * s;
-      position.array[i * 3 + 2] = -x * s + z * c;
-      const nx = baseNormal[i * 3], nz = baseNormal[i * 3 + 2];
-      normal.array[i * 3] = nx * c + nz * s;
-      normal.array[i * 3 + 2] = -nx * s + nz * c;
-    }
-    position.needsUpdate = true;
-    normal.needsUpdate = true;
-    leafGeometry.computeBoundingSphere();
-  };
-  const ease = (t) => t * t * (3 - 2 * t);
+    const lock = THREE4.MathUtils.smoothstep(t, 0, 0.24), slide = THREE4.MathUtils.smoothstep(t, 0.24, 1);
+    panels(lock, slide);
+    leds(lock, slide);
+  }
   const door = {
     opening: { width: ow, height: oh, x0: -ow / 2, x1: ow / 2 },
+    duration: TRAVEL,
     openness: p.state === "open" ? 1 : 0,
     get blocking() {
       return this.openness < 0.85;
@@ -1576,12 +1289,12 @@ function create(given = {}) {
       tween = null;
       cycling = false;
       door.openness = THREE4.MathUtils.clamp(t, 0, 1);
-      pose(ease(door.openness));
+      pose(door.openness);
     }
   };
   let tween = null;
   let cycling = p.state === "cycle";
-  pose(ease(door.openness));
+  pose(door.openness);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
   group.updateMatrixWorld = (force) => {
@@ -1590,14 +1303,14 @@ function create(given = {}) {
       lastTime = time;
       if (tween) {
         cycling = false;
-        const k = Math.min(1, (time - tween.start) / (SWING * Math.abs(tween.to - tween.from) || 1));
+        const k = Math.min(1, (time - tween.start) / (TRAVEL * Math.abs(tween.to - tween.from) || 1));
         door.openness = tween.from + (tween.to - tween.from) * k;
         if (k >= 1) tween = null;
       } else if (cycling) {
         const u = time % 6 / 6;
         door.openness = u < 0.25 ? 0 : u < 0.5 ? (u - 0.25) * 4 : u < 0.75 ? 1 : 1 - (u - 0.75) * 4;
       }
-      pose(ease(door.openness));
+      pose(door.openness);
     }
     baseUpdate(force);
   };

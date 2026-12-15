@@ -10444,52 +10444,36 @@
     {
       "id": "buildings/structure/complex-door",
       "name": "Porte du Complexe",
-      "nameEn": "Ancient complex door",
+      "nameEn": "Complex sliding door",
       "category": "buildings",
       "subcategory": "structure",
-      "description": "Module de mur percé d'une porte haute du Complexe : chambranle de pierre à glyphes, vantaux de bronze à panneaux qui pivotent sur leurs charnières. Porte standard, d'étude (hublot, plaque numérotée, voyant), grande porte à deux battants, porte de liaison gravée, issue de secours en fonte. Fermée, ouverte, ou pilotée par le scénario.",
+      "description": "Sas de transit à double panneau escamotable. Une coque en titane clair protège les rails en graphite. Les mâchoires motorisées se rétractent avant le départ des panneaux. Des lignes lumineuses et un afficheur de secteur balisent le passage sur les deux faces.",
       "tags": [
         "porte",
-        "vantail",
-        "battants",
-        "grande porte",
-        "hublot",
+        "sas",
+        "coulissante",
+        "science-fiction",
         "voyant",
-        "chambranle",
-        "bronze",
-        "glyphes",
-        "issue de secours",
+        "verrou",
         "le complexe",
-        "complexe",
-        "ancien-tech",
-        "modulaire",
         "animé",
         "pilotable",
         "intérieur",
         "door",
-        "door leaf",
-        "double door",
-        "porthole",
-        "status light",
-        "door frame",
-        "glyphs",
-        "emergency exit",
-        "ancient complex",
-        "ancient-tech",
-        "modular",
-        "animated",
-        "scriptable",
+        "sliding door",
+        "sci-fi",
+        "airlock",
         "indoor",
-        "procedural"
+        "animated"
       ],
       "biomes": [
         "interior"
       ],
-      "version": 1,
+      "version": 2,
       "added": "2026-11-17",
-      "units": "1 unité = 1 mètre ; origine au sol, au milieu de la baie ; le mur suit l'axe x (2 m de large, 4 m pour les grandes portes), face avant en +z ; les vantaux s'ouvrent vers −z",
+      "units": "1 unité = 1 mètre. Origine au sol, au centre du passage. Les panneaux coulissent suivant x.",
       "footprint": {
-        "radius": 2.15,
+        "radius": 2.1,
         "height": 5.7
       },
       "animated": [
@@ -10503,7 +10487,7 @@
           "min": 0,
           "max": 9999,
           "label": "Graine",
-          "description": "Change l'appareil du mur, les glyphes du chambranle, les tons des panneaux, la gravure de la porte de liaison."
+          "description": "Découpe des tôles et disposition des évents."
         },
         "model": {
           "type": "enum",
@@ -10516,14 +10500,14 @@
             "emergency"
           ],
           "labels": {
-            "standard": "Porte standard",
-            "study": "Porte d'étude (hublot, voyant)",
-            "double": "Grande porte à deux battants",
-            "link": "Grande porte de liaison (gravée)",
-            "emergency": "Issue de secours"
+            "standard": "Transit",
+            "study": "Accès numéroté",
+            "double": "Grand sas",
+            "link": "Liaison radiale",
+            "emergency": "Évacuation"
           },
           "label": "Modèle",
-          "description": "Standard (1,4 × 2,8 m), d'étude (hublot, plaque, voyant), grande porte double ou de liaison (3 × 5 m), issue de secours."
+          "description": "Passage de 1,4 m ou 3 m de large."
         },
         "state": {
           "type": "enum",
@@ -10536,36 +10520,36 @@
           "labels": {
             "closed": "Fermée",
             "open": "Ouverte",
-            "cycle": "S'ouvre et se ferme en boucle"
+            "cycle": "Cycle automatique"
           },
           "label": "État",
-          "description": "Fermée, ouverte, ou qui s'ouvre et se ferme en boucle (pour la regarder). Pilotable : group.userData.door."
+          "description": "Déverrouillage, coulissement dans le mur et fermeture."
         },
         "number": {
           "type": "int",
           "default": 1,
           "min": 1,
-          "max": 5,
-          "label": "Numéro",
-          "description": "Porte d'étude : le numéro de la salle, en traits sur la plaque (1 à 5)."
+          "max": 10,
+          "label": "Secteur",
+          "description": "Numéro lumineux de la salle."
         },
         "light": {
           "type": "enum",
           "default": "auto",
           "values": [
             "auto",
+            "cyan",
             "amber",
-            "alarm",
-            "cyan"
+            "alarm"
           ],
           "labels": {
-            "auto": "Selon le modèle",
+            "auto": "Automatique",
+            "cyan": "Cyan",
             "amber": "Ambre",
-            "alarm": "Rouge d'alerte",
-            "cyan": "Cyan"
+            "alarm": "Rouge"
           },
-          "label": "Voyant",
-          "description": "Couleur du voyant (portes d'étude, de liaison, de secours) ; « selon le modèle » : rouge pour l'issue de secours, ambre sinon."
+          "label": "Signal",
+          "description": "Balisage du passage."
         },
         "glyphs": {
           "type": "enum",
@@ -10576,12 +10560,12 @@
             "off"
           ],
           "labels": {
-            "lit": "Allumés",
-            "dim": "En veille",
-            "off": "Éteints"
+            "lit": "Actif",
+            "dim": "Veille",
+            "off": "Éteint"
           },
-          "label": "Glyphes",
-          "description": "La ligne de glyphes du chambranle et du bandeau : allumée, en veille ou éteinte."
+          "label": "Éclairage",
+          "description": "Intensité des bandes de guidage."
         },
         "height": {
           "type": "number",
@@ -10591,55 +10575,41 @@
           "step": 0.5,
           "unit": "m",
           "label": "Hauteur du mur",
-          "description": "Hauteur du module de mur autour de la porte (au moins 5,7 m pour une grande porte)."
-        },
-        "stone": {
-          "type": "enum",
-          "default": "blackBasalt",
-          "values": [
-            "blackBasalt",
-            "smoked"
-          ],
-          "labels": {
-            "blackBasalt": "Basalte noir-bleu",
-            "smoked": "Pierre fumée"
-          },
-          "label": "Pierre",
-          "description": "Pierre du mur et du chambranle."
+          "description": "Hauteur du module, avec un minimum de 5,7 m pour le grand sas."
         }
       },
       "variants": [
         {
           "id": "standard",
-          "name": "Porte standard",
+          "name": "Transit",
           "params": {
             "model": "standard"
           }
         },
         {
           "id": "study",
-          "name": "Porte d'étude (hublot, voyant)",
+          "name": "Accès numéroté",
           "params": {
             "model": "study"
           }
         },
         {
           "id": "double",
-          "name": "Grande porte à deux battants",
+          "name": "Grand sas",
           "params": {
             "model": "double"
           }
         },
         {
           "id": "link",
-          "name": "Grande porte de liaison (gravée)",
+          "name": "Liaison radiale",
           "params": {
             "model": "link"
           }
         },
         {
           "id": "emergency",
-          "name": "Issue de secours",
+          "name": "Évacuation",
           "params": {
             "model": "emergency"
           }
@@ -10659,39 +10629,39 @@
       ],
       "stats": {
         "default": {
-          "triangles": 1304,
-          "vertices": 2608,
-          "drawCalls": 3
+          "triangles": 2136,
+          "vertices": 3936,
+          "drawCalls": 2
         },
         "standard": {
-          "triangles": 1304,
-          "vertices": 2608,
-          "drawCalls": 3
+          "triangles": 2136,
+          "vertices": 3936,
+          "drawCalls": 2
         },
         "study": {
-          "triangles": 1544,
-          "vertices": 3031,
-          "drawCalls": 3
+          "triangles": 2256,
+          "vertices": 4176,
+          "drawCalls": 2
         },
         "double": {
-          "triangles": 3228,
-          "vertices": 6456,
-          "drawCalls": 3
+          "triangles": 2008,
+          "vertices": 3696,
+          "drawCalls": 2
         },
         "link": {
-          "triangles": 3852,
-          "vertices": 7667,
-          "drawCalls": 3
+          "triangles": 2128,
+          "vertices": 3936,
+          "drawCalls": 2
         },
         "emergency": {
-          "triangles": 1140,
-          "vertices": 2243,
-          "drawCalls": 3
+          "triangles": 2136,
+          "vertices": 3936,
+          "drawCalls": 2
         }
       },
       "bytes": {
-        "source": 17488,
-        "standalone": 68663
+        "source": 11511,
+        "standalone": 54634
       }
     },
     {
@@ -25778,29 +25748,29 @@
       ],
       "stats": {
         "default": {
-          "triangles": 27526,
-          "vertices": 50650,
-          "drawCalls": 61
+          "triangles": 28406,
+          "vertices": 52074,
+          "drawCalls": 60
         },
         "check": {
-          "triangles": 27526,
-          "vertices": 50650,
-          "drawCalls": 61
+          "triangles": 28406,
+          "vertices": 52074,
+          "drawCalls": 60
         },
         "awake": {
-          "triangles": 27526,
-          "vertices": 50650,
-          "drawCalls": 61
+          "triangles": 28406,
+          "vertices": 52074,
+          "drawCalls": 60
         },
         "asleep": {
-          "triangles": 27526,
-          "vertices": 50650,
-          "drawCalls": 61
+          "triangles": 28406,
+          "vertices": 52074,
+          "drawCalls": 60
         }
       },
       "bytes": {
         "source": 4382,
-        "standalone": 928100
+        "standalone": 928007
       }
     }
   ]

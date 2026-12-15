@@ -255,10 +255,12 @@ pendant la marche. Coordonnées testées jusqu'à 5 km de l'origine sans défaut
 
 La visite commence dans le **Sas de Scellement**. Le vestibule reste accessible par la Porte-Iris.
 Le monde d’essai est retiré. Le [guide de visite](complexe/VISITE.md) décrit le parcours et les contrôles.
-Le plan est commun aux deux vues. Le moteur construit uniquement la pièce du personnage, y compris pour
-les couloirs. Quand le personnage franchit un seuil, le moteur libère les modèles, les collisions et les effets
-de la zone quittée, puis reconstruit le décor suivant à partir de la graine. Les sondes de la caméra ne changent
-jamais la pièce active. Les clefs et la progression sont conservées pendant la visite.
+Le plan est commun aux deux vues. Chaque porte utilise le module `buildings/structure/complex-door`
+avec deux panneaux en titane, un verrou motorisé et des repères lumineux. La Porte-Iris conserve son propre mécanisme.
+À l’approche du personnage, le verrou amorce sa course. Le moteur construit alors la zone voisine pendant
+que les panneaux sont encore joints. Le franchissement transfère les collisions et la progression à cette zone.
+Quand la porte finit de se refermer, le moteur libère le décor quitté. Un demi-tour avant fermeture
+réutilise les deux décors. Les sondes de la caméra ne changent jamais la pièce active.
 
 Générateur : `src/worlds/ancient-complex.js`, une pièce par fichier ensuite (`ancient-complex-archives.js`,
 `ancient-complex-atelier.js`, `ancient-complex-gallery.js`) ; outils :
@@ -321,7 +323,7 @@ Générateur : `src/worlds/ancient-complex.js`, une pièce par fichier ensuite (
 - **L'Atelier** (lot 11, `ancient-complex-atelier.js`, 12 × 10 × 5,5 m, x de 15 à 27, z de −12 à −2) : à l'est des
   Archives, par la porte de leur mur est (elle s'ouvre à l'approche). Quatre poutres rivetées à 5,0 m sur corbeaux
   (la plus au nord en poutre-rail : un palan y roule au-dessus du four, des lingots au crochet), le four à bobines au
-  nord-ouest (sa lueur orange, l'enclume devant la bouche, un touret), au nord la grande baie (porte double ouverte)
+  nord-ouest (sa lueur orange, l'enclume devant la bouche, un touret), au nord la grande baie (porte double coulissante)
   sur le couloir de la Galerie (la barrière du lot 11 est partie au lot 12), le tour à métaux et le trio de fûts.
   Au centre le portique roulant dont la caisse monte, attend et redescend (boucle de 12 s) et l'établi central avec
   sa lampe d'atelier ; au mur est le râtelier, l'étagère à tirages, la table à calques ; au coin sud-est l'établi
@@ -335,5 +337,5 @@ Générateur : `src/worlds/ancient-complex.js`, une pièce par fichier ensuite (
   chariot d'instruments ; les cinq portes d'étude fermées (salles 1, 2, 3 à l'ouest, 4 et 5 à l'est, au milieu des
   travées 2, 5, 8 et 3, 8) avec leur plaque, deux fenêtres d'observation aux volets clos. Puis la **Rotonde** (centre
   (21, −75), rayon 7 m, 7 m sous la coupole) : la rosace de laiton, six pans de mur cintrés, douze colonnes cannelées,
-  le grand lustre, la porte de la Galerie grande ouverte au sud et les cinq grandes portes de liaison gravées qui s’ouvrent à l’approche.
+  le grand lustre, la porte de la Galerie au sud et les cinq grandes portes de liaison numérotées qui s’ouvrent à l’approche.
   Voûtes et coupole en vue à la troisième personne. Les cinq couloirs rayonnants mènent aux salles 6 à 10.

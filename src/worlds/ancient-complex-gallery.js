@@ -9,7 +9,7 @@
 //   salles 4 et 5. Le poste de garde à l'entrée sud (aucun voyant : aucune salle ouverte), deux bancs, un chariot
 //   d'instruments.
 // - La Rotonde (Ø 14 × 7 m) : la rosace de laiton au sol et ses six flèches, douze colonnes cannelées, le grand lustre de
-//   24 ampoules ; la porte de la Galerie, grande ouverte au sud, et les cinq grandes portes de liaison gravées, fermées
+//   24 ampoules ; la porte de la Galerie au sud, et les cinq grandes portes de liaison numérotées
 //   (salles 6 à 10). Sous la coupole surbaissée (vue à la 3e personne).
 //
 // États : endormi (glyphes en veille, une applique sur deux et le lustre en veille) ; sinon tout est allumé.
@@ -83,8 +83,7 @@ export function buildGallery({ id, seed, state, colliders, sources, counts, cutO
 
   const kit = new InteriorKit(),
     ceiling = new InteriorKit(),
-    group = new THREE.Group(),
-    gates = [];
+    group = new THREE.Group();
   group.name = { gallery: GALLERY, rotunda: ROTUNDA, corridor: CORRIDOR }[id].name;
   const objects = [];
   const turnY = new THREE.Vector3(0, 1, 0);
@@ -215,7 +214,7 @@ export function buildGallery({ id, seed, state, colliders, sources, counts, cutO
       group.add(door);
       {
         const gate = door.userData.door;
-        gates.push(door);
+
         colliders.add(w.x, bayZ(d.bay), 0.3, 0.7, () => gate.blocking);
       }
       objects.push(door);
@@ -314,7 +313,8 @@ export function buildGallery({ id, seed, state, colliders, sources, counts, cutO
         seed: seed * 23 + i * 41,
         model: south ? "double" : "link",
         height: ROT_H,
-        state: south ? "open" : "closed",
+        state: "closed",
+        number: [0, 7, 9, 10, 8, 6][i] || 1,
         glyphs,
       });
       door.position.set(ROTUNDA.x + Math.sin(az) * DOOR_R, 0, ROTUNDA.z + Math.cos(az) * DOOR_R);
@@ -322,7 +322,7 @@ export function buildGallery({ id, seed, state, colliders, sources, counts, cutO
       cutObject(door);
       group.add(door);
       objects.push(door);
-      if (!south) gates.push(door);
+
       counts.doors += 1;
     }
     // Colonnes cannelées entre les portes, chapiteaux de glyphes.
@@ -375,6 +375,18 @@ export function buildGallery({ id, seed, state, colliders, sources, counts, cutO
     );
     ceiling.place("cupola", ROTUNDA.x, ROTUNDA.z, 0, ROT_H);
   }
+  // Chaque côté dispose de sa porte quand il est seul en mémoire.
+  for (const z of id === "corridor" ? [-12, -20] : id === "gallery" ? [-20, -68] : []) {
+    const door = complexDoor.create({ model: "double", height: z === -68 ? ROT_H : 5.7, state: "closed", seed });
+    door.position.set(AXIS, 0, z);
+    cutObject(door);
+    group.add(door);
+    objects.push(door);
+    counts.doors++;
+    box(AXIS - 1.77, z, 0.27, 0.3);
+    box(AXIS + 1.77, z, 0.27, 0.3);
+    colliders.add(AXIS, z, 1.5, 0.3, () => door.userData.door.blocking);
+  }
   kit.build();
   group.add(kit.group);
   ceiling.build();
@@ -382,14 +394,7 @@ export function buildGallery({ id, seed, state, colliders, sources, counts, cutO
     group,
     ceiling: ceiling.group,
     stats: () => kit.stats(),
-    update(target, dt) {
-      for (const obj of gates) {
-        const gate = obj.userData.door;
-        const near = Math.hypot(target.x - obj.position.x, target.z - obj.position.z) < 2.45;
-        if (gate.openness !== Number(near))
-          gate.setOpen(THREE.MathUtils.clamp(gate.openness + (near ? 1 : -1) * dt * 4, 0, 1));
-      }
-
+    update() {
       kit.update();
     },
     dispose() {

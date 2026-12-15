@@ -48,9 +48,9 @@ try {
       walker.update(1 / 30, dx * scale, dz * scale, false, w);
       w.update({ dt: 1 / 30, target: p });
       if (before !== w.room) {
-        assert(disposed);
-        assert.equal(first.parent, null);
-        assert.equal(w.group.children.filter((o) => o.isGroup).length, 1);
+        if (w.room === "archives" && before === "sas") assert(!disposed);
+        if (w.room === "atelier") assert(disposed);
+        assert.equal(w.group.children.filter((o) => o.isGroup).length, 2);
         assert(w.group.getObjectByName(w.room));
         visited.add(w.room);
         w.setThirdPerson(visited.size % 2 === 0);

@@ -4,7 +4,7 @@ Dans l’Atelier, ouvrir **Mondes → Le Complexe**. La visite commence dans le 
 
 Pour voir la séquence complète, entrer dans les salles 1, 2 et 3 au cours de la même promenade, puis rejoindre la salle 8. L’entrée dans chaque salle enregistre sa clef. Les trois objets apparaissent sur leurs pupitres à 1,4 seconde d’intervalle. L’Oracle s’éveille, puis les six stèles s’alignent, les rainures du cercle s’illuminent et la membrane de la Porte apparaît. Les portes de liaison s’ouvrent à l’approche. La Porte des Étoiles est franchissable sur son socle, sans transfert vers un autre monde.
 
-En isométrique et à la troisième personne, seule la zone où marche le personnage est construite. La graine, les clefs et la progression survivent au changement de zone. Relancer le monde réinitialise la promenade.
+Dans les deux vues, la porte se déverrouille à l’approche du personnage. Pendant le retrait des verrous, le moteur prépare la pièce suivante. Les deux panneaux coulissent dans le mur et laissent voir la pièce avant de franchir le seuil. La fermeture libère la pièce quittée. Au plus deux zones sont chargées ensemble. La graine, les clefs et la progression survivent au changement de zone. Relancer le monde réinitialise la promenade.
 
 | Salle | Identifiant interne | Accès |
 |---|---|---|
@@ -23,6 +23,7 @@ En isométrique et à la troisième personne, seule la zone où marche le person
 
 - Avec `npm run dev`, ouvrir `/explorer.html?world=worlds/interiors/ancient-complex&character=mannequin`.
 - `npm run artifact` génère le catalogue et la page prévue pour Claude. Pour embarquer aussi Three.js et générer la visite directe, lancer `node scripts/build-artifact.mjs --offline`. Les fichiers `visite-complexe.html` et `atelier-hors-ligne.html` sont dans `dist-artifact/`.
+- `node scripts/check-doors.mjs` vérifie les cinq modèles, l’anticipation du chargement, les demi-tours et la fermeture dans les deux vues.
 - `node scripts/check-visit.mjs` simule la balade du Sas au retour, vérifie la libération des décors et la progression.
 - `node scripts/check-rooms.mjs` fait traverser les dix passages au mannequin et au blob, vérifie les deux rayons de collision, les cinq nouveaux escaliers, le déclenchement de la séquence et la montée au seuil.
 - Pour piloter la démonstration depuis la console de l’explorateur, utiliser `const story = window.explorer.world.story`. Les méthodes `story.collect(n)` et `story.insert(n)` prennent les numéros 1 à 3. Un verrou refuse une clef manquante ou déjà insérée. `story.align()` rejoue la Porte. L’horloge est celle du rendu, en secondes.

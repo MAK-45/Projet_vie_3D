@@ -442,7 +442,7 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
         light(0, 0, 3.8, "#62eeff", 5, 0.8);
       } else {
         const emergency = put(complexDoor, 0, -7.2, { model: "emergency", height: wallH, state: "closed" });
-        gates.push({ v: -7.2, door: emergency.userData.door });
+        gates.push({ v: -7.2, door: emergency.userData.door, internal: true });
         counts.doors++;
         cutObject(emergency);
         // Escalier en caillebotis de 2 m avec palier contre le fond de la gaine.
@@ -617,10 +617,11 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
     update(target, dt) {
       const u = localX(target.x, target.z),
         v = localZ(target.x, target.z);
-      for (const { door, v: at } of gates) {
+      for (const { door, v: at, internal } of gates) {
+        if (!internal) continue; // Seule l’issue de service reste interne à la salle.
         const near = Math.abs(u) < 2 && Math.abs(v - at) < 2.45;
         if (door.openness !== Number(near))
-          door.setOpen(THREE.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt * 4, 0, 1));
+          door.setOpen(THREE.MathUtils.clamp(door.openness + ((near ? 1 : -1) * dt) / door.duration, 0, 1));
       }
       if (group.visible) {
         kit.update();

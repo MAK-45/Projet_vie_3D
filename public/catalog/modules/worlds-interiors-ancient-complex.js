@@ -3075,268 +3075,226 @@ __export(complex_door_exports, {
   tick: () => tick
 });
 import * as THREE9 from "three";
-var DEPTH = 0.6;
-var BAND = { y0: 1, y1: 1.25 };
-var MODELS = {
-  standard: "Porte standard",
-  study: "Porte d'\xE9tude (hublot, voyant)",
-  double: "Grande porte \xE0 deux battants",
-  link: "Grande porte de liaison (grav\xE9e)",
-  emergency: "Issue de secours"
-};
-var SPECS = {
-  standard: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  study: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  emergency: { w: 1.4, h: 2.8, module: 2, leaves: 1 },
-  double: { w: 3, h: 5, module: 4, leaves: 2 },
-  link: { w: 3, h: 5, module: 4, leaves: 2 }
-};
-var STATES = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
-var GLYPHS2 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS2 = { lit: 2, dim: 1, off: 0 };
-var SWING = 1.4;
+var TRAVEL = 1.25;
 var params4 = {
-  seed: seedParam("Change l'appareil du mur, les glyphes du chambranle, les tons des panneaux, la gravure de la porte de liaison."),
-  model: choiceParam("Mod\xE8le", MODELS, "Standard (1,4 \xD7 2,8 m), d'\xE9tude (hublot, plaque, voyant), grande porte double ou de liaison (3 \xD7 5 m), issue de secours."),
-  state: choiceParam("\xC9tat", STATES, "Ferm\xE9e, ouverte, ou qui s'ouvre et se ferme en boucle (pour la regarder). Pilotable : group.userData.door."),
-  number: { type: "int", default: 1, min: 1, max: 5, label: "Num\xE9ro", description: "Porte d'\xE9tude : le num\xE9ro de la salle, en traits sur la plaque (1 \xE0 5)." },
-  light: choiceParam("Voyant", { auto: "Selon le mod\xE8le", amber: "Ambre", alarm: "Rouge d'alerte", cyan: "Cyan" }, "Couleur du voyant (portes d'\xE9tude, de liaison, de secours) ; \xAB selon le mod\xE8le \xBB : rouge pour l'issue de secours, ambre sinon."),
-  glyphs: choiceParam("Glyphes", GLYPHS2, "La ligne de glyphes du chambranle et du bandeau : allum\xE9e, en veille ou \xE9teinte."),
-  height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du module de mur autour de la porte (au moins 5,7 m pour une grande porte).", { step: 0.5, unit: "m" }),
-  stone: stoneParam("Pierre du mur et du chambranle.", { only: ["blackBasalt", "smoked"] })
+  seed: seedParam("D\xE9coupe des t\xF4les et disposition des \xE9vents."),
+  model: choiceParam(
+    "Mod\xE8le",
+    {
+      standard: "Transit",
+      study: "Acc\xE8s num\xE9rot\xE9",
+      double: "Grand sas",
+      link: "Liaison radiale",
+      emergency: "\xC9vacuation"
+    },
+    "Passage de 1,4 m ou 3 m de large."
+  ),
+  state: choiceParam(
+    "\xC9tat",
+    { closed: "Ferm\xE9e", open: "Ouverte", cycle: "Cycle automatique" },
+    "D\xE9verrouillage, coulissement dans le mur et fermeture."
+  ),
+  number: { type: "int", default: 1, min: 1, max: 10, label: "Secteur", description: "Num\xE9ro lumineux de la salle." },
+  light: choiceParam(
+    "Signal",
+    { auto: "Automatique", cyan: "Cyan", amber: "Ambre", alarm: "Rouge" },
+    "Balisage du passage."
+  ),
+  glyphs: choiceParam("\xC9clairage", { lit: "Actif", dim: "Veille", off: "\xC9teint" }, "Intensit\xE9 des bandes de guidage."),
+  height: numberParam("Hauteur du mur", 5, 4, 8, "Hauteur du module, avec un minimum de 5,7 m pour le grand sas.", {
+    step: 0.5,
+    unit: "m"
+  })
 };
 var meta5 = {
   id: "buildings/structure/complex-door",
   name: "Porte du Complexe",
-  nameEn: "Ancient complex door",
+  nameEn: "Complex sliding door",
   category: "buildings",
   subcategory: "structure",
-  description: "Module de mur perc\xE9 d'une porte haute du Complexe : chambranle de pierre \xE0 glyphes, vantaux de bronze \xE0 panneaux qui pivotent sur leurs charni\xE8res. Porte standard, d'\xE9tude (hublot, plaque num\xE9rot\xE9e, voyant), grande porte \xE0 deux battants, porte de liaison grav\xE9e, issue de secours en fonte. Ferm\xE9e, ouverte, ou pilot\xE9e par le sc\xE9nario.",
+  description: "Sas de transit \xE0 double panneau escamotable. Une coque en titane clair prot\xE8ge les rails en graphite. Les m\xE2choires motoris\xE9es se r\xE9tractent avant le d\xE9part des panneaux. Des lignes lumineuses et un afficheur de secteur balisent le passage sur les deux faces.",
   tags: [
     "porte",
-    "vantail",
-    "battants",
-    "grande porte",
-    "hublot",
+    "sas",
+    "coulissante",
+    "science-fiction",
     "voyant",
-    "chambranle",
-    "bronze",
-    "glyphes",
-    "issue de secours",
+    "verrou",
     "le complexe",
-    "complexe",
-    "ancien-tech",
-    "modulaire",
     "anim\xE9",
     "pilotable",
     "int\xE9rieur",
     "door",
-    "door leaf",
-    "double door",
-    "porthole",
-    "status light",
-    "door frame",
-    "glyphs",
-    "emergency exit",
-    "ancient complex",
-    "ancient-tech",
-    "modular",
-    "animated",
-    "scriptable",
+    "sliding door",
+    "sci-fi",
+    "airlock",
     "indoor",
-    "procedural"
+    "animated"
   ],
   biomes: ["interior"],
-  version: 1,
+  version: 2,
   added: "2026-11-17",
-  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu de la baie ; le mur suit l'axe x (2 m de large, 4 m pour les grandes portes), face avant en +z ; les vantaux s'ouvrent vers \u2212z",
-  footprint: { radius: 2.15, height: 5.7 },
+  units: "1 unit\xE9 = 1 m\xE8tre. Origine au sol, au centre du passage. Les panneaux coulissent suivant x.",
+  footprint: { radius: 2.1, height: 5.7 },
   animated: ["door", "glow"],
   params: params4,
   variants: variantsOf("model", params4.model)
 };
+var titanium = { ramp: ["#101623", "#263448", "#52647b", "#9eb4c3", "#e0eef0"], ink: "#090e19" };
+var digits = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abcdfg"];
+var FIXED = 255;
 function create5(given = {}) {
-  const p = resolveParams(meta5.params, given);
-  const spec = SPECS[p.model];
-  const stone = STONES[p.stone];
-  const layout = createRng(p.seed * 7919 + 17);
-  const masonryRng = createRng(p.seed * 104729 + 71);
-  const glyphRng = createRng(p.seed * 15485863 + 3);
-  const W4 = spec.module;
-  const H2 = Math.max(p.height, spec.h + 0.7);
-  const ow = spec.w, oh = spec.h;
-  const jamb = 0.2, lintel = 0.3;
-  const fw = ow + jamb * 2, fh = oh + lintel;
-  const front = DEPTH / 2;
-  const big = spec.leaves === 2;
-  const level = LEVELS2[p.glyphs];
-  const masonry = buildMasonry(masonryRng, {
-    width: W4,
-    height: H2,
-    depth: DEPTH,
-    band: BAND,
-    holes: [{ x0: -fw / 2, x1: fw / 2, y0: 0, y1: fh }]
-  });
-  const stoneParts = masonry.parts;
-  const glowParts = [];
-  const frameTone = (x, y) => 0.14 + (y > H2 * 0.55 ? -0.18 * Math.min(1, (y - H2 * 0.55) / (H2 * 0.45)) : 0);
-  const fd = DEPTH + 0.06;
-  for (const s of [-1, 1]) stoneParts.push(withTone(buildBlock([jamb, oh, fd], [s * (ow / 2 + jamb / 2), oh / 2, 0]), frameTone));
-  stoneParts.push(withTone(buildBlock([fw + 0.08, lintel, fd + 0.02], [0, oh + lintel / 2, 0]), frameTone));
-  stoneParts.push(withTone(buildBlock([ow, PX * 1.2, DEPTH], [0, PX * 0.6, 0]), -0.05));
-  for (const s of [-1, 1]) {
-    const a = s < 0 ? -W4 / 2 : fw / 2, b = s < 0 ? -fw / 2 : W4 / 2;
-    if (b - a < 0.3) continue;
-    const strip = glyphStrip(glyphRng, { length: b - a - 0.12, rows: 2 });
-    strip.translate((a + b) / 2, 1.1 - PX, masonry.bandFace);
-    glowParts.push(withShade(strip, 0));
+  const p = resolveParams(params4, given), rng = createRng(p.seed + 7429);
+  const big = p.model === "double" || p.model === "link";
+  const ow = big ? 3 : 1.4, oh = big ? 5 : 2.8, half2 = ow / 2, width = big ? 4 : 2;
+  const H2 = Math.max(oh + 0.7, p.height), jamb = (width - ow) / 2, scale = big ? 1.55 : 1;
+  const metal = [], lightParts = [];
+  const box3 = (w, h, d, x, y, z, tone, k = FIXED) => metal.push([withTone(buildBlock([w, h, d], [x, y, z]), tone), k]);
+  const strip = (w, h, x, y, z, k = FIXED, level2 = 1) => lightParts.push([withShade(buildBlock([w, h, 0.014], [x, y, z]), level2), k]);
+  function plate2(x, y, z, w, h, cut, tone, k = FIXED) {
+    const a = w / 2, b = h / 2, c = Math.min(a, b, cut);
+    const g = slantPlate(
+      [
+        [-a + c, -b],
+        [a - c, -b],
+        [a, -b + c],
+        [a, b - c],
+        [a - c, b],
+        [-a + c, b],
+        [-a, b - c],
+        [-a, -b + c]
+      ],
+      -0.02,
+      () => 0.02
+    );
+    metal.push([withTone(g.translate(x, y, z), tone), k]);
   }
-  if (p.model !== "emergency") {
-    const strip = glyphStrip(glyphRng, { length: fw - 0.3, rows: 2 });
-    strip.translate(0, oh + lintel / 2 - PX, fd / 2 + 0.01);
-    glowParts.push(withShade(strip, 0));
-  }
-  if (p.model === "study" || p.model === "emergency" || p.model === "link") {
-    const at = p.model === "link" ? [ow / 2 + jamb / 2, 3, fd / 2 + 0.05] : [0, fh + 0.16, front + 0.06];
-    stoneParts.push(withTone(buildBlock([0.2, 0.2, 0.1], [at[0], at[1], at[2] - 0.05]), 0.05));
-    glowParts.push(withShade(bulb({ radius: PX * 1.2, position: at }), 1));
-  }
-  const metal = p.model === "emergency" ? METALS.castIron : METALS.patinatedBronze;
-  const thick = big ? 0.14 : 0.1;
-  const leafW = ow / spec.leaves - 0.01;
-  const leafH = oh - 0.02;
-  const pivots = [];
-  const leafGeometries = [];
-  const motif = big ? straightGlyphRuns(createRng(p.seed * 31 + 7), 5, 7) : null;
-  for (let k = 0; k < spec.leaves; k++) {
-    const dir = k === 0 ? 1 : -1;
-    const px = k === 0 ? -ow / 2 : ow / 2;
-    pivots.push({ x: px, sign: dir });
-    const cx = px + dir * leafW / 2;
-    const parts = [];
-    const panelTone = layout.range(-0.06, 0.06);
-    parts.push(withTone(buildBlock([leafW, leafH, thick], [cx, 0.01 + leafH / 2, 0]), panelTone));
-    const rows = big ? 3 : 2;
-    const margin = big ? 0.2 : 0.14;
-    const ph = (leafH - margin * 2 - (rows - 1) * margin * 0.6) / rows;
-    const panels = p.model === "study" ? [[margin, 1.2], [1.86, leafH - margin]] : Array.from({ length: rows }, (_, r) => [margin + r * (ph + margin * 0.6), margin + r * (ph + margin * 0.6) + ph]);
-    for (const [y0, y1] of panels) {
-      for (const face of [1, -1]) {
-        parts.push(withTone(buildBlock([leafW - margin * 2, y1 - y0, PX * 0.3], [cx, (y0 + y1) / 2, face * (thick / 2 + PX * 0.15)]), panelTone - 0.24));
-      }
-    }
-    for (const face of [1, -1]) {
-      for (const ex of [cx - leafW / 2 + margin / 2, cx + leafW / 2 - margin / 2]) {
-        parts.push(withTone(rivetRow([ex, 0.15, face * (thick / 2 + PX * 0.2)], [ex, leafH - 0.15, face * (thick / 2 + PX * 0.2)], { spacing: big ? 0.35 : 0.3, normal: [0, 0, face] }), 0.3));
-      }
-    }
-    const hinges = big ? 5 : 3;
-    for (let i = 0; i < hinges; i++) {
-      const y = 0.3 + (leafH - 0.6) * i / (hinges - 1);
-      parts.push(withTone(buildBlock([0.1, big ? 0.24 : 0.16, thick + 0.06], [px + dir * 0.04, y, 0]), 0.18));
-    }
-    const freeX = px + dir * (leafW - (big ? 0.35 : 0.18));
-    if (p.model === "emergency") {
-      for (const face of [1, -1]) {
-        parts.push(withTone(buildBlock([leafW - 0.3, 0.08, 0.05], [cx, 1, face * (thick / 2 + 0.05)]), 0.25));
-        for (const ex of [cx - leafW / 2 + 0.2, cx + leafW / 2 - 0.2]) parts.push(withTone(buildBlock([0.05, 0.08, 0.05], [ex, 1, face * (thick / 2 + 0.025)]), 0.1));
-      }
-    } else {
-      const rr = big ? 0.17 : 0.07;
-      for (const face of [1, -1]) {
-        const loop = ring({ radius: rr, height: PX * 0.8, thickness: PX, segments: big ? 12 : 8 });
-        loop.rotateX(Math.PI / 2);
-        loop.translate(freeX, (big ? 1.2 : 1.05) - rr, face * (thick / 2 + PX * 0.5));
-        parts.push(withTone(loop, 0.2));
-        parts.push(withTone(buildBlock([0.08, 0.08, PX], [freeX, big ? 1.2 : 1.05, face * (thick / 2 + PX * 0.5)]), 0.05));
-      }
-    }
-    if (p.model === "study") {
-      const hx = cx, hy = 1.6;
-      const rim = ring({ radius: 0.15, height: thick + 0.04, thickness: PX, segments: 12 });
-      rim.rotateX(Math.PI / 2);
-      rim.translate(hx, hy, (thick + 0.04) / 2);
-      parts.push(withTone(rim, 0.2));
-      const glass = new THREE9.CylinderGeometry(0.15, 0.15, thick + 0.01, 12);
-      glass.deleteAttribute("uv");
-      glass.rotateX(Math.PI / 2);
-      glass.translate(hx, hy, 0);
-      parts.push(withTone(glass, -0.8));
-      for (const face of [1, -1]) parts.push(withTone(buildBlock([PX, PX, 4e-3], [hx - 0.06, hy + 0.06, face * ((thick + 0.01) / 2)]), 0.9));
-      const plate2 = buildBlock([0.26, 0.14, PX * 0.4], [hx, 1.33, thick / 2 + PX * 0.2]);
-      parts.push(withTone(plate2, 0.28));
-      for (let i = 0; i < p.number; i++) {
-        const x = hx + (i - (p.number - 1) / 2) * PX * 2;
-        parts.push(withTone(buildBlock([PX, 0.08, 4e-3], [x, 1.33, thick / 2 + PX * 0.4]), -0.9));
-      }
-    }
-    if (big) {
-      for (const y of [0.45, leafH / 2, leafH - 0.45]) {
-        for (const face of [1, -1]) parts.push(withTone(buildBlock([0.06, 0.42, 0.04], [px + dir * (leafW - 0.09), y, face * (thick / 2 + 0.02)]), 0.12));
-      }
-      if (p.model === "link") {
-        const cell = 0.12;
-        for (const [c, r, n] of motif) {
-          const x0 = (c + n / 2) * cell;
-          const xx = px + dir * (leafW - 0.25 - x0);
-          const yy = 2.1 + (6 - r) * cell + cell / 2;
-          for (const face of [1, -1]) parts.push(withTone(buildBlock([n * cell - PX, cell - PX, PX * 0.4], [xx, yy, face * (thick / 2 + PX * 0.2)]), -0.55));
+  box3(width, H2 - oh, 0.56, 0, (H2 + oh) / 2, 0, -0.28);
+  box3(ow, 0.038, 0.55, 0, 0.019, 0, -0.16);
+  const ventCount = rng.int(3, 6);
+  for (const face of [-1, 1]) {
+    const z = (v) => face * v;
+    plate2(0, oh + 0.284, z(0.32), width - 0.04, 0.55, 0.13, 0.09);
+    plate2(0, oh + 0.265, z(0.355), ow * 0.93, 0.39, 0.09, -0.48);
+    strip(ow * 0.62, 0.045, 0, oh + 0.108, z(0.38));
+    const numbered = p.model === "study" || p.model === "link";
+    if (numbered) {
+      const chars = String(p.number).padStart(2, "0");
+      const segs = { a: [0, 1], b: [0.5, 0.5], c: [0.5, -0.5], d: [0, -1], e: [-0.5, -0.5], f: [-0.5, 0.5], g: [0, 0] };
+      for (let i = 0; i < 2; i++)
+        for (const key of digits[Number(chars[i])]) {
+          const [x, y] = segs[key];
+          strip(
+            x ? 0.028 : 0.096,
+            x ? 0.087 : 0.028,
+            face * ((i - 0.5) * 0.177 + x * 0.108),
+            oh + 0.3 + y * 0.106,
+            z(0.387)
+          );
         }
-      }
+    } else {
+      for (let i = -1; i <= 1; i++) strip(0.12, 0.063, i * 0.17, oh + 0.31, z(0.39), FIXED, i === 0 ? 1 : 0);
     }
-    leafGeometries.push(mergeToned(parts));
+    const top = H2 - oh - 0.62;
+    if (top > 0.16) {
+      plate2(0, H2 - top / 2, z(0.293), width - 0.08, top - 0.06, 0.16, -0.09);
+      for (let i = 0; i < ventCount; i++)
+        box3(
+          width * 0.46,
+          0.036,
+          0.03,
+          0,
+          H2 - top * 0.5 + (i - (ventCount - 1) / 2) * Math.min(0.1, top / (ventCount + 1)),
+          z(0.327),
+          -0.6
+        );
+    }
   }
-  const counts = leafGeometries.map((g) => g.attributes.position.count);
-  const leafGeometry = mergeToned(leafGeometries);
+  for (const sign of [-1, 1]) {
+    const k = sign === -1 ? 0 : 1, x = sign * half2 / 2, rail = sign * (half2 + jamb / 2);
+    box3(jamb, oh, 0.58, rail, oh / 2, 0, -0.34);
+    box3(half2, oh, 0.14, x, oh / 2, 0, -0.38, k);
+    const split = oh * rng.range(0.45, 0.5);
+    for (const face of [-1, 1]) {
+      const z = (v) => face * v;
+      plate2(rail, oh / 2, z(0.3), jamb - 0.032, oh - 0.04, 0.1, 0.17);
+      box3(0.105, oh * 0.72, 0.055, rail, oh * 0.52, z(0.33), -0.55);
+      for (const y2 of [0.29, 0.75]) strip(0.081, oh * 0.245, rail, oh * y2, z(0.367), FIXED, 0);
+      for (const y2 of [0.1, 0.92]) plate2(rail, oh * y2, z(0.35), jamb * 0.96, 0.31 * scale, 0.06, -0.2);
+      for (const [a, b] of [
+        [0.06, split - 0.042],
+        [split + 0.042, oh - 0.06]
+      ]) {
+        plate2(x, (a + b) / 2, z(0.088), half2 - 0.075, b - a, 0.16 * scale, 0.21, k);
+        plate2(x, (a + b) / 2, z(0.117), half2 - 0.18, b - a - 0.16, 0.135 * scale, 0.025, k);
+      }
+      box3(0.072, oh * 0.89, 0.065, sign * (half2 - 0.086), oh / 2, z(0.14), -0.33, k);
+      box3(0.089, oh - 0.12, 0.06, sign * 0.05, oh / 2, z(0.137), -0.54, k);
+      for (const y2 of [0.26, 0.74]) strip(0.062 * scale, oh * 0.34, sign * 0.053, y2 * oh, z(0.173), k);
+      for (const row of [-1, 1]) {
+        const y2 = oh * (0.5 + row * 0.245);
+        const angle = sign * row * 0.54;
+        const line = (w, h, depth) => buildBlock([w, h, 0.025]).rotateZ(angle).translate(x, y2, z(depth));
+        metal.push([withTone(line(half2 * 0.78, 0.124 * scale, 0.151), -0.51), k]);
+        lightParts.push([withShade(line(half2 * 0.49, 0.052 * scale, 0.169), 0), k]);
+      }
+      for (let j = 0; j < 3; j++) {
+        const slash = buildBlock([0.045, 0.16 * scale, 0.022]);
+        slash.rotateZ(-sign * 0.51).translate(x + sign * (j - 1) * 0.088, 0.35 * scale, z(0.155));
+        metal.push([withTone(slash, -0.4), k]);
+      }
+      const y = oh * 0.5;
+      plate2(sign * 0.22 * scale, y, z(0.165), 0.439 * scale, 0.48 * scale, 0.097 * scale, -0.46, k);
+      plate2(sign * 0.133 * scale, y, z(0.203), 0.266 * scale, 0.326 * scale, 0.057 * scale, 0.34, k + 2);
+      strip(0.062 * scale, 0.16 * scale, sign * 0.071 * scale, y, z(0.234), k + 2);
+    }
+  }
   const group = new THREE9.Group();
   group.name = meta5.name;
-  const wall = new THREE9.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: layout.int(0, 96), id: 20, grain: 0.06 }));
-  wall.name = "wall";
-  wall.castShadow = true;
-  wall.receiveShadow = true;
-  group.add(wall);
-  const leaves = new THREE9.Mesh(leafGeometry, metalMaterial(metal, { id: 21, tone: true }));
-  leaves.name = "leaves";
-  leaves.castShadow = true;
-  leaves.receiveShadow = true;
-  group.add(leaves);
-  const light = p.light === "auto" ? p.model === "emergency" ? "alarm" : "amber" : p.light;
-  const glow = new THREE9.Mesh(mergeToned(glowParts), glowMixMaterial([["amber", level], [light, 3]], { id: 22 }));
-  glow.name = "glow";
-  group.add(glow);
-  const position = leafGeometry.attributes.position;
-  const normal = leafGeometry.attributes.normal;
-  const basePosition = position.array.slice();
-  const baseNormal = normal.array.slice();
-  const leafOf = new Uint8Array(position.count);
-  let offset = 0;
-  counts.forEach((count, k) => {
-    leafOf.fill(k, offset, offset + count);
-    offset += count;
-  });
+  const signal = p.light === "auto" ? p.model === "emergency" ? "alarm" : "cyan" : p.light;
+  const level = { lit: 3, dim: 2, off: 0 }[p.glyphs];
+  function assemble2(entries, material, name) {
+    const { geometry, partOf } = mergeParts(entries);
+    const mesh = new THREE9.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.castShadow = mesh.receiveShadow = name === "leaves";
+    group.add(mesh);
+    const rig = createRigidParts(geometry, partOf, 4);
+    return (lock, slide) => {
+      for (let k = 0; k < 2; k++) {
+        const dir = k === 0 ? -1 : 1, dx = dir * (half2 + 0.05) * slide;
+        rig.matrices[k].makeTranslation(dx, 0, 0);
+        rig.matrices[k + 2].makeTranslation(dx + dir * lock * 0.167 * scale, 0, 0);
+      }
+      rig.apply();
+      const pos = geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++)
+        if (partOf[i] !== FIXED) pos.setX(i, THREE9.MathUtils.clamp(pos.getX(i), -half2 - 0.1, half2 + 0.1));
+    };
+  }
+  const panels = assemble2(metal, metalMaterial(titanium, { id: 21, tone: true }), "leaves");
+  const leds = assemble2(
+    lightParts,
+    glowMixMaterial(
+      [
+        [signal, Math.max(0, level - 1)],
+        [signal, level]
+      ],
+      { id: 22 }
+    ),
+    "glow"
+  );
   let shown = -1;
-  const pose = (t) => {
-    if (Math.abs(t - shown) < 1e-4) return;
+  function pose(t) {
+    if (t === shown) return;
     shown = t;
-    const theta = Math.PI / 2 * 0.96 * t;
-    const cs = pivots.map(({ sign }) => [Math.cos(theta * sign), Math.sin(theta * sign)]);
-    for (let i = 0; i < position.count; i++) {
-      const [c, s] = cs[leafOf[i]];
-      const px = pivots[leafOf[i]].x;
-      const x = basePosition[i * 3] - px, z = basePosition[i * 3 + 2];
-      position.array[i * 3] = px + x * c + z * s;
-      position.array[i * 3 + 2] = -x * s + z * c;
-      const nx = baseNormal[i * 3], nz = baseNormal[i * 3 + 2];
-      normal.array[i * 3] = nx * c + nz * s;
-      normal.array[i * 3 + 2] = -nx * s + nz * c;
-    }
-    position.needsUpdate = true;
-    normal.needsUpdate = true;
-    leafGeometry.computeBoundingSphere();
-  };
-  const ease2 = (t) => t * t * (3 - 2 * t);
+    const lock = THREE9.MathUtils.smoothstep(t, 0, 0.24), slide = THREE9.MathUtils.smoothstep(t, 0.24, 1);
+    panels(lock, slide);
+    leds(lock, slide);
+  }
   const door = {
     opening: { width: ow, height: oh, x0: -ow / 2, x1: ow / 2 },
+    duration: TRAVEL,
     openness: p.state === "open" ? 1 : 0,
     get blocking() {
       return this.openness < 0.85;
@@ -3351,12 +3309,12 @@ function create5(given = {}) {
       tween = null;
       cycling = false;
       door.openness = THREE9.MathUtils.clamp(t, 0, 1);
-      pose(ease2(door.openness));
+      pose(door.openness);
     }
   };
   let tween = null;
   let cycling = p.state === "cycle";
-  pose(ease2(door.openness));
+  pose(door.openness);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
   group.updateMatrixWorld = (force) => {
@@ -3365,14 +3323,14 @@ function create5(given = {}) {
       lastTime = time;
       if (tween) {
         cycling = false;
-        const k = Math.min(1, (time - tween.start) / (SWING * Math.abs(tween.to - tween.from) || 1));
+        const k = Math.min(1, (time - tween.start) / (TRAVEL * Math.abs(tween.to - tween.from) || 1));
         door.openness = tween.from + (tween.to - tween.from) * k;
         if (k >= 1) tween = null;
       } else if (cycling) {
         const u = time % 6 / 6;
         door.openness = u < 0.25 ? 0 : u < 0.5 ? (u - 0.25) * 4 : u < 0.75 ? 1 : 1 - (u - 0.75) * 4;
       }
-      pose(ease2(door.openness));
+      pose(door.openness);
     }
     baseUpdate(force);
   };
@@ -3391,12 +3349,12 @@ __export(glyph_wall_exports, {
   tick: () => tick
 });
 import * as THREE10 from "three";
-var DEPTH2 = 0.6;
-var BAND2 = { y0: 1, y1: 1.25 };
+var DEPTH = 0.6;
+var BAND = { y0: 1, y1: 1.25 };
 var VARIANTS = { plain: "Plein", niche: "Avec niche", conduit: "Avec conduit encastr\xE9" };
 var LININGS = { stone: "Pierre nue", copper: "Doublage de cuivre" };
-var GLYPHS3 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS3 = { lit: 2, dim: 1, off: 0 };
+var GLYPHS2 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS2 = { lit: 2, dim: 1, off: 0 };
 var params5 = {
   seed: seedParam("Change l'appareil (hauteur des assises, longueur des blocs, tons), les glyphes du bandeau, la place de la niche ou du conduit."),
   variant: choiceParam("Forme", VARIANTS, "Plein, avec une niche de 0,6 \xD7 1,2 m, ou avec un conduit vertical o\xF9 passe un tuyau de cuivre."),
@@ -3404,7 +3362,7 @@ var params5 = {
   width: numberParam("Largeur", 2, 1, 4, "Largeur du module (2 m sur la grille du Complexe).", { step: 0.5, unit: "m" }),
   curve: numberParam("Cintrage", 0, 0, 20, "Rayon de la salle ronde o\xF9 le mur s'inscrit, face vers le centre ; 0 = droit.", { step: 0.5, unit: "m" }),
   lining: choiceParam("Parement", LININGS, "Pierre nue, ou doublage de plaques de cuivre rivet\xE9es (salle de la Cassette)."),
-  glyphs: choiceParam("Glyphes", GLYPHS3, "Le bandeau de glyphes : allum\xE9, en veille (lueur faible) ou \xE9teint."),
+  glyphs: choiceParam("Glyphes", GLYPHS2, "Le bandeau de glyphes : allum\xE9, en veille (lueur faible) ou \xE9teint."),
   glow: glowParam("Couleur des glyphes (ambre partout ; cyan pr\xE8s des artefacts ; rouge en alerte)."),
   stone: stoneParam("Pierre du mur.", { only: ["blackBasalt", "smoked"] })
 };
@@ -3466,7 +3424,7 @@ function create6(given = {}) {
   const masonryRng = createRng(p.seed * 104729 + 71);
   const glyphRng = createRng(p.seed * 15485863 + 3);
   const W4 = p.width, H2 = p.height;
-  const front = DEPTH2 / 2;
+  const front = DEPTH / 2;
   const curved = p.curve > 0;
   const copper = p.lining === "copper";
   const holes = [];
@@ -3481,9 +3439,9 @@ function create6(given = {}) {
   const masonry = buildMasonry(masonryRng, {
     width: W4,
     height: H2,
-    depth: DEPTH2,
+    depth: DEPTH,
     holes,
-    band: BAND2,
+    band: BAND,
     split: curved ? 0.5 : Infinity,
     facing: !copper
   });
@@ -3518,7 +3476,7 @@ function create6(given = {}) {
       }
       return list;
     };
-    const rows = [[0, BAND2.y0], [BAND2.y1, Math.min(H2, BAND2.y1 + 2.2)], [Math.min(H2, BAND2.y1 + 2.2), H2]].filter(([a, b]) => b - a > 0.2);
+    const rows = [[0, BAND.y0], [BAND.y1, Math.min(H2, BAND.y1 + 2.2)], [Math.min(H2, BAND.y1 + 2.2), H2]].filter(([a, b]) => b - a > 0.2);
     const plates = (a, b, ya, yb) => {
       const n = Math.max(1, Math.round((b - a) / 1));
       for (let k = 0; k < n; k++) {
@@ -3542,7 +3500,7 @@ function create6(given = {}) {
   }
   let bandSpans = [[-W4 / 2, W4 / 2]];
   for (const h of holes) {
-    const y = (BAND2.y0 + BAND2.y1) / 2;
+    const y = (BAND.y0 + BAND.y1) / 2;
     if (y < h.y0 || y > h.y1) continue;
     bandSpans = bandSpans.flatMap(([a, b]) => h.x1 <= a || h.x0 >= b ? [[a, b]] : [...h.x0 > a ? [[a, h.x0]] : [], ...h.x1 < b ? [[h.x1, b]] : []]);
   }
@@ -3561,7 +3519,7 @@ function create6(given = {}) {
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
   if (glowParts.length) {
-    const glyphs = new THREE10.Mesh(bend(mergeToned(glowParts)), glowMaterial(p.glow, { level: LEVELS3[p.glyphs], id: 21 }));
+    const glyphs = new THREE10.Mesh(bend(mergeToned(glowParts)), glowMaterial(p.glow, { level: LEVELS2[p.glyphs], id: 21 }));
     glyphs.name = "glyphs";
     group.add(glyphs);
   }
@@ -3587,17 +3545,17 @@ __export(rotunda_floor_exports, {
 });
 import * as THREE11 from "three";
 var THICK = 0.25;
-var MODELS2 = { rosette: "Rosace (Rotonde)", annular: "Anneaux de glyphes (Oracle)" };
+var MODELS = { rosette: "Rosace (Rotonde)", annular: "Anneaux de glyphes (Oracle)" };
 var WEARS = { new: "Neuve", worn: "Us\xE9e (passages vers les portes)" };
-var GLYPHS4 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS4 = { lit: 2, dim: 1, off: 0 };
+var GLYPHS3 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS3 = { lit: 2, dim: 1, off: 0 };
 var params6 = {
   seed: seedParam("Change le ton de chaque secteur, les fissures et \xE9caillures, les glyphes, les marques grav\xE9es de la rosace."),
-  model: choiceParam("Mod\xE8le", MODELS2, "Rosace de la Rotonde (couronnes de basalte, rosace de laiton \xE0 six fl\xE8ches) ou sol de l'Oracle (neuf anneaux de secteurs, glyphes radiaux, centre vide)."),
+  model: choiceParam("Mod\xE8le", MODELS, "Rosace de la Rotonde (couronnes de basalte, rosace de laiton \xE0 six fl\xE8ches) ou sol de l'Oracle (neuf anneaux de secteurs, glyphes radiaux, centre vide)."),
   radius: numberParam("Rayon", 7, 4, 12, "Rayon du sol (7 m pour la Rotonde, 10,2 m pour l'Oracle).", { step: 0.1, unit: "m" }),
   doors: { type: "int", default: 6, min: 0, max: 8, label: "Portes", description: "Rosace : nombre de fl\xE8ches grav\xE9es (et de passages us\xE9s), une par porte, r\xE9parties autour ; la premi\xE8re vers +z." },
   wear: choiceParam("Usure", WEARS, "Neuve, ou us\xE9e : les secteurs qui m\xE8nent aux portes plus clairs, \xE9caillures."),
-  glyphs: choiceParam("Glyphes", GLYPHS4, "Les glyphes du sol : allum\xE9s, en veille ou \xE9teints."),
+  glyphs: choiceParam("Glyphes", GLYPHS3, "Les glyphes du sol : allum\xE9s, en veille ou \xE9teints."),
   glow: glowParam("Couleur des glyphes (ambre ; cyan pr\xE8s des artefacts)."),
   stone: stoneParam("Pierre des secteurs.", { only: ["blackBasalt", "smoked"] })
 };
@@ -3772,7 +3730,7 @@ function create7(given = {}) {
   metal.receiveShadow = true;
   group.add(metal);
   if (glowParts.length) {
-    const glyphs = new THREE11.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS4[p.glyphs], id: 21 }));
+    const glyphs = new THREE11.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS3[p.glyphs], id: 21 }));
     glyphs.name = "glyphs";
     group.add(glyphs);
   }
@@ -3828,7 +3786,7 @@ __export(grating_walkway_exports, {
   tick: () => tick
 });
 import * as THREE12 from "three";
-var MODELS3 = { mezzanine: "Mezzanine (lisse simple, plinthe)", ring: "Anneau (double lisse)" };
+var MODELS2 = { mezzanine: "Mezzanine (lisse simple, plinthe)", ring: "Anneau (double lisse)" };
 var SHAPES2 = { straight: "Droite", arc: "En arc de cercle" };
 var BACKS = { wall: "Adoss\xE9e \xE0 un mur (consoles)", free: "Libre (piliers, garde-corps des deux c\xF4t\xE9s)" };
 var ENDS = { closed: "Garde-corps aux deux bouts", open: "Bouts ouverts (contre les murs)" };
@@ -3838,7 +3796,7 @@ var DECK = 0.06;
 var BAR = PX * 2;
 var params7 = {
   seed: seedParam("Change la patine barreau par barreau, une plaque remplac\xE9e, un barreau arrach\xE9, un poteau pench\xE9, le profil des consoles."),
-  model: choiceParam("Mod\xE8le", MODELS3, "Mezzanine (lisse simple, sous-lisse et plinthe : Archives, \xC9veil) ou anneau (double lisse : salle 6, C\u0153ur)."),
+  model: choiceParam("Mod\xE8le", MODELS2, "Mezzanine (lisse simple, sous-lisse et plinthe : Archives, \xC9veil) ou anneau (double lisse : salle 6, C\u0153ur)."),
   shape: choiceParam("Trac\xE9", SHAPES2, "Passerelle droite (le long d'un mur) ou en arc de cercle (balcon d'une salle ronde)."),
   back: choiceParam("Appui", BACKS, "Adoss\xE9e \xE0 un mur (c\xF4t\xE9 \u2212z, ou c\xF4t\xE9 ext\xE9rieur de l'arc) sur des consoles de pierre, ou libre sur des piliers."),
   length: numberParam("Longueur", 6, 2, 24, "Passerelle droite : longueur (18 m : mezzanine des Archives ; 12 m : galerie de l'\xC9veil).", { step: 0.5, unit: "m" }),
@@ -4331,8 +4289,8 @@ __export(glyph_column_exports, {
 import * as THREE13 from "three";
 var SHAPES3 = { square: "Pilier carr\xE9 \xE0 chanfreins", fluted: "Colonne cannel\xE9e", engaged: "Demi-colonne engag\xE9e", pilaster: "Pilastre" };
 var FIBERS = { none: "Sans fibre", cyan: "Fibre cyan" };
-var GLYPHS5 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS5 = { lit: 2, dim: 1, off: 0 };
+var GLYPHS4 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS4 = { lit: 2, dim: 1, off: 0 };
 var BASE = 0.4;
 var CAPITAL = 0.5;
 var params9 = {
@@ -4342,7 +4300,7 @@ var params9 = {
   diameter: numberParam("Largeur", 0.9, 0.6, 1.2, "Largeur du f\xFBt (diam\xE8tre, ou c\xF4t\xE9 du pilier carr\xE9).", { step: 0.05, unit: "m" }),
   flutes: { type: "int", default: 16, min: 8, max: 24, label: "Cannelures", description: "Nombre de cannelures d'une colonne ronde (16 aux Archives, 12 \xE0 la Rotonde, 20 \xE0 l'Oracle)." },
   fiber: choiceParam("Fibre", FIBERS, "Une rainure verticale d'un pixel o\xF9 court une fibre de lumi\xE8re cyan (Oracle)."),
-  glyphs: choiceParam("Glyphes", GLYPHS5, "La couronne de glyphes du chapiteau : allum\xE9e, en veille ou \xE9teinte."),
+  glyphs: choiceParam("Glyphes", GLYPHS4, "La couronne de glyphes du chapiteau : allum\xE9e, en veille ou \xE9teinte."),
   glow: glowParam("Couleur des glyphes."),
   stone: stoneParam("Pierre de la colonne.", { only: ["smoked", "blackBasalt"] })
 };
@@ -4411,7 +4369,7 @@ function create15(given = {}) {
   const glowParts = [];
   const addStone = (g, extra = 0) => stoneParts.push(withTone(g, (x, y) => toneAt(x, y) + extra));
   const ringYs = [H2 * shape.range(0.23, 0.26), H2 * shape.range(0.7, 0.74)];
-  const level = LEVELS5[p.glyphs];
+  const level = LEVELS4[p.glyphs];
   const glyphY = shaft1 + 0.12;
   const flatGlyphs = (length, x, z, rotY) => {
     const strip = glyphStrip(glyphRng, { length, rows: 2 });
@@ -4567,14 +4525,14 @@ __export(straight_stair_exports, {
   tick: () => tick
 });
 import * as THREE14 from "three";
-var MODELS4 = { grating: "Caillebotis (galeries)", stone: "Pierre (gradins)", service: "Service (fonte, raide)" };
+var MODELS3 = { grating: "Caillebotis (galeries)", stone: "Pierre (gradins)", service: "Service (fonte, raide)" };
 var RAILS = { both: "Des deux c\xF4t\xE9s", left: "\xC0 gauche", right: "\xC0 droite", none: "Aucune (entre deux murs)" };
 var RISE = 0.18;
 var GOING = { grating: 0.28, stone: 0.3, service: 0.22 };
 var RAIL_H2 = 0.9;
 var params10 = {
   seed: seedParam("Change les tons des marches, une plaque de marche remplac\xE9e, le pas des barreaux, un barreau tordu, l'usure des nez du bas."),
-  model: choiceParam("Mod\xE8le", MODELS4, "Caillebotis de bronze sur limons rivet\xE9s (galeries de E5, cabine de E10), marches pleines de pierre fum\xE9e, ou escalier de service de fonte, \xE9troit et raide (E7)."),
+  model: choiceParam("Mod\xE8le", MODELS3, "Caillebotis de bronze sur limons rivet\xE9s (galeries de E5, cabine de E10), marches pleines de pierre fum\xE9e, ou escalier de service de fonte, \xE9troit et raide (E7)."),
   height: numberParam("Hauteur", 3, 1, 6, "Hauteur d'arriv\xE9e (3 m : galerie de l'\xC9veil, 17 marches ; 3,5 m : cabine de la Porte, 20 marches).", { step: 0.1, unit: "m" }),
   width: numberParam("Largeur", 1, 0.8, 1.6, "Largeur des marches (le service est r\xE9duit \xE0 0,9 m au plus).", { step: 0.05, unit: "m" }),
   rails: choiceParam("Rampes", RAILS, "C\xF4t\xE9s qui ont une rampe (vu du bas, en montant) ; c\xF4t\xE9 mur, pas de rampe.", "both"),
@@ -5033,7 +4991,7 @@ __export(spiral_stair_exports, {
   tick: () => tick
 });
 import * as THREE16 from "three";
-var MODELS5 = { stone: "Pierre (Archives)", grating: "Caillebotis (salle 6, C\u0153ur)" };
+var MODELS4 = { stone: "Pierre (Archives)", grating: "Caillebotis (salle 6, C\u0153ur)" };
 var TURNS = { left: "Monte vers la gauche", right: "Monte vers la droite" };
 var R = 1.1;
 var CORE = 0.15;
@@ -5045,7 +5003,7 @@ var RAIL_H3 = 0.95;
 var GAP = THREE16.MathUtils.degToRad(26);
 var params12 = {
   seed: seedParam("Change les tons des marches, une marche \xE9corn\xE9e, le pas des barreaux (2 ou 3 marches), un barreau tordu ou manquant, les bagues du noyau et son pommeau."),
-  model: choiceParam("Mod\xE8le", MODELS5, "Marches de pierre fum\xE9e \xE0 nez de laiton (Archives), ou marches en caillebotis de bronze (salle 6, C\u0153ur)."),
+  model: choiceParam("Mod\xE8le", MODELS4, "Marches de pierre fum\xE9e \xE0 nez de laiton (Archives), ou marches en caillebotis de bronze (salle 6, C\u0153ur)."),
   height: numberParam("Hauteur", 3.4, 2, 6, "Hauteur du palier (3,4 m : mezzanine des Archives ; 4 m : balcons de la salle 6 et du C\u0153ur). Le nombre de marches en d\xE9coule (19 pour 3,4 m, 22 pour 4 m).", { step: 0.1, unit: "m" }),
   turn: choiceParam("Sens", TURNS, "En montant, l'escalier tourne vers la gauche (sens trigonom\xE9trique vu de dessus) ou vers la droite.")
 };
@@ -5293,7 +5251,7 @@ __export(stone_bench_exports, {
   tick: () => tick
 });
 import * as THREE17 from "three";
-var MODELS6 = {
+var MODELS5 = {
   sas: "Sas (2,2 m, accoudoirs, dossier sangl\xE9)",
   gallery: "Galerie (1,2 m, pieds de bronze)",
   meditation: "M\xE9ditation (1,6 m, coussin de cuir)",
@@ -5302,7 +5260,7 @@ var MODELS6 = {
 var SIZES = { sas: [2.2, 0.55, 0.45], gallery: [1.2, 0.4, 0.45], meditation: [1.6, 0.45, 0.4], maintenance: [1.2, 0.6, 0.45] };
 var params13 = {
   seed: seedParam("Change le d\xE9coupage de l'assise en blocs, l'angle \xE9corn\xE9, la place de l'usure, de la sangle et des taches."),
-  model: choiceParam("Mod\xE8le", MODELS6, "Banc du Sas, de galerie, de m\xE9ditation (Oracle) ou de maintenance (salle de l'\xC9veil)."),
+  model: choiceParam("Mod\xE8le", MODELS5, "Banc du Sas, de galerie, de m\xE9ditation (Oracle) ou de maintenance (salle de l'\xC9veil)."),
   stone: stoneParam("Pierre du banc.", { only: ["smoked", "blackBasalt"] })
 };
 var meta21 = {
@@ -5526,13 +5484,13 @@ __export(filament_lamp_exports, {
 });
 import * as THREE18 from "three";
 var MOUNTS = { hanging: "Suspendue (cha\xEEne)", wall: "Applique murale" };
-var STATES2 = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
+var STATES = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
 var HALOS = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var BASE2 = { lit: 2, dim: 1, off: 0 };
 var params14 = {
   seed: seedParam("Change le galbe de la cage, un barreau tordu ou manquant, le ton du bronze, le rythme du scintillement."),
   mount: choiceParam("Pose", MOUNTS, "Suspendue \xE0 une cha\xEEne (Sas), ou applique sur une console murale (Galerie, une par trav\xE9e)."),
-  state: choiceParam("\xC9tat", STATES2, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte (verre ambre sombre)."),
+  state: choiceParam("\xC9tat", STATES, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte (verre ambre sombre)."),
   glow: glowParam("Couleur du filament."),
   halo: choiceParam("Halo", HALOS, "\xC9claire le d\xE9cor autour d'elle dans le noir (lumi\xE8re de halo : 12 pour toute la sc\xE8ne)."),
   height: numberParam("Hauteur", 2.6, 1.2, 12, "Hauteur de l'ampoule au-dessus du sol (2,6 m pour une applique de Galerie).", { step: 0.1, unit: "m" }),
@@ -5728,17 +5686,17 @@ __export(hoist_gantry_exports, {
   tick: () => tick
 });
 import * as THREE19 from "three";
-var MODELS7 = { gantry: "Portique roulant (3,2 m)", "beam-hoist": "Palan sur poutre-rail", crane: "Pont roulant" };
+var MODELS6 = { gantry: "Portique roulant (3,2 m)", "beam-hoist": "Palan sur poutre-rail", crane: "Pont roulant" };
 var LOADS = { none: "Rien", crate: "Caisse", ingots: "Lingots de cuivre", gear: "\xC9bauche de roue dent\xE9e" };
-var STATES3 = { idle: "Immobile", loop: "En boucle (le crochet monte, attend, redescend)" };
+var STATES2 = { idle: "Immobile", loop: "En boucle (le crochet monte, attend, redescend)" };
 var RAILS2 = { on: "Avec (tron\xE7on de poutre ou de rails)", off: "Sans (pos\xE9 sous ceux du monde)" };
 var params15 = {
   seed: seedParam("Change l'usure, la place de repos du chariot et du crochet (un peu autour des r\xE9glages), la plaque de charge, la boucle de la cha\xEEne de commande."),
-  model: choiceParam("Mod\xE8le", MODELS7, "Portique de l'Atelier sur roulettes, palan qui roule sous une poutre-rail, ou pont roulant sur deux rails (salle de la Porte)."),
+  model: choiceParam("Mod\xE8le", MODELS6, "Portique de l'Atelier sur roulettes, palan qui roule sous une poutre-rail, ou pont roulant sur deux rails (salle de la Porte)."),
   load: choiceParam("Charge", LOADS, "Ce qui pend au crochet.", "crate"),
   lift: numberParam("Crochet", 0.4, 0, 1, "Hauteur du crochet : 0 en bas (la charge fr\xF4le le sol), 1 tout en haut. Pilotable : userData.hoist.setLift(v), liftTo(v).", { step: 0.05 }),
   trolley: numberParam("Chariot", 0.5, 0, 1, "Place du chariot le long de la poutre (0 \xE0 1). Pilotable : setTrolley(v), trolleyTo(v).", { step: 0.05 }),
-  state: choiceParam("\xC9tat", STATES3, "Immobile, ou en boucle : le crochet monte en 4 s, attend 2 s, redescend en 4 s."),
+  state: choiceParam("\xC9tat", STATES2, "Immobile, ou en boucle : le crochet monte en 4 s, attend 2 s, redescend en 4 s."),
   span: numberParam("Port\xE9e", 10, 6, 18, "Pont roulant : \xE9cart entre les deux rails (17,4 m dans la salle de la Porte).", { step: 0.2, unit: "m" }),
   railHeight: numberParam("Hauteur du rail", 5, 2.5, 14, "Palan sur poutre : dessus de l'aile basse de la poutre-rail (poutre rivet\xE9e \xE0 5,0 m : 5,07) ; pont roulant : dessus des rails (10 m dans la salle de la Porte). Le portique a sa propre hauteur (3,8 m).", { step: 0.1, unit: "m" }),
   rails: choiceParam("Poutre ou rails", RAILS2, "Palan sur poutre et pont roulant : dessiner le tron\xE7on de poutre-rail ou les rails (vitrine), ou non (le monde pose les siens).")
@@ -5815,7 +5773,7 @@ var HOOK = 1;
 var WHEEL = 2;
 var ROLLERS = 3;
 var LINKS = 7;
-var FIXED = 255;
+var FIXED2 = 255;
 function link(a, b, w, k) {
   const g = beam(a, b, w, w * 0.5, k % 2 ? Math.PI / 4 : -Math.PI / 4);
   g.setIndex(Array.from(g.index.array.slice(0, 24)));
@@ -5855,7 +5813,7 @@ function create25(given = {}) {
   const iron = [];
   const load = [];
   const rivets = [];
-  const add = (list, g, part = FIXED) => list.push([g, part]);
+  const add = (list, g, part = FIXED2) => list.push([g, part]);
   const fixedBronze = [], fixedIron = [];
   const wear = rng.range(-0.06, 0.06);
   let running, travel, chainTopOffset, wheelR = 0, feet = [];
@@ -6053,7 +6011,7 @@ function create25(given = {}) {
     for (const s of [-1, 1]) add(iron, withTone(buildBlock([0.012, w.r * 0.35, w.r * 0.35], [x + s * (w.width / 2 + 6e-3), y + w.r * 0.45, z]), 0.4), w.part);
   }
   if (rivets.length) fixedBronze.push(buildQuads(rivets));
-  const order = (fixed, list) => [...fixed.map((g) => [g, FIXED]), ...list.slice().sort((a, b) => a[1] - b[1])];
+  const order = (fixed, list) => [...fixed.map((g) => [g, FIXED2]), ...list.slice().sort((a, b) => a[1] - b[1])];
   const count = LINKS + nLinks;
   const group = new THREE19.Group();
   group.name = meta25.name;
@@ -8687,27 +8645,27 @@ __export(gallery_bay_exports, {
   tick: () => tick
 });
 import * as THREE25 from "three";
-var DEPTH3 = 0.6;
+var DEPTH2 = 0.6;
 var LENGTH = 4;
-var BAND3 = { y0: 1, y1: 1.25 };
+var BAND2 = { y0: 1, y1: 1.25 };
 var DOOR = 2;
-var MODELS8 = {
+var MODELS7 = {
   gallery: { label: "Galerie (4 \xD7 6 m, vo\xFBte en berceau)", width: 4, spring: 4, trays: [3.3, 3.7], band: true },
   link: { label: "Couloir de liaison (3 \xD7 4,5 m, basalte nu)", width: 3, spring: 3, trays: [2.6], band: false }
 };
 var PARTS = { section: "Trav\xE9e en coupe (maquette)", bay: "Trav\xE9e enti\xE8re", wall: "Un mur", vault: "La vo\xFBte" };
 var OPENINGS2 = { none: "Mur plein", door: "Baie de porte au milieu" };
 var GRIMES = { clean: "Propre", dusty: "Poussi\xE9reuse", stained: "Tach\xE9e (coulures, suie)" };
-var GLYPHS6 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS6 = { lit: 2, dim: 1, off: 0 };
+var GLYPHS5 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS5 = { lit: 2, dim: 1, off: 0 };
 var params23 = {
   seed: seedParam("Change l'appareil des murs et de la vo\xFBte, les glyphes du bandeau, le trac\xE9 des c\xE2bles, la place des coulures et des \xE9caillures."),
-  model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS8).map(([k, v]) => [k, v.label])), "Trav\xE9e de la Grande Galerie, ou module de couloir de liaison (plus \xE9troit, plus bas, sans bandeau)."),
+  model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS7).map(([k, v]) => [k, v.label])), "Trav\xE9e de la Grande Galerie, ou module de couloir de liaison (plus \xE9troit, plus bas, sans bandeau)."),
   part: choiceParam("Partie", PARTS, "La trav\xE9e en coupe (mur du fond et demi-vo\xFBte, pour voir l'int\xE9rieur), la trav\xE9e enti\xE8re, un mur seul (origine au pied du mur, face vers +z) ou la vo\xFBte seule : les mondes posent murs et vo\xFBte \xE0 part pour la vue en coupe."),
   opening: choiceParam("Baie", OPENINGS2, "Mur plein, ou perc\xE9 au milieu d'une baie de 2 m o\xF9 se pose une porte d'\xE9tude (galerie seulement ; dans la trav\xE9e enti\xE8re, sur le mur du fond)."),
   rib: choiceParam("Nervure", { start: "Au bout \u2212x du mur", end: "Au bout +x du mur" }, "Mur seul : de quel bout du mur monte la nervure (un mur pos\xE9 en face d'un autre la prend \xE0 l'autre bout, pour retomber sous le m\xEAme arc)."),
   grime: choiceParam("Salissure", GRIMES, "Propre, poussi\xE9reuse (poussi\xE8re claire au pied, \xE9caillures) ou tach\xE9e (coulures noires sous les goulottes, suie)."),
-  glyphs: choiceParam("Glyphes", GLYPHS6, "Le bandeau de glyphes de la galerie : allum\xE9, en veille ou \xE9teint."),
+  glyphs: choiceParam("Glyphes", GLYPHS5, "Le bandeau de glyphes de la galerie : allum\xE9, en veille ou \xE9teint."),
   glow: glowParam("Couleur des glyphes (ambre partout ; rouge en alerte)."),
   stone: stoneParam("Pierre des murs et de la vo\xFBte.", { only: ["blackBasalt", "smoked"] })
 };
@@ -8772,7 +8730,7 @@ var meta59 = {
 };
 function create59(given = {}) {
   const p = resolveParams(meta59.params, given);
-  const spec = MODELS8[p.model];
+  const spec = MODELS7[p.model];
   const stone = STONES[p.stone];
   const W4 = spec.width;
   const R3 = W4 / 2;
@@ -8785,14 +8743,14 @@ function create59(given = {}) {
     const rng = createRng(seed * 7919 + 17);
     const masonryRng = createRng(seed * 104729 + 71);
     const glyphRng = createRng(seed * 15485863 + 3);
-    const front2 = DEPTH3 / 2;
+    const front2 = DEPTH2 / 2;
     const holes = withDoor ? [{ x0: -DOOR / 2, x1: DOOR / 2, y0: 0, y1: spring }] : [];
     const masonry = buildMasonry(masonryRng, {
       width: LENGTH,
       height: spring,
-      depth: DEPTH3,
+      depth: DEPTH2,
       holes,
-      band: spec.band ? BAND3 : null,
+      band: spec.band ? BAND2 : null,
       course: [0.42, 0.62]
     });
     const stones = [...masonry.parts];
@@ -8894,11 +8852,11 @@ function create59(given = {}) {
   } else if (p.part === "vault") {
     buildVault();
   } else if (p.part === "section") {
-    buildWall(p.seed, door, new THREE25.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH3 / 2)));
+    buildWall(p.seed, door, new THREE25.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH2 / 2)));
     buildVault(true);
   } else {
-    buildWall(p.seed, door, new THREE25.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH3 / 2)));
-    const back = new THREE25.Matrix4().makeTranslation(0, 0, R3 + DEPTH3 / 2).multiply(new THREE25.Matrix4().makeRotationY(Math.PI));
+    buildWall(p.seed, door, new THREE25.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH2 / 2)));
+    const back = new THREE25.Matrix4().makeTranslation(0, 0, R3 + DEPTH2 / 2).multiply(new THREE25.Matrix4().makeRotationY(Math.PI));
     buildWall(p.seed + 1, false, back, 1);
     buildVault();
   }
@@ -8910,7 +8868,7 @@ function create59(given = {}) {
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
   if (glowParts.length) {
-    const glyphs = new THREE25.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS6[p.glyphs], id: 21 }));
+    const glyphs = new THREE25.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS5[p.glyphs], id: 21 }));
     glyphs.name = "glyphs";
     group.add(glyphs);
   }
@@ -8921,7 +8879,7 @@ function create59(given = {}) {
     metal.receiveShadow = true;
     group.add(metal);
   }
-  const front = DEPTH3 / 2;
+  const front = DEPTH2 / 2;
   group.userData.asset = { id: meta59.id, params: p };
   group.userData.bay = {
     length: LENGTH,
@@ -8949,24 +8907,24 @@ __export(observation_window_exports, {
   tick: () => tick
 });
 import * as THREE26 from "three";
-var DEPTH4 = 0.6;
-var BAND4 = { y0: 1, y1: 1.25 };
-var MODELS9 = {
+var DEPTH3 = 0.6;
+var BAND3 = { y0: 1, y1: 1.25 };
+var MODELS8 = {
   standard: { label: "Fen\xEAtre d'observation (1,2 \xD7 0,8 m)", w: 1.2, h: 0.8, sill: 1.4, module: 2, panes: 1, band: true },
   cabin: { label: "Fen\xEAtre de cabine (4,0 \xD7 1,5 m)", w: 4, h: 1.5, sill: 1, module: 5, panes: 3, band: false }
 };
 var SHUTTERS = { open: "Volets ouverts", half: "Volets mi-clos", closed: "Volets ferm\xE9s", cycle: "S'ouvrent et se ferment en boucle" };
 var CLOSED = { open: 0, half: 0.5, closed: 1, cycle: 0 };
 var BACKLIGHTS = { off: "Salle sombre derri\xE8re", amber: "Lueur ambre des consoles" };
-var GLYPHS7 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
-var LEVELS7 = { lit: 2, dim: 1, off: 0 };
+var GLYPHS6 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
+var LEVELS6 = { lit: 2, dim: 1, off: 0 };
 var SLIDE = 1.2;
 var params24 = {
   seed: seedParam("Change l'appareil du mur, les glyphes du bandeau, les tons du cadre, le reflet du verre, l'usure du laiton."),
-  model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS9).map(([k, v]) => [k, v.label])), "Fen\xEAtre d'observation de la galerie (1,2 \xD7 0,8 m) ou grande fen\xEAtre de la cabine de contr\xF4le (4,0 \xD7 1,5 m, trois vitres)."),
+  model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS8).map(([k, v]) => [k, v.label])), "Fen\xEAtre d'observation de la galerie (1,2 \xD7 0,8 m) ou grande fen\xEAtre de la cabine de contr\xF4le (4,0 \xD7 1,5 m, trois vitres)."),
   shutters: choiceParam("Volets", SHUTTERS, "Volets de laiton ouverts, mi-clos ou ferm\xE9s, ou qui coulissent en boucle (pour les regarder). Pilotable : group.userData.window."),
   backlight: choiceParam("Derri\xE8re", BACKLIGHTS, "La salle derri\xE8re le verre : sombre, ou \xE9clair\xE9e par la lueur ambre de ses consoles."),
-  glyphs: choiceParam("Glyphes", GLYPHS7, "Le bandeau de glyphes du pan de mur (fen\xEAtre d'observation) : allum\xE9, en veille ou \xE9teint."),
+  glyphs: choiceParam("Glyphes", GLYPHS6, "Le bandeau de glyphes du pan de mur (fen\xEAtre d'observation) : allum\xE9, en veille ou \xE9teint."),
   height: numberParam("Hauteur du mur", 4, 3, 8, "Hauteur du pan de mur autour de la fen\xEAtre (4 m dans la galerie, 3 m pour la cabine).", { step: 0.5, unit: "m" }),
   stone: stoneParam("Pierre du mur.", { only: ["blackBasalt", "smoked"] })
 };
@@ -9025,7 +8983,7 @@ var meta60 = {
 };
 function create60(given = {}) {
   const p = resolveParams(meta60.params, given);
-  const spec = MODELS9[p.model];
+  const spec = MODELS8[p.model];
   const stone = STONES[p.stone];
   const rng = createRng(p.seed * 7919 + 17);
   const masonryRng = createRng(p.seed * 104729 + 71);
@@ -9033,14 +8991,14 @@ function create60(given = {}) {
   const W4 = spec.module;
   const H2 = Math.max(p.height, spec.sill + spec.h + 0.8);
   const ow = spec.w, oh = spec.h, y0 = spec.sill, y1 = spec.sill + spec.h;
-  const front = DEPTH4 / 2;
+  const front = DEPTH3 / 2;
   const frame = 0.1;
   const holes = [{ x0: -ow / 2 - frame, x1: ow / 2 + frame, y0: y0 - frame, y1: y1 + frame }];
-  const masonry = buildMasonry(masonryRng, { width: W4, height: H2, depth: DEPTH4, holes, band: spec.band ? BAND4 : null });
+  const masonry = buildMasonry(masonryRng, { width: W4, height: H2, depth: DEPTH3, holes, band: spec.band ? BAND3 : null });
   const stoneParts = masonry.parts;
-  stoneParts.push(withTone(buildBlock([ow + frame * 2 + 0.24, 0.12, DEPTH4 + 0.14], [0, y0 - frame - 0.06, 0.07]), (x, y, z, nx, ny) => ny > 0.5 ? 0.2 - 0.12 * Math.max(0, 1 - Math.abs(x) / (ow / 2)) : 0.04));
-  for (const s of [-1, 1]) stoneParts.push(withTone(buildBlock([0.02, oh + frame * 2, DEPTH4], [s * (ow / 2 + frame - 0.01), (y0 + y1) / 2, 0]), -0.3));
-  stoneParts.push(withTone(buildBlock([ow + frame * 2, 0.02, DEPTH4], [0, y1 + frame - 0.01, 0]), -0.35));
+  stoneParts.push(withTone(buildBlock([ow + frame * 2 + 0.24, 0.12, DEPTH3 + 0.14], [0, y0 - frame - 0.06, 0.07]), (x, y, z, nx, ny) => ny > 0.5 ? 0.2 - 0.12 * Math.max(0, 1 - Math.abs(x) / (ow / 2)) : 0.04));
+  for (const s of [-1, 1]) stoneParts.push(withTone(buildBlock([0.02, oh + frame * 2, DEPTH3], [s * (ow / 2 + frame - 0.01), (y0 + y1) / 2, 0]), -0.3));
+  stoneParts.push(withTone(buildBlock([ow + frame * 2, 0.02, DEPTH3], [0, y1 + frame - 0.01, 0]), -0.35));
   const fixed = [];
   const fz = front + 0.03;
   const bar = (w, h, x, y, z = fz, d = 0.08, tone = 0) => fixed.push(withTone(buildBlock([w, h, d], [x, y, z]), tone));
@@ -9083,7 +9041,7 @@ function create60(given = {}) {
   const { geometry: metalGeometry, partOf } = mergeParts([...fixed.map((g) => [g, 255]), ...leaves]);
   const lit5 = p.backlight === "amber";
   const glassRamp = lit5 ? GLOWS.amber.ramp : GLASSES.smoky.ramp;
-  const glyphColor = GLOWS.amber.ramp[LEVELS7[p.glyphs]];
+  const glyphColor = GLOWS.amber.ramp[LEVELS6[p.glyphs]];
   const shadeRamp = [glassRamp[lit5 ? 1 : 0], glassRamp[lit5 ? 2 : 1], lit5 ? GLOWS.amber.ramp[3] : GLASSES.clear.ramp[3], glyphColor];
   const glowParts = [];
   const cover3 = (g, value) => {
@@ -9188,15 +9146,15 @@ __export(filament_chandelier_exports, {
   tick: () => tick
 });
 import * as THREE27 from "three";
-var MODELS10 = { lantern: "Lanterne (Archives)", rotunda: "Grand lustre (Rotonde)", vaultRing: "Anneau de vo\xFBte (Oracle)" };
-var STATES4 = { lit: "Allum\xE9", dim: "En veille", off: "\xC9teint" };
+var MODELS9 = { lantern: "Lanterne (Archives)", rotunda: "Grand lustre (Rotonde)", vaultRing: "Anneau de vo\xFBte (Oracle)" };
+var STATES3 = { lit: "Allum\xE9", dim: "En veille", off: "\xC9teint" };
 var HALOS2 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var BASE3 = { lit: 2, dim: 1, off: 0 };
 var REACH = { lantern: 3.5, rotunda: 6.5, vaultRing: 4.5 };
 var params25 = {
   seed: seedParam("Change les ampoules faibles ou mortes, le rythme des scintillements, la l\xE9g\xE8re g\xEEte du cercle, les tons du bronze."),
-  model: choiceParam("Mod\xE8le", MODELS10, "Lanterne \xE0 6 ampoules et coupelle de verre, grand lustre de 3 m \xE0 24 ampoules, ou anneau de vo\xFBte \xE0 12 ampoules."),
-  state: choiceParam("\xC9tat", STATES4, "Allum\xE9 (scintillement lent), en veille (lueur faible) ou \xE9teint."),
+  model: choiceParam("Mod\xE8le", MODELS9, "Lanterne \xE0 6 ampoules et coupelle de verre, grand lustre de 3 m \xE0 24 ampoules, ou anneau de vo\xFBte \xE0 12 ampoules."),
+  state: choiceParam("\xC9tat", STATES3, "Allum\xE9 (scintillement lent), en veille (lueur faible) ou \xE9teint."),
   glow: glowParam("Couleur des filaments."),
   halo: choiceParam("Halo", HALOS2, "\xC9claire le d\xE9cor autour de lui dans le noir (lumi\xE8re de halo : 12 pour toute la sc\xE8ne)."),
   height: numberParam("Hauteur", 3, 2, 12, "Hauteur du cercle d'ampoules au-dessus du sol.", { step: 0.1, unit: "m" }),
@@ -9387,7 +9345,7 @@ __export(glyph_plaque_exports, {
   tick: () => tick
 });
 import * as THREE28 from "three";
-var MODELS11 = {
+var MODELS10 = {
   inscription: "Inscription (1,2 \xD7 0,8 m)",
   direction: "Direction (fl\xE8che et num\xE9ro de salle)",
   dedication: "D\xE9dicace (inclin\xE9e, au sol)",
@@ -9397,7 +9355,7 @@ var SIZES2 = { inscription: [1.2, 0.8], direction: [0.6, 0.3], dedication: [1, 0
 var ARROWS = { right: "Vers la droite", left: "Vers la gauche", none: "Sans fl\xE8che" };
 var params26 = {
   seed: seedParam("Change le texte en glyphes et la longueur des lignes, l'usure, le plot qui manque."),
-  model: choiceParam("Mod\xE8le", MODELS11, "Plaque d'inscription du Sas, de direction (galerie), de d\xE9dicace (Oracle) ou d'avertissement (C\u0153ur)."),
+  model: choiceParam("Mod\xE8le", MODELS10, "Plaque d'inscription du Sas, de direction (galerie), de d\xE9dicace (Oracle) ou d'avertissement (C\u0153ur)."),
   room: numberParam("Salle", 1, 1, 10, "Plaque de direction : num\xE9ro de la salle d'\xE9tude (traits : couch\xE9 = 5, debout = 1).", { step: 1 }),
   arrow: choiceParam("Fl\xE8che", ARROWS, "Plaque de direction : sens de la fl\xE8che."),
   height: numberParam("Hauteur", 1.6, 0.3, 4, "Plaques murales : hauteur du centre de la plaque.", { step: 0.05, unit: "m" })
@@ -9564,7 +9522,7 @@ __export(complex_cart_exports, {
   tick: () => tick
 });
 import * as THREE29 from "three";
-var MODELS12 = {
+var MODELS11 = {
   cassettes: "\xC0 cassettes (Archives, 3 plateaux)",
   instruments: "D'instruments (Galerie, 2 plateaux)",
   heavy: "\xC0 pi\xE8ces lourdes (Atelier, madriers, timon)"
@@ -9577,11 +9535,11 @@ var SIZES3 = {
   heavy: { L: 1.8, D: 0.8, r: 0.2, shelves: [0.58] }
 };
 var COLORS = ["amber", "cyan", "green", "red"];
-var FIXED2 = 255;
+var FIXED3 = 255;
 var DRAWBAR = 6;
 var params27 = {
   seed: seedParam("Change la charge (piles, rang\xE9es, couleurs des tranches, objets pos\xE9s), l'orientation des roulettes, l'usure, la place du timon."),
-  model: choiceParam("Mod\xE8le", MODELS12, "Chariot \xE0 cassettes des Archives, chariot d'instruments de la Galerie, ou chariot \xE0 pi\xE8ces lourdes de l'Atelier."),
+  model: choiceParam("Mod\xE8le", MODELS11, "Chariot \xE0 cassettes des Archives, chariot d'instruments de la Galerie, ou chariot \xE0 pi\xE8ces lourdes de l'Atelier."),
   load: choiceParam("Charge", LOADS2, "Plateaux pleins, \xE0 moiti\xE9 pleins, ou vides."),
   drawbar: choiceParam("Timon", DRAWBARS, "Chariot lourd : timon baiss\xE9, pos\xE9 au sol devant le chariot, ou relev\xE9 contre le plateau.")
 };
@@ -9687,24 +9645,24 @@ function create63(given = {}) {
     const top = shelves[shelves.length - 1] + 0.05;
     const xEnd = L2 / 2 - 0.03, zEnd = D2 / 2 - 0.03;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      metal.push([withTone(beam([sx * xEnd, bottom, sz * zEnd], [sx * xEnd, top, sz * zEnd], PX * 0.7, PX * 0.7), sx < 0 ? 0 : -0.06), FIXED2]);
+      metal.push([withTone(beam([sx * xEnd, bottom, sz * zEnd], [sx * xEnd, top, sz * zEnd], PX * 0.7, PX * 0.7), sx < 0 ? 0 : -0.06), FIXED3]);
     }
     shelves.forEach((y, i) => {
       const t = rng.range(-0.08, 0.06) - 0.05 * i;
-      metal.push([withTone(buildBlock([L2 - 0.02, 0.025, D2 - 0.02], [0, y - 0.0125, 0]), (x, yy, z, nx, ny) => t + (ny > 0.5 ? -0.12 : 0)), FIXED2]);
-      for (const sz of [-1, 1]) metal.push([withTone(buildBlock([L2 - 0.02, 0.04, PX * 0.35], [0, y + 0.02, sz * (D2 / 2 - 0.015)]), t + 0.12), FIXED2]);
-      for (const sx of [-1, 1]) metal.push([withTone(buildBlock([PX * 0.35, 0.04, D2 - 0.02], [sx * (L2 / 2 - 0.015), y + 0.02, 0]), t + 0.12), FIXED2]);
+      metal.push([withTone(buildBlock([L2 - 0.02, 0.025, D2 - 0.02], [0, y - 0.0125, 0]), (x, yy, z, nx, ny) => t + (ny > 0.5 ? -0.12 : 0)), FIXED3]);
+      for (const sz of [-1, 1]) metal.push([withTone(buildBlock([L2 - 0.02, 0.04, PX * 0.35], [0, y + 0.02, sz * (D2 / 2 - 0.015)]), t + 0.12), FIXED3]);
+      for (const sx of [-1, 1]) metal.push([withTone(buildBlock([PX * 0.35, 0.04, D2 - 0.02], [sx * (L2 / 2 - 0.015), y + 0.02, 0]), t + 0.12), FIXED3]);
     });
     const hx = -L2 / 2 - 0.07;
     for (const sz of [-1, 1]) {
-      metal.push([withTone(beam([-xEnd, top - 0.03, sz * (zEnd - 0.04)], [hx, S.handle, sz * (zEnd - 0.04)], PX * 0.55, PX * 0.55), 0.2), FIXED2]);
+      metal.push([withTone(beam([-xEnd, top - 0.03, sz * (zEnd - 0.04)], [hx, S.handle, sz * (zEnd - 0.04)], PX * 0.55, PX * 0.55), 0.2), FIXED3]);
     }
     const bar = plain(new THREE29.CylinderGeometry(0.022, 0.022, D2 - 0.02, 8)).rotateX(Math.PI / 2).translate(hx, S.handle, 0);
-    metal.push([withTone(bar, (x, y) => y > S.handle ? 0.45 : 0.3), FIXED2]);
+    metal.push([withTone(bar, (x, y) => y > S.handle ? 0.45 : 0.3), FIXED3]);
     const axleY = r;
     for (const sz of [-1, 1]) {
       const A = new THREE29.Vector3(-xEnd + 0.05, axleY, sz * (zEnd - 0.01));
-      metal.push([withTone(buildBlock([0.06, bottom - axleY + 0.01, 0.015], [A.x, (bottom + axleY) / 2, A.z - sz * (w / 2 + 0.012)]), -0.1), FIXED2]);
+      metal.push([withTone(buildBlock([0.06, bottom - axleY + 0.01, 0.015], [A.x, (bottom + axleY) / 2, A.z - sz * (w / 2 + 0.012)]), -0.1), FIXED3]);
       addWheel(A, r, w, sz < 0 ? 0 : 1);
     }
     [-1, 1].forEach((sz, k) => {
@@ -9712,7 +9670,7 @@ function create63(given = {}) {
       const trail = 0.045;
       const A = new THREE29.Vector3(pivot.x - trail, axleY, pivot.z);
       const part = 4 + k;
-      metal.push([withTone(buildBlock([0.08, 0.015, 0.08], [pivot.x, pivot.y + 75e-4, pivot.z]), 0.05), FIXED2]);
+      metal.push([withTone(buildBlock([0.08, 0.015, 0.08], [pivot.x, pivot.y + 75e-4, pivot.z]), 0.05), FIXED3]);
       metal.push([withTone(plain(new THREE29.CylinderGeometry(0.014, 0.014, 0.04, 6)).translate(pivot.x, pivot.y - 0.02, pivot.z), 0.2), part]);
       metal.push([withTone(buildBlock([0.07, 0.014, w + 0.04], [pivot.x - trail / 2, pivot.y - 0.045, pivot.z]), -0.05), part]);
       for (const s of [-1, 1]) {
@@ -9728,7 +9686,7 @@ function create63(given = {}) {
     if (!fill) return;
     const { L: L2, D: D2, shelves } = S;
     const CL = 0.18, CW = 0.1, CT = 0.024;
-    const body = (size, at, tone) => metal.push([withTone(buildBlock(size, at), tone), FIXED2]);
+    const body = (size, at, tone) => metal.push([withTone(buildBlock(size, at), tone), FIXED3]);
     const slice = (quad, color) => glow.push(withShade(buildQuads([quad]), color, 4));
     const topY = shelves[shelves.length - 1];
     for (const sz of [-1, 1]) {
@@ -9768,7 +9726,7 @@ function create63(given = {}) {
     if (!fill) return;
     const { L: L2, D: D2, shelves } = S;
     const top = shelves[1], low = shelves[0];
-    const add = (g, tone) => metal.push([withTone(g, tone), FIXED2]);
+    const add = (g, tone) => metal.push([withTone(g, tone), FIXED3]);
     const coil = (x, y, z, R3) => {
       const g = plain(new THREE29.TorusGeometry(R3, 0.024, 4, 12)).rotateX(Math.PI / 2).translate(x, y + 0.024, z);
       add(g, (xx, yy) => -0.62 + (yy > y + 0.03 ? 0.12 : 0));
@@ -9804,11 +9762,11 @@ function create63(given = {}) {
     const deck = S.shelves[0];
     const w = 0.08;
     const axleX = L2 / 2 - 0.32;
-    for (const sz of [-1, 1]) metal.push([withTone(buildBlock([L2 - 0.1, 0.1, 0.08], [0, deck - 0.11, sz * (D2 / 2 - 0.14)]), -0.05), FIXED2]);
-    for (const x of [-L2 / 2 + 0.1, 0, L2 / 2 - 0.1]) metal.push([withTone(buildBlock([0.08, 0.06, D2 - 0.2], [x, deck - 0.09, 0]), -0.15), FIXED2]);
+    for (const sz of [-1, 1]) metal.push([withTone(buildBlock([L2 - 0.1, 0.1, 0.08], [0, deck - 0.11, sz * (D2 / 2 - 0.14)]), -0.05), FIXED3]);
+    for (const x of [-L2 / 2 + 0.1, 0, L2 / 2 - 0.1]) metal.push([withTone(buildBlock([0.08, 0.06, D2 - 0.2], [x, deck - 0.09, 0]), -0.15), FIXED3]);
     for (const sx of [-1, 1]) {
-      metal.push([withTone(beam([sx * axleX, r, -D2 / 2 - 0.02], [sx * axleX, r, D2 / 2 + 0.02], 0.04, 0.04), -0.2), FIXED2]);
-      for (const sz of [-1, 1]) metal.push([withTone(buildBlock([0.1, deck - 0.16 - r + 0.02, 0.05], [sx * axleX, (deck - 0.16 + r) / 2, sz * (D2 / 2 - 0.14)]), -0.1), FIXED2]);
+      metal.push([withTone(beam([sx * axleX, r, -D2 / 2 - 0.02], [sx * axleX, r, D2 / 2 + 0.02], 0.04, 0.04), -0.2), FIXED3]);
+      for (const sz of [-1, 1]) metal.push([withTone(buildBlock([0.1, deck - 0.16 - r + 0.02, 0.05], [sx * axleX, (deck - 0.16 + r) / 2, sz * (D2 / 2 - 0.14)]), -0.1), FIXED3]);
     }
     const planks = 6;
     const pw = D2 / planks;
@@ -9817,14 +9775,14 @@ function create63(given = {}) {
       const z = -D2 / 2 + (i + 0.5) * pw;
       const len = L2 - (rng.chance(0.3) ? rng.range(0.02, 0.06) : 0);
       const t = (i % 2 ? 0.12 : -0.08) + rng.range(-0.05, 0.05) + wear;
-      wood.push([withTone(buildBlock([len, 0.06, pw - 6e-3], [rng.range(-0.01, 0.01), deck - 0.03, z]), (x, y, zz, nx, ny) => t + (ny > 0.5 ? 0 : -0.15)), FIXED2]);
+      wood.push([withTone(buildBlock([len, 0.06, pw - 6e-3], [rng.range(-0.01, 0.01), deck - 0.03, z]), (x, y, zz, nx, ny) => t + (ny > 0.5 ? 0 : -0.15)), FIXED3]);
     }
     const joints = [];
     for (let i = 1; i < planks; i++) joints.push({ position: [0, deck + 15e-4, -D2 / 2 + i * pw], size: [L2 - 0.04, PX * 0.3], normal: [0, 1, 0], tone: -0.8 });
-    wood.push([buildQuads(joints), FIXED2]);
+    wood.push([buildQuads(joints), FIXED3]);
     for (const x of [-L2 / 2 + 0.16, L2 / 2 - 0.16]) {
-      metal.push([withTone(buildBlock([0.06, 0.012, D2 + 0.02], [x, deck + 6e-3, 0]), 0.15), FIXED2]);
-      for (let i = 0; i < planks; i++) metal.push([withTone(buildBlock([PX * 0.45, 8e-3, PX * 0.45], [x, deck + 0.016, -D2 / 2 + (i + 0.5) * pw]), 0.45), FIXED2]);
+      metal.push([withTone(buildBlock([0.06, 0.012, D2 + 0.02], [x, deck + 6e-3, 0]), 0.15), FIXED3]);
+      for (let i = 0; i < planks; i++) metal.push([withTone(buildBlock([PX * 0.45, 8e-3, PX * 0.45], [x, deck + 0.016, -D2 / 2 + (i + 0.5) * pw]), 0.45), FIXED3]);
     }
     let part = 0;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) addWheel(new THREE29.Vector3(sx * axleX, r, sz * (D2 / 2 + 0.07)), r, w, part++, 6);
@@ -9841,7 +9799,7 @@ function create63(given = {}) {
     heavyTip.set(pivot.x + length, pivot.y, 0);
     if (!fill) return;
     const ix = rng.range(0.1, 0.35), iz = rng.range(-0.15, 0.15);
-    const ingot = (x, y, z, yaw) => metal.push([withTone(buildBlock([0.3, 0.07, 0.11], [x, y + 0.035, z], [0, yaw, 0], { taper: 0.2 }), (xx, yy, zz, nx, ny) => ny > 0.5 ? 0.25 : 0.05), FIXED2]);
+    const ingot = (x, y, z, yaw) => metal.push([withTone(buildBlock([0.3, 0.07, 0.11], [x, y + 0.035, z], [0, yaw, 0], { taper: 0.2 }), (xx, yy, zz, nx, ny) => ny > 0.5 ? 0.25 : 0.05), FIXED3]);
     const layers = fill === 1 ? 3 : 2;
     for (let l = 0; l < layers; l++) {
       const n = 3 - l;
@@ -9849,15 +9807,15 @@ function create63(given = {}) {
     }
     const gx = rng.range(0.5, 0.62), gz = rng.range(-0.18, 0.18);
     const blank = plain(new THREE29.CylinderGeometry(0.2, 0.2, 0.06, 14));
-    metal.push([withTone(blank.translate(gx, deck + 0.03, gz), (x, y, z) => y > deck + 0.05 ? Math.hypot(x - gx, z - gz) < 0.06 ? 0.4 : 0.15 : -0.1), FIXED2]);
+    metal.push([withTone(blank.translate(gx, deck + 0.03, gz), (x, y, z) => y > deck + 0.05 ? Math.hypot(x - gx, z - gz) < 0.06 ? 0.4 : 0.15 : -0.1), FIXED3]);
     if (fill === 1) {
       const cx = rng.range(-0.55, -0.35), cz = rng.range(-0.08, 0.08), yaw = rng.range(-0.15, 0.15);
       const size = [0.6, 0.45, 0.48];
-      wood.push([withTone(buildBlock(size, [cx, deck + size[1] / 2, cz], [0, yaw, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0.15 : 0.02), FIXED2]);
+      wood.push([withTone(buildBlock(size, [cx, deck + size[1] / 2, cz], [0, yaw, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0.15 : 0.02), FIXED3]);
       for (const t of [-0.18, 0.18]) {
         const band = buildBlock([0.045, size[1] + 0.012, size[2] + 0.012], [t, 0, 0]);
         band.rotateY(yaw).translate(cx, deck + size[1] / 2, cz);
-        metal.push([withTone(band, 0.1), FIXED2]);
+        metal.push([withTone(band, 0.1), FIXED3]);
       }
     }
   }
@@ -9881,7 +9839,7 @@ function create63(given = {}) {
   }
   if (glow.length) {
     const colors = p.model === "cassettes" ? COLORS.map((c) => [DATA_GLOWS[c], 2]) : [["amber", 2]];
-    const glowMesh = new THREE29.Mesh(mergeParts(glow.map((g) => [g, FIXED2])).geometry, glowMixMaterial(colors, { id: 40 }));
+    const glowMesh = new THREE29.Mesh(mergeParts(glow.map((g) => [g, FIXED3])).geometry, glowMixMaterial(colors, { id: 40 }));
     glowMesh.name = "lights";
     group.add(glowMesh);
   }
@@ -9942,11 +9900,11 @@ __export(lever_desk_exports, {
   tick: () => tick
 });
 import * as THREE30 from "three";
-var MODELS13 = { check: "V\xE9rification (Sas)", guard: "Poste de garde (galerie)", reader: "Lecteur d'\xE9tude (salle 2)" };
+var MODELS12 = { check: "V\xE9rification (Sas)", guard: "Poste de garde (galerie)", reader: "Lecteur d'\xE9tude (salle 2)" };
 var CASSETTE = { empty: "Fente vide", loaded: "Cassette engag\xE9e (lueur cyan)" };
 var params28 = {
   seed: seedParam("Change les leviers abaiss\xE9s, les aiguilles, les glyphes de la plaque, la page du registre, l'usure."),
-  model: choiceParam("Mod\xE8le", MODELS13, "Pupitre de v\xE9rification du Sas, poste de garde de la galerie, ou lecteur de cassette de la salle 2."),
+  model: choiceParam("Mod\xE8le", MODELS12, "Pupitre de v\xE9rification du Sas, poste de garde de la galerie, ou lecteur de cassette de la salle 2."),
   lights: numberParam("Salles ouvertes", 3, 0, 10, "Poste de garde : nombre de voyants ambre allum\xE9s (un par salle d'\xE9tude ouverte).", { step: 1 }),
   cassette: choiceParam("Cassette", CASSETTE, "Lecteur : fente vide, ou cassette engag\xE9e (la fente luit en cyan).")
 };
@@ -10244,7 +10202,7 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
   const rng = createRng(seed * 6007 + 313);
   const asleep = state === "asleep";
   const glyphs = asleep ? "dim" : "lit";
-  const kit = new InteriorKit(), ceiling = new InteriorKit(), group = new THREE31.Group(), gates = [];
+  const kit = new InteriorKit(), ceiling = new InteriorKit(), group = new THREE31.Group();
   group.name = { gallery: GALLERY, rotunda: ROTUNDA, corridor: CORRIDOR }[id].name;
   const objects = [];
   const turnY = new THREE31.Vector3(0, 1, 0);
@@ -10355,7 +10313,6 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
       group.add(door);
       {
         const gate = door.userData.door;
-        gates.push(door);
         colliders.add(w.x, bayZ(d.bay), 0.3, 0.7, () => gate.blocking);
       }
       objects.push(door);
@@ -10444,7 +10401,8 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
         seed: seed * 23 + i * 41,
         model: south ? "double" : "link",
         height: ROT_H,
-        state: south ? "open" : "closed",
+        state: "closed",
+        number: [0, 7, 9, 10, 8, 6][i] || 1,
         glyphs
       });
       door.position.set(ROTUNDA.x + Math.sin(az) * DOOR_R, 0, ROTUNDA.z + Math.cos(az) * DOOR_R);
@@ -10452,7 +10410,6 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
       cutObject2(door);
       group.add(door);
       objects.push(door);
-      if (!south) gates.push(door);
       counts.doors += 1;
     }
     kit.model(
@@ -10499,6 +10456,17 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
     );
     ceiling.place("cupola", ROTUNDA.x, ROTUNDA.z, 0, ROT_H);
   }
+  for (const z of id === "corridor" ? [-12, -20] : id === "gallery" ? [-20, -68] : []) {
+    const door = create5({ model: "double", height: z === -68 ? ROT_H : 5.7, state: "closed", seed });
+    door.position.set(AXIS, 0, z);
+    cutObject2(door);
+    group.add(door);
+    objects.push(door);
+    counts.doors++;
+    box3(AXIS - 1.77, z, 0.27, 0.3);
+    box3(AXIS + 1.77, z, 0.27, 0.3);
+    colliders.add(AXIS, z, 1.5, 0.3, () => door.userData.door.blocking);
+  }
   kit.build();
   group.add(kit.group);
   ceiling.build();
@@ -10506,13 +10474,7 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
     group,
     ceiling: ceiling.group,
     stats: () => kit.stats(),
-    update(target, dt) {
-      for (const obj of gates) {
-        const gate = obj.userData.door;
-        const near = Math.hypot(target.x - obj.position.x, target.z - obj.position.z) < 2.45;
-        if (gate.openness !== Number(near))
-          gate.setOpen(THREE31.MathUtils.clamp(gate.openness + (near ? 1 : -1) * dt * 4, 0, 1));
-      }
+    update() {
       kit.update();
     },
     dispose() {
@@ -10891,7 +10853,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
         light(0, 0, 3.8, "#62eeff", 5, 0.8);
       } else {
         const emergency = put(complex_door_exports, 0, -7.2, { model: "emergency", height: wallH, state: "closed" });
-        gates.push({ v: -7.2, door: emergency.userData.door });
+        gates.push({ v: -7.2, door: emergency.userData.door, internal: true });
         counts.doors++;
         cutObject2(emergency);
         for (const sign of sides) wall(sign * 1.1, -9.6, -sign * half, 4.8, 5.5);
@@ -11050,10 +11012,11 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
     },
     update(target, dt) {
       const u = localX(target.x, target.z), v = localZ(target.x, target.z);
-      for (const { door, v: at } of gates) {
+      for (const { door, v: at, internal } of gates) {
+        if (!internal) continue;
         const near = Math.abs(u) < 2 && Math.abs(v - at) < 2.45;
         if (door.openness !== Number(near))
-          door.setOpen(THREE32.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt * 4, 0, 1));
+          door.setOpen(THREE32.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt / door.duration, 0, 1));
       }
       if (group.visible) {
         kit.update();
@@ -11925,7 +11888,7 @@ __export(parts_shelf_exports, {
   tick: () => tick
 });
 import * as THREE38 from "three";
-var MODELS14 = {
+var MODELS13 = {
   parts: "Pi\xE8ces d\xE9tach\xE9es (Atelier, 2 m)",
   prints: "Tirages (salle 2, 0,9 m)",
   standards: "Armoire d'\xE9talons (kit d'\xE9tude)"
@@ -11936,7 +11899,7 @@ var PRINT = { ramp: ["#5a3418", "#b06a28", "#d8c9a0", "#f1e7c8"], ink: "#3a2412"
 var GLASS = { ramp: ["#3a4a4e", "#6c8888", "#a9c8c4", "#dcf4f0"], ink: "#1c2628" };
 var params35 = {
   seed: seedParam("Change les bacs tir\xE9s ou manquants et leur contenu, les piles de cadres, les rangs de poids et de diapasons, les tons du bois."),
-  model: choiceParam("Mod\xE8le", MODELS14, "Grande \xE9tag\xE8re \xE0 bacs de l'Atelier, \xE9tag\xE8re de tirages encadr\xE9s, ou armoire vitr\xE9e d'\xE9talons."),
+  model: choiceParam("Mod\xE8le", MODELS13, "Grande \xE9tag\xE8re \xE0 bacs de l'Atelier, \xE9tag\xE8re de tirages encadr\xE9s, ou armoire vitr\xE9e d'\xE9talons."),
   fill: choiceParam("Garni", FILLS, "Tout est en place, une partie a servi, ou presque tout a \xE9t\xE9 pris."),
   door: choiceParam("Porte", DOORS, "Armoire d'\xE9talons : porte vitr\xE9e ferm\xE9e ou ouverte (userData.shelf.setDoor).")
 };
@@ -12311,16 +12274,16 @@ __export(articulated_lamp_exports, {
 import * as THREE39 from "three";
 var KINDS3 = { reading: "Lecture (cloche ambre, 3 segments)", workshop: "Atelier (c\xF4ne noir, contrepoids)" };
 var MOUNTS2 = { desk: "Pos\xE9e sur un socle", clamp: "Serr\xE9e par un \xE9tau (bord de table)", hanging: "Suspendue sous une tige" };
-var STATES5 = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
+var STATES4 = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
 var HALOS3 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var BASE4 = { lit: 2, dim: 1, off: 0 };
-var FIXED3 = 255;
+var FIXED4 = 255;
 var PALE = { ramp: ["#4a3f22", "#a08c4a", "#f2e2a0", "#fff8dc"], light: "#ffe9a8" };
 var params36 = {
   seed: seedParam("Change la pose du bras (angles des articulations), son orientation, la patine, le rythme du scintillement."),
   kind: choiceParam("Mod\xE8le", KINDS3, "Lampe de lecture des Archives (3 segments, cloche ambre) ou lampe d'atelier (2 bras, contrepoids, c\xF4ne noir)."),
   mount: choiceParam("Pose", MOUNTS2, "Sur un socle, serr\xE9e par un \xE9tau au bord d'une table (origine au ras du plateau), ou suspendue sous une tige (au-dessus du catalogue)."),
-  state: choiceParam("\xC9tat", STATES5, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte."),
+  state: choiceParam("\xC9tat", STATES4, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte."),
   halo: choiceParam("Halo", HALOS3, "\xC9claire le d\xE9cor autour d'elle dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne)."),
   height: numberParam("Hauteur", 1.8, 1, 4, "Lampe suspendue : hauteur du point d'attache du bras au-dessus du sol (la tige monte au-dessus).", { step: 0.1, unit: "m" }),
   chain: numberParam("Tige", 1, 0.2, 4, "Lampe suspendue : longueur de la tige jusqu'au plafond.", { step: 0.1, unit: "m" })
@@ -12396,18 +12359,18 @@ function create72(given = {}) {
   const rod = PX * (reading ? 0.6 : 0.75);
   let p0y;
   if (p.mount === "clamp") {
-    metal.push([withTone(buildBlock([0.07, 0.04, 0.1], [0, 0.02, -0.04]), 0.05), FIXED3]);
-    metal.push([withTone(buildBlock([0.07, 0.17, 0.04], [0, -0.045, 0.02]), -0.1), FIXED3]);
-    metal.push([withTone(buildBlock([0.07, 0.03, 0.08], [0, -0.115, -0.02]), -0.05), FIXED3]);
-    metal.push([withTone(beam([0, -0.17, -0.04], [0, -0.1, -0.04], PX * 0.5, PX * 0.5), 0.3), FIXED3]);
-    metal.push([withTone(beam([-0.04, -0.17, -0.04], [0.04, -0.17, -0.04], PX * 0.5, PX * 0.5), 0.2), FIXED3]);
+    metal.push([withTone(buildBlock([0.07, 0.04, 0.1], [0, 0.02, -0.04]), 0.05), FIXED4]);
+    metal.push([withTone(buildBlock([0.07, 0.17, 0.04], [0, -0.045, 0.02]), -0.1), FIXED4]);
+    metal.push([withTone(buildBlock([0.07, 0.03, 0.08], [0, -0.115, -0.02]), -0.05), FIXED4]);
+    metal.push([withTone(beam([0, -0.17, -0.04], [0, -0.1, -0.04], PX * 0.5, PX * 0.5), 0.3), FIXED4]);
+    metal.push([withTone(beam([-0.04, -0.17, -0.04], [0.04, -0.17, -0.04], PX * 0.5, PX * 0.5), 0.2), FIXED4]);
     p0y = 0.07;
-    metal.push([withTone(buildBlock([0.05, 0.04, 0.05], [0, 0.055, -0.04]), 0.15), FIXED3]);
+    metal.push([withTone(buildBlock([0.05, 0.04, 0.05], [0, 0.055, -0.04]), 0.15), FIXED4]);
   } else if (hanging) {
     p0y = 0;
   } else {
     const r = reading ? 0.075 : 0.11;
-    metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.022], [r * 0.6, 0.04], [0.02, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.1), FIXED3]);
+    metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.022], [r * 0.6, 0.04], [0.02, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.1), FIXED4]);
     p0y = 0.06;
   }
   const P = [new THREE39.Vector3(0, p0y, 0)];
@@ -12453,9 +12416,9 @@ function create72(given = {}) {
     lightLocal.set(0, y + 0.18, 0);
   }
   if (hanging) {
-    metal.push([withTone(beam([0, 0.04, 0], [0, p.chain, 0], PX * 0.6, PX * 0.6), 0.05), FIXED3]);
-    metal.push([withTone(buildLathe([[0, p.chain], [0.08, p.chain], [0.08, p.chain + 0.03], [0, p.chain + 0.04]], { segments: 8, facets: true }), 0.1), FIXED3]);
-    metal.push([withTone(buildBlock([0.06, 0.05, 0.06], [0, 0.03, 0]), 0.15), FIXED3]);
+    metal.push([withTone(beam([0, 0.04, 0], [0, p.chain, 0], PX * 0.6, PX * 0.6), 0.05), FIXED4]);
+    metal.push([withTone(buildLathe([[0, p.chain], [0.08, p.chain], [0.08, p.chain + 0.03], [0, p.chain + 0.04]], { segments: 8, facets: true }), 0.1), FIXED4]);
+    metal.push([withTone(buildBlock([0.06, 0.05, 0.06], [0, 0.03, 0]), 0.15), FIXED4]);
   }
   const group = new THREE39.Group();
   group.name = meta72.name;
@@ -13388,7 +13351,7 @@ __export(coffered_vault_exports, {
 import * as THREE43 from "three";
 var SIZE2 = 2;
 var HEIGHT = 0.6;
-var DEPTH5 = 0.4;
+var DEPTH4 = 0.4;
 var DISPLAYS = { inspect: "Retourn\xE9e (pour la regarder)", ceiling: "Au plafond" };
 var HOOKS = { hook: "Avec crochet de lampe", none: "Sans crochet" };
 var params39 = {
@@ -13448,32 +13411,32 @@ function create75(given = {}) {
   const half2 = (SIZE2 - PX) / 2;
   const rib = 0.1;
   const cell = (SIZE2 - PX - rib * 4) / 2;
-  const sootIn = (y) => -0.28 * THREE43.MathUtils.smoothstep(y, 0.05, DEPTH5);
+  const sootIn = (y) => -0.28 * THREE43.MathUtils.smoothstep(y, 0.05, DEPTH4);
   const stoneParts = [];
   const add = (g, tone = 0) => stoneParts.push(withTone(g, (x, y) => tone + sootIn(y)));
-  add(buildBlock([half2 * 2, HEIGHT - DEPTH5, half2 * 2], [0, DEPTH5 + (HEIGHT - DEPTH5) / 2, 0]));
-  add(buildBlock([half2 * 2, DEPTH5, rib], [0, DEPTH5 / 2, -half2 + rib / 2]));
-  add(buildBlock([half2 * 2, DEPTH5, rib], [0, DEPTH5 / 2, half2 - rib / 2]));
-  add(buildBlock([rib, DEPTH5, half2 * 2 - rib * 2], [-half2 + rib / 2, DEPTH5 / 2, 0]));
-  add(buildBlock([rib, DEPTH5, half2 * 2 - rib * 2], [half2 - rib / 2, DEPTH5 / 2, 0]));
-  add(buildBlock([rib * 2, DEPTH5, half2 * 2 - rib * 2], [0, DEPTH5 / 2, 0]));
-  add(buildBlock([cell, DEPTH5, rib * 2], [-(rib + cell / 2), DEPTH5 / 2, 0]));
-  add(buildBlock([cell, DEPTH5, rib * 2], [rib + cell / 2, DEPTH5 / 2, 0]));
+  add(buildBlock([half2 * 2, HEIGHT - DEPTH4, half2 * 2], [0, DEPTH4 + (HEIGHT - DEPTH4) / 2, 0]));
+  add(buildBlock([half2 * 2, DEPTH4, rib], [0, DEPTH4 / 2, -half2 + rib / 2]));
+  add(buildBlock([half2 * 2, DEPTH4, rib], [0, DEPTH4 / 2, half2 - rib / 2]));
+  add(buildBlock([rib, DEPTH4, half2 * 2 - rib * 2], [-half2 + rib / 2, DEPTH4 / 2, 0]));
+  add(buildBlock([rib, DEPTH4, half2 * 2 - rib * 2], [half2 - rib / 2, DEPTH4 / 2, 0]));
+  add(buildBlock([rib * 2, DEPTH4, half2 * 2 - rib * 2], [0, DEPTH4 / 2, 0]));
+  add(buildBlock([cell, DEPTH4, rib * 2], [-(rib + cell / 2), DEPTH4 / 2, 0]));
+  add(buildBlock([cell, DEPTH4, rib * 2], [rib + cell / 2, DEPTH4 / 2, 0]));
   const bronzeParts = [];
   const step = 0.07;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const cx = sx * (rib + cell / 2), cz = sz * (rib + cell / 2);
       const tone = shape.range(-0.08, 0.06);
-      const y0 = DEPTH5 * 0.55;
+      const y0 = DEPTH4 * 0.55;
       const inner = cell - step * 2;
-      add(buildBlock([cell, DEPTH5 - y0, step], [cx, (y0 + DEPTH5) / 2, cz - cell / 2 + step / 2]), tone);
-      add(buildBlock([cell, DEPTH5 - y0, step], [cx, (y0 + DEPTH5) / 2, cz + cell / 2 - step / 2]), tone);
-      add(buildBlock([step, DEPTH5 - y0, inner], [cx - cell / 2 + step / 2, (y0 + DEPTH5) / 2, cz]), tone);
-      add(buildBlock([step, DEPTH5 - y0, inner], [cx + cell / 2 - step / 2, (y0 + DEPTH5) / 2, cz]), tone);
+      add(buildBlock([cell, DEPTH4 - y0, step], [cx, (y0 + DEPTH4) / 2, cz - cell / 2 + step / 2]), tone);
+      add(buildBlock([cell, DEPTH4 - y0, step], [cx, (y0 + DEPTH4) / 2, cz + cell / 2 - step / 2]), tone);
+      add(buildBlock([step, DEPTH4 - y0, inner], [cx - cell / 2 + step / 2, (y0 + DEPTH4) / 2, cz]), tone);
+      add(buildBlock([step, DEPTH4 - y0, inner], [cx + cell / 2 - step / 2, (y0 + DEPTH4) / 2, cz]), tone);
       if (shape.chance(0.85)) {
         const ox = shape.chance(0.2) ? shape.range(-0.06, 0.06) : 0;
-        const boss = buildLathe([[0, DEPTH5 - 0.09], [0.05, DEPTH5 - 0.07], [0.08, DEPTH5 - 0.02], [0.08, DEPTH5], [0, DEPTH5]], { segments: 8, facets: true });
+        const boss = buildLathe([[0, DEPTH4 - 0.09], [0.05, DEPTH4 - 0.07], [0.08, DEPTH4 - 0.02], [0.08, DEPTH4], [0, DEPTH4]], { segments: 8, facets: true });
         boss.translate(cx + ox, 0, cz);
         bronzeParts.push(boss);
       }
@@ -13528,22 +13491,22 @@ var HALF = 2.25;
 var TOP2 = 3.65;
 var SILL = 0.2;
 var WALL = 6;
-var DEPTH6 = 0.6;
-var BAND5 = { y0: 1, y1: 1.25 };
+var DEPTH5 = 0.6;
+var BAND4 = { y0: 1, y1: 1.25 };
 var BLADES = 12;
 var RING = 12;
 var LOCK0 = 13;
-var FIXED4 = 255;
+var FIXED5 = 255;
 var OPEN_ANGLE = -54 * DEG;
 var RING_TURN = 15 * DEG;
 var LOCK_TRAVEL = 0.6;
 var OPEN_TIME = 5.2;
 var CLOSE_TIME = 3.2;
-var STATES6 = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
+var STATES5 = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
 var WEAR = { patinated: "Patin\xE9e", heavy: "Tr\xE8s us\xE9e (suie, lames ternies)" };
 var params40 = {
   seed: seedParam("Change les glyphes des lames et des voussoirs, l'ordre et le sens de la cascade, l'appareil du mur, les tons des lames et des pierres."),
-  state: choiceParam("\xC9tat", STATES6, "Ferm\xE9e (glyphes \xE9teints, m\xE9daillon qui respire), ouverte (lames repli\xE9es en couronne), ou en boucle pour regarder la s\xE9quence. Pilotable : group.userData.door."),
+  state: choiceParam("\xC9tat", STATES5, "Ferm\xE9e (glyphes \xE9teints, m\xE9daillon qui respire), ouverte (lames repli\xE9es en couronne), ou en boucle pour regarder la s\xE9quence. Pilotable : group.userData.door."),
   glow: glowParam("Couleur des glyphes et du m\xE9daillon.", { only: ["amber", "cyan"] }),
   wear: choiceParam("Usure", WEAR, "Patin\xE9e, ou tr\xE8s us\xE9e : plus de suie sur le mur et le cadre, lames plus ternies et in\xE9gales."),
   wall: choiceParam("Mur", { on: "Avec son pan de mur (6 m)", off: "Cadre seul" }, "La porte livr\xE9e avec son pan de mur de 6 m, ou le seul bloc du cadre (pour l'encastrer ailleurs)."),
@@ -13614,7 +13577,7 @@ function create76(given = {}) {
   const glyphRng = createRng(p.seed * 15485863 + 11);
   const heavy = p.wear === "heavy";
   const H2 = Math.max(p.height, TOP2 + 0.35);
-  const front = DEPTH6 / 2;
+  const front = DEPTH5 / 2;
   const sootAt = soot(H2 * 0.45, H2, heavy ? -0.38 : -0.24);
   const stoneParts = [];
   const metal = [];
@@ -13632,8 +13595,8 @@ function create76(given = {}) {
     const masonry = buildMasonry(masonryRng, {
       width: WALL,
       height: H2,
-      depth: DEPTH6,
-      band: BAND5,
+      depth: DEPTH5,
+      band: BAND4,
       soot: heavy ? -0.36 : -0.24,
       holes: [{ x0: -HALF, x1: HALF, y0: 0, y1: TOP2 }]
     });
@@ -13657,11 +13620,11 @@ function create76(given = {}) {
   }
   hole.closePath();
   shape.holes.push(hole);
-  const frame = plain(new THREE44.ExtrudeGeometry(shape, { depth: DEPTH6, bevelEnabled: false, curveSegments: 1 }));
-  frame.translate(0, 0, -DEPTH6 / 2);
+  const frame = plain(new THREE44.ExtrudeGeometry(shape, { depth: DEPTH5, bevelEnabled: false, curveSegments: 1 }));
+  frame.translate(0, 0, -DEPTH5 / 2);
   stoneParts.push(withTone(frame, (x, y) => 0.02 + sootAt(x, y)));
   const chord = Math.sqrt(R_RING * R_RING - (CY - SILL) ** 2);
-  stoneParts.push(withTone(buildBlock([chord * 2 + 0.06, SILL + 0.01, DEPTH6 + PX * 2], [0, (SILL + 0.01) / 2, 0]), (x, y, z, nx, ny) => ny > 0.9 ? 0.16 - 0.1 * Math.min(1, Math.abs(x) / chord) : 0.04));
+  stoneParts.push(withTone(buildBlock([chord * 2 + 0.06, SILL + 0.01, DEPTH5 + PX * 2], [0, (SILL + 0.01) / 2, 0]), (x, y, z, nx, ny) => ny > 0.9 ? 0.16 - 0.1 * Math.min(1, Math.abs(x) / chord) : 0.04));
   const VOUSSOIRS = 16;
   for (let i = 0; i < VOUSSOIRS; i++) {
     const span = Math.PI * 2 / VOUSSOIRS;
@@ -13679,23 +13642,23 @@ function create76(given = {}) {
     const [gx, gy] = polar((R_BAND + R_FRAME) / 2, mid);
     strip.translate(gx, gy + CY, front + 0.06);
     const order = Math.min(i, VOUSSOIRS - i);
-    addGlow(strip, FIXED4, "frame", order / (VOUSSOIRS / 2));
+    addGlow(strip, FIXED5, "frame", order / (VOUSSOIRS / 2));
   }
   if (p.wall === "on") {
     for (const s of [-1, 1]) {
       const strip = glyphStrip(glyphRng, { length: WALL / 2 - HALF - 0.16, rows: 2 });
       strip.translate(s * (WALL / 2 + HALF) / 2, 1.1 - PX, bandFace);
-      addGlow(strip, FIXED4, "band", 0);
+      addGlow(strip, FIXED5, "band", 0);
     }
   }
   const band = arcBlock({ r0: R_RING, r1: R_BAND, a0: 0, a1: Math.PI * 2, z0: front - 0.04, z1: front + 0.03, segments: 40 });
   band.translate(0, CY, 0);
-  metal.push([withTone(band, 0.2), FIXED4]);
+  metal.push([withTone(band, 0.2), FIXED5]);
   for (let i = 0; i < 24; i++) {
     const a = i / 24 * Math.PI * 2 + Math.PI / 24;
     const [x, y] = polar((R_RING + R_BAND) / 2, a);
     if (y + CY < 0.05) continue;
-    metal.push([withTone(buildBlock([PX, PX, PX], [x, y + CY, front + 0.03 + PX / 2]), 0.3), FIXED4]);
+    metal.push([withTone(buildBlock([PX, PX, PX], [x, y + CY, front + 0.03 + PX / 2]), 0.3), FIXED5]);
   }
   const SEG = 24;
   for (const [z0, z1] of [[0.09, 0.22], [-0.22, -0.09]]) {
@@ -13728,7 +13691,7 @@ function create76(given = {}) {
     const head = new THREE44.Vector3(0, CY, z + 0.01).addScaledVector(dir, R_OPEN - 0.14);
     metal.push([withTone(buildBlock([0.14, 0.14, 0.08], [head.x, head.y, head.z]), 0.22), LOCK0 + m]);
     const box3 = new THREE44.Vector3(0, CY, front + 0.05).addScaledVector(dir, (R_RING + R_BAND) / 2);
-    metal.push([withTone(beam(box3.clone().addScaledVector(dir, -0.09), box3.clone().addScaledVector(dir, 0.09), 0.2, 0.06, 0, new THREE44.Vector3(0, 0, 1)), 0), FIXED4]);
+    metal.push([withTone(beam(box3.clone().addScaledVector(dir, -0.09), box3.clone().addScaledVector(dir, 0.09), 0.2, 0.06, 0, new THREE44.Vector3(0, 0, 1)), 0), FIXED5]);
     locks.push(dir);
   }
   const bladeOutline = [polar(1.62, -18 * DEG), polar(1.62, 0), polar(1.62, 18 * DEG), polar(0.14, 100 * DEG), polar(0.1, 40 * DEG)];
@@ -13909,12 +13872,12 @@ __export(vent_grate_exports, {
   tick: () => tick
 });
 import * as THREE45 from "three";
-var MODELS15 = { wall: "Grille murale (0,8 m)", floor: "Caillebotis droit (2 \xD7 2 m)", "floor-curved": "Caillebotis courbe (anneau)" };
+var MODELS14 = { wall: "Grille murale (0,8 m)", floor: "Caillebotis droit (2 \xD7 2 m)", "floor-curved": "Caillebotis courbe (anneau)" };
 var LIGHTS = { on: "Allum\xE9e", standby: "En veille", off: "\xC9teinte" };
-var LEVELS8 = { on: 2, standby: 1, off: 0 };
+var LEVELS7 = { on: 2, standby: 1, off: 0 };
 var params41 = {
   seed: seedParam("Change la patine barreau par barreau, les barreaux tordus ou noircis, le plot manquant."),
-  model: choiceParam("Mod\xE8le", MODELS15, "Grille d'a\xE9ration murale du Sas, ou caillebotis de sol du C\u0153ur (droit ou courbe)."),
+  model: choiceParam("Mod\xE8le", MODELS14, "Grille d'a\xE9ration murale du Sas, ou caillebotis de sol du C\u0153ur (droit ou courbe)."),
   light: choiceParam("Lueur derri\xE8re", LIGHTS, "La lueur vue au travers : allum\xE9e, en veille ou \xE9teinte (fond sombre)."),
   glow: glowParam("Couleur de la lueur : ambre (machines, Sas) ou cyan (fosse d'\xE9nergie du C\u0153ur).", { only: ["amber", "cyan"] }),
   height: numberParam("Hauteur", 0.6, 0.2, 3, "Grille murale : hauteur de son centre.", { step: 0.05, unit: "m" }),
@@ -14071,7 +14034,7 @@ function create77(given = {}) {
   metal.castShadow = true;
   metal.receiveShadow = true;
   group.add(metal);
-  const level = LEVELS8[p.light];
+  const level = LEVELS7[p.light];
   const glow = new THREE45.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level, id: 40 }));
   glow.name = "glow";
   if (level === 0) glow.visible = p.model === "wall";
@@ -14091,7 +14054,7 @@ __export(equipment_locker_exports, {
   tick: () => tick
 });
 import * as THREE46 from "three";
-var MODELS16 = { locker: "Casier (6 compartiments)", "fuse-box": "Armoire \xE0 fusibles (24 fusibles)" };
+var MODELS15 = { locker: "Casier (6 compartiments)", "fuse-box": "Armoire \xE0 fusibles (24 fusibles)" };
 var DOORS2 = { closed: "Ferm\xE9es", ajar: "Une entrouverte", open: "Toutes ouvertes" };
 var SWITCHES = { on: "Sous tension", off: "Coup\xE9e" };
 var SIZES5 = { locker: [1.8, 2.2, 0.4], "fuse-box": [0.8, 1.8, 0.3] };
@@ -14099,7 +14062,7 @@ var OILCLOTH = { ramp: ["#2a2117", "#4f3f2a", "#77623f", "#a08756"], ink: "#140f
 var PORCELAIN = { ramp: ["#4f4a44", "#8a8274", "#c4baa6", "#ebe2cf"], ink: "#24201b" };
 var params42 = {
   seed: seedParam("Change le mat\xE9riel rang\xE9 et les cases vides, les aiguilles, la patine, la porte entrouverte, les fusibles grill\xE9s."),
-  model: choiceParam("Mod\xE8le", MODELS16, "Casier d'\xE9quipement du Sas, ou armoire \xE0 fusibles de la salle du C\u0153ur."),
+  model: choiceParam("Mod\xE8le", MODELS15, "Casier d'\xE9quipement du Sas, ou armoire \xE0 fusibles de la salle du C\u0153ur."),
   doors: choiceParam("Portes", DOORS2, "Ferm\xE9es (par d\xE9faut), une entrouverte choisie par la graine, ou toutes ouvertes. Pilotable : group.userData.locker."),
   power: choiceParam("Levier de coupure", SWITCHES, "Armoire \xE0 fusibles : levier lev\xE9 (sous tension) ou abaiss\xE9 (coup\xE9e).")
 };
@@ -14317,16 +14280,16 @@ __export(travel_trunk_exports, {
 import * as THREE47 from "three";
 var SIZES6 = { standard: "Malle (0,80 m)", small: "Coffret (0,50 m)", large: "Grande malle (1,10 m)" };
 var DIMS = { small: [0.5, 0.32, 0.3], standard: [0.8, 0.5, 0.45], large: [1.1, 0.62, 0.6] };
-var STATES7 = { closed: "Ferm\xE9e", ajar: "Entrouverte", open: "Ouverte" };
+var STATES6 = { closed: "Ferm\xE9e", ajar: "Entrouverte", open: "Ouverte" };
 var OPENNESS = { closed: 0, ajar: 0.22, open: 1 };
 var CONTENTS = { cassettes: "Cassettes de verre", tools: "Outils (lampe, cl\xE9, toile)", empty: "Vide" };
 var OPEN_ANGLE2 = 110 * Math.PI / 180;
 var LID = 0;
-var FIXED5 = 255;
+var FIXED6 = 255;
 var OILCLOTH2 = { ramp: ["#2a2117", "#4f3f2a", "#77623f", "#a08756"], ink: "#140f0a" };
 var params43 = {
   seed: seedParam("Change les planches et leurs tons, l'usure, l'\xE9tiquette (place et glyphe), une sangle d\xE9tach\xE9e, ce qui manque dans le contenu."),
-  state: choiceParam("Couvercle", STATES7, "Ferm\xE9, entrouvert ou ouvert \xE0 110\xB0. Pilotable : group.userData.trunk.setOpen(t)."),
+  state: choiceParam("Couvercle", STATES6, "Ferm\xE9, entrouvert ou ouvert \xE0 110\xB0. Pilotable : group.userData.trunk.setOpen(t)."),
   size: choiceParam("Taille", SIZES6, "Coffret (0,50 \xD7 0,32 \xD7 0,30 m), malle (0,80 \xD7 0,50 \xD7 0,45 m) ou grande malle (1,10 \xD7 0,62 \xD7 0,60 m)."),
   content: choiceParam("Contenu", CONTENTS, "Ce qu'on voit quand elle est ouverte : des cassettes de verre rang\xE9es, des outils (lampe portative, cl\xE9, rouleau de toile), ou rien.")
 };
@@ -14404,15 +14367,15 @@ function create79(given = {}) {
     for (const side of [-1, 1]) {
       const front = buildBlock([W4, h, t], [0, y, side * (D2 / 2 - t / 2)]);
       const toneF = plankTone();
-      wood.push([withTone(front, (x, yy, z, nx, ny, nz) => toneF + inward(0, 0)(x, yy, z, nx, ny, nz)), FIXED5]);
+      wood.push([withTone(front, (x, yy, z, nx, ny, nz) => toneF + inward(0, 0)(x, yy, z, nx, ny, nz)), FIXED6]);
       const end = buildBlock([t, h, D2 - 2 * t], [side * (W4 / 2 - t / 2), y, 0]);
       const toneE = plankTone();
-      wood.push([withTone(end, (x, yy, z, nx, ny, nz) => toneE + inward(0, 0)(x, yy, z, nx, ny, nz)), FIXED5]);
+      wood.push([withTone(end, (x, yy, z, nx, ny, nz) => toneE + inward(0, 0)(x, yy, z, nx, ny, nz)), FIXED6]);
     }
   }
-  wood.push([withTone(buildBlock([W4 - 2 * t, 0.03, D2 - 2 * t], [0, 0.03, 0]), -0.48), FIXED5]);
+  wood.push([withTone(buildBlock([W4 - 2 * t, 0.03, D2 - 2 * t], [0, 0.03, 0]), -0.48), FIXED6]);
   const wall = -W4 / 2 + t + (W4 - 2 * t) * 0.32;
-  wood.push([withTone(buildBlock([0.02, bodyH * 0.55, D2 - 2 * t], [wall, 0.03 + bodyH * 0.275, 0]), -0.2), FIXED5]);
+  wood.push([withTone(buildBlock([0.02, bodyH * 0.55, D2 - 2 * t], [wall, 0.03 + bodyH * 0.275, 0]), -0.2), FIXED6]);
   const archY = (z) => bodyH + skirt + rise * (1 - (2 * z / D2) ** 2);
   for (const side of [-1, 1]) {
     wood.push([withTone(buildBlock([W4, skirt, t], [0, bodyH + skirt / 2, side * (D2 / 2 - t / 2)]), plankTone()), LID]);
@@ -14446,7 +14409,7 @@ function create79(given = {}) {
   }
   wood.push([withTone(buildBlock([W4 - 2 * t, 0.012, D2 - 2 * t], [0, bodyH + 8e-3, 0]), -0.45), LID]);
   const c = 0.06 * s;
-  const brass2 = (g, tone, part = FIXED5) => metal.push([withTone(g, tone), part]);
+  const brass2 = (g, tone, part = FIXED6) => metal.push([withTone(g, tone), part]);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       brass2(buildBlock([c + 0.012, c, c + 0.012], [sx * (W4 / 2 - c / 2 + 6e-3), c / 2, sz * (D2 / 2 - c / 2 + 6e-3)]), 0.12);
@@ -14531,18 +14494,18 @@ function create79(given = {}) {
         const z = -D2 / 2 + t + 0.01 + (r + 0.5) * ((D2 - 2 * t - 0.02) / rows);
         const stack = rng.int(1, 2);
         for (let k = 0; k < stack; k++) {
-          content.push([withTone(buildBlock([cw, 0.028, cd], [x, 0.045 + 0.014 + k * 0.03, z]), rng.range(-0.15, 0.15)), FIXED5]);
+          content.push([withTone(buildBlock([cw, 0.028, cd], [x, 0.045 + 0.014 + k * 0.03, z]), rng.range(-0.15, 0.15)), FIXED6]);
           brass2(buildBlock([cw * 0.4, 6e-3, PX * 0.8], [x, 0.045 + 0.03 + k * 0.03, z + cd / 2 - PX]), 0.2);
         }
       }
     }
-    for (let k = 0; k < 2; k++) content.push([withTone(buildBlock([0.03, 0.12 * s, cd], [-W4 / 2 + t + 0.03 + k * 0.045, 0.045 + 0.06 * s, 0]), 0.1 - k * 0.2), FIXED5]);
+    for (let k = 0; k < 2; k++) content.push([withTone(buildBlock([0.03, 0.12 * s, cd], [-W4 / 2 + t + 0.03 + k * 0.045, 0.045 + 0.06 * s, 0]), 0.1 - k * 0.2), FIXED6]);
   } else if (p.content === "tools") {
     contentRamp = OILCLOTH2;
     const roll = plain(new THREE47.CylinderGeometry(0.05 * s, 0.05 * s, (W4 / 2 - wall) * 0.8, 6));
     roll.rotateZ(Math.PI / 2);
     roll.translate((wall + W4 / 2) / 2, 0.045 + 0.05 * s, -D2 * 0.22);
-    content.push([withTone(roll, (x) => Math.abs(x - (wall + W4 / 2) / 2) % 0.12 < 0.02 ? -0.4 : 0), FIXED5]);
+    content.push([withTone(roll, (x) => Math.abs(x - (wall + W4 / 2) / 2) % 0.12 < 0.02 ? -0.4 : 0), FIXED6]);
     const lamp = plain(new THREE47.CylinderGeometry(0.022, 0.022, 0.2 * s, 6));
     lamp.rotateZ(Math.PI / 2);
     lamp.rotateY(rng.range(-0.4, 0.4));
@@ -14831,14 +14794,14 @@ __export(wheel_valve_exports, {
 });
 import * as THREE49 from "three";
 var SIZES8 = { wall: "Murale (\xD8 0,22 m)", giant: "G\xE9ante (roue de \xD8 0,9 m)" };
-var STATES8 = { still: "Immobile", cycle: "Tourne en boucle" };
+var STATES7 = { still: "Immobile", cycle: "Tourne en boucle" };
 var TURNS2 = 2;
 var NEEDLE = 2.2;
 var params45 = {
   seed: seedParam("Change l'angle de repos du volant, l'aiguille, l'usure de la poign\xE9e, le num\xE9ro de la plaque, les tons."),
   size: choiceParam("Taille", SIZES8, "Valve murale du Sas, ou valve g\xE9ante de la salle du C\u0153ur."),
   turn: numberParam("Ouverture", 0, 0, 1, "0 = ferm\xE9e, 1 = ouverte (deux tours de volant) ; l'aiguille du cadran suit.", { step: 0.05 }),
-  state: choiceParam("Mouvement", STATES8, "Immobile, ou s'ouvre et se ferme en boucle (pour la regarder)."),
+  state: choiceParam("Mouvement", STATES7, "Immobile, ou s'ouvre et se ferme en boucle (pour la regarder)."),
   height: numberParam("Hauteur", 1.2, 0.6, 3, "Valve murale : hauteur de l'axe du tuyau (commandes \xE0 1,10\u20131,30 m).", { step: 0.05, unit: "m" })
 };
 var meta81 = {
@@ -15073,12 +15036,12 @@ __export(hand_lamp_exports, {
 });
 import * as THREE50 from "three";
 var POSES2 = { standing: "Debout (lentille en haut)", lying: "Couch\xE9e au sol", hand: "En main (origine au manche)" };
-var STATES9 = { lit: "Allum\xE9e", off: "\xC9teinte" };
+var STATES8 = { lit: "Allum\xE9e", off: "\xC9teinte" };
 var BEAM_LENGTH = 2.6;
 var params46 = {
   seed: seedParam("Change la longueur du manche, les bandes de cuir et leur usure, une bague de plus, le crochet du talon."),
   pose: choiceParam("Pose", POSES2, "Debout, couch\xE9e au sol, ou en main : origine au milieu du manche et faisceau vers +z (userData.grip, userData.beamDirection)."),
-  state: choiceParam("\xC9tat", STATES9, "Allum\xE9e (lentille vive) ou \xE9teinte (verre sombre)."),
+  state: choiceParam("\xC9tat", STATES8, "Allum\xE9e (lentille vive) ou \xE9teinte (verre sombre)."),
   glow: glowParam("Couleur de la lentille et de sa lumi\xE8re.", { only: ["amber", "cyan"] }),
   halo: choiceParam("Halo", { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" }, "Allum\xE9e : \xE9claire le d\xE9cor devant elle dans le noir (une des lumi\xE8res de halo du moteur)."),
   beam: choiceParam("Faisceau", { off: "Sans faisceau", on: "C\xF4ne tram\xE9" }, "Allum\xE9e : un c\xF4ne de lumi\xE8re tram\xE9 de 2,6 m, qui s'efface au loin.")
@@ -15483,7 +15446,7 @@ import * as THREE62 from "three";
 
 // src/assets/furniture/tables/card-catalogue.js
 import * as THREE54 from "three";
-var STATES10 = { tidy: "Rang\xE9", consulted: "Consult\xE9 (tiroirs tir\xE9s, cassettes sur le plateau)", dusty: "Abandonn\xE9 (poussi\xE8re)" };
+var STATES9 = { tidy: "Rang\xE9", consulted: "Consult\xE9 (tiroirs tir\xE9s, cassettes sur le plateau)", dusty: "Abandonn\xE9 (poussi\xE8re)" };
 var LAMPS = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte", none: "Sans lampe" };
 var HALOS4 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var LIVES = { on: "Le pupitre tourne, un tiroir sort de temps en temps", off: "Immobile" };
@@ -15492,17 +15455,17 @@ var PER = 3;
 var ROWS = [0.34, 0.53];
 var FACE_H = 0.15;
 var RD = 1.6;
-var DEPTH7 = 0.5;
-var TRAVEL = 0.42;
+var DEPTH6 = 0.5;
+var TRAVEL2 = 0.42;
 var TOP3 = 0.98;
 var ROT = SECTORS * PER * ROWS.length;
-var FIXED6 = 255;
+var FIXED7 = 255;
 var GLOW_COLORS = [["amber", 2], [DATA_GLOWS.amber, 2], [DATA_GLOWS.cyan, 2], [DATA_GLOWS.green, 2], [DATA_GLOWS.red, 2], ["amber", 0]];
 var G_GLYPH = 0;
 var G_DIM = 5;
 var params48 = {
   seed: seedParam("Change les tiroirs tir\xE9s, le contenu des casiers (couleurs, vides), les tons des dalles et des plaques, les glyphes, la pose de la lampe, le rythme de la vie."),
-  state: choiceParam("\xC9tat", STATES10, "Rang\xE9, consult\xE9 (deux ou trois tiroirs tir\xE9s, cassettes et carnet pos\xE9s sur le plateau), ou abandonn\xE9 (poussi\xE8re, lampe \xE9teinte, glyphes \xE9teints, casiers \xE0 moiti\xE9 vides)."),
+  state: choiceParam("\xC9tat", STATES9, "Rang\xE9, consult\xE9 (deux ou trois tiroirs tir\xE9s, cassettes et carnet pos\xE9s sur le plateau), ou abandonn\xE9 (poussi\xE8re, lampe \xE9teinte, glyphes \xE9teints, casiers \xE0 moiti\xE9 vides)."),
   lamp: choiceParam("Lampe", LAMPS, "La lampe de lecture articul\xE9e suspendue au-dessus : allum\xE9e, en veille, \xE9teinte, ou pas de lampe (le monde en pose une \xE0 part)."),
   halo: choiceParam("Halo", HALOS4, "La lampe \xE9claire le d\xE9cor autour d'elle dans le noir (une des lumi\xE8res de halo de la sc\xE8ne)."),
   stem: numberParam("Tige", 0.6, 0.2, 4.2, "Longueur de la tige de la lampe, de son attache (2,8 m) au plafond (4,2 m sous la vo\xFBte des Archives).", { step: 0.1, unit: "m" }),
@@ -15572,21 +15535,21 @@ function create84(given = {}) {
   const pil = 0.09 / RD;
   const socle = plain(new THREE54.CylinderGeometry(1.48, 1.52, 0.22, 24));
   socle.translate(0, 0.11, 0);
-  stone.push([withTone(socle, (x, y, z, nx, ny) => ny > 0.5 ? -0.15 : -0.32), FIXED6]);
-  bronze.push([withTone(ring({ radius: RD - 0.04, height: 0.1, y: 0.22, thickness: 0.07, segments: 24 }), -0.1), FIXED6]);
+  stone.push([withTone(socle, (x, y, z, nx, ny) => ny > 0.5 ? -0.15 : -0.32), FIXED7]);
+  bronze.push([withTone(ring({ radius: RD - 0.04, height: 0.1, y: 0.22, thickness: 0.07, segments: 24 }), -0.1), FIXED7]);
   const core = plain(new THREE54.CylinderGeometry(RD - 0.035, RD - 0.035, 0.42, 24, 1, true));
   core.translate(0, 0.32 + 0.21, 0);
-  bronze.push([withTone(core, -0.75), FIXED6]);
+  bronze.push([withTone(core, -0.75), FIXED7]);
   for (let s = 0; s < SECTORS; s++) {
     const a = s * sector;
     const pilaster = buildBlock([0.09, 0.42, 0.07], [0, 0.53, 0]);
     pilaster.rotateY(a).translate(...at(RD + 0.01, a, 0).toArray());
-    bronze.push([withTone(pilaster, (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : 0.02), FIXED6]);
+    bronze.push([withTone(pilaster, (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : 0.02), FIXED7]);
     const tag = buildBlock([0.05, 0.04, 0.012], [0, 0.69, 0]);
     tag.rotateY(a).translate(...at(RD + 0.05, a, 0).toArray());
-    bronze.push([withTone(tag, 0.5), FIXED6]);
+    bronze.push([withTone(tag, 0.5), FIXED7]);
   }
-  bronze.push([withTone(ring({ radius: RD - 0.02, height: 0.16, y: 0.72, thickness: 0.06, segments: 24 }), (x, y, z, nx, ny) => ny > 0.5 ? 0.15 : -0.02), FIXED6]);
+  bronze.push([withTone(ring({ radius: RD - 0.02, height: 0.16, y: 0.72, thickness: 0.06, segments: 24 }), (x, y, z, nx, ny) => ny > 0.5 ? 0.15 : -0.02), FIXED7]);
   const slabs = [];
   for (let s = 0; s < SECTORS; s++) {
     const a0 = s * sector + 4e-3, a1 = (s + 1) * sector - 4e-3;
@@ -15598,23 +15561,23 @@ function create84(given = {}) {
     const base = rng.range(-0.08, 0.06) + (dusty ? 0.12 : 0);
     slabs.push(base);
     for (const [k0, k1] of [[0, 1], [1, 2], [2, 3]]) {
-      stone.push([withTone(buildPrism(half2(k0, k1), TOP3 - 0.1, () => TOP3), (x, y, z, nx, ny) => ny > 0.5 ? base : base - 0.18), FIXED6]);
+      stone.push([withTone(buildPrism(half2(k0, k1), TOP3 - 0.1, () => TOP3), (x, y, z, nx, ny) => ny > 0.5 ? base : base - 0.18), FIXED7]);
     }
   }
-  bronze.push([withTone(ring({ radius: 0.6, height: 0.13, y: TOP3 - 0.11, thickness: 0.06, segments: 16 }), 0.1), FIXED6]);
+  bronze.push([withTone(ring({ radius: 0.6, height: 0.13, y: TOP3 - 0.11, thickness: 0.06, segments: 16 }), 0.1), FIXED7]);
   const glyphs = glyphStrip(rng, { length: Math.PI * 2 * 1.56 - 0.1, rows: 2, depth: 6e-3 });
   glyphs.rotateX(-Math.PI / 2);
   bendAroundY(glyphs, 1.6, { concave: false });
   glyphs.translate(0, TOP3 - 2e-3, 0);
-  glow.push([withShade(glyphs, dusty ? G_DIM : G_GLYPH, GLOW_COLORS.length), FIXED6]);
+  glow.push([withShade(glyphs, dusty ? G_DIM : G_GLYPH, GLOW_COLORS.length), FIXED7]);
   for (let s = 0; s < SECTORS; s++) {
     const a = s * sector;
     const inlay = buildBlock([PX * 0.6, 6e-3, 1.72 - 0.66 - 0.04], [0, TOP3 + 1e-3, (1.72 + 0.66) / 2]);
     inlay.rotateY(a);
-    bronze.push([withTone(inlay, 0.4 - (dusty ? 0.2 : 0)), FIXED6]);
+    bronze.push([withTone(inlay, 0.4 - (dusty ? 0.2 : 0)), FIXED7]);
   }
-  bronze.push([withTone(ring({ radius: 0.92, height: 6e-3, y: TOP3 - 3e-3, thickness: PX * 0.6, segments: 24 }), 0.35 - (dusty ? 0.2 : 0)), FIXED6]);
-  bronze.push([withTone(ring({ radius: 1.72, height: PX * 0.6, y: TOP3 - 0.03, thickness: 6e-3, segments: 24 }), 0.3), FIXED6]);
+  bronze.push([withTone(ring({ radius: 0.92, height: 6e-3, y: TOP3 - 3e-3, thickness: PX * 0.6, segments: 24 }), 0.35 - (dusty ? 0.2 : 0)), FIXED7]);
+  bronze.push([withTone(ring({ radius: 1.72, height: PX * 0.6, y: TOP3 - 0.03, thickness: 6e-3, segments: 24 }), 0.3), FIXED7]);
   const drawerInfo = [];
   const span = (sector - pil) / PER;
   const faceW = 2 * RD * Math.sin(span / 2) - 0.035;
@@ -15626,7 +15589,7 @@ function create84(given = {}) {
         const y = y0 + FACE_H / 2;
         const tone = rng.range(-0.1, 0.04) + (dusty ? 0.08 : 0);
         const parts = [
-          withTone(buildBlock([faceW, FACE_H, DEPTH7], [0, y, -DEPTH7 / 2]), (x, py, z, nx, ny, nz) => nz > 0.5 ? tone : tone - 0.25),
+          withTone(buildBlock([faceW, FACE_H, DEPTH6], [0, y, -DEPTH6 / 2]), (x, py, z, nx, ny, nz) => nz > 0.5 ? tone : tone - 0.25),
           withTone(buildBlock([0.1, 0.035, 0.012], [0, y + 0.035, 6e-3]), rng.range(0.4, 0.55) - (dusty ? 0.15 : 0)),
           // plaque
           withTone(buildBlock([0.08, PX * 0.6, 0.03], [0, y - 0.03, 0.015]), 0.1)
@@ -15700,10 +15663,10 @@ function create84(given = {}) {
       const a2 = near + rng.range(-0.25, 0.25), r = rng.range(1.15, 1.5);
       const cas = buildBlock([0.18, 0.02, 0.1], [0, TOP3 + 0.01, 0]);
       cas.rotateY(rng.range(0, Math.PI)).translate(...at(r, a2, 0).toArray());
-      bronze.push([withTone(cas, -0.45), FIXED6]);
+      bronze.push([withTone(cas, -0.45), FIXED7]);
       const edge = buildBlock([0.18, 6e-3, 0.012], [0, TOP3 + 0.022, 0.045]);
       edge.rotateY(rng.range(0, Math.PI)).translate(...at(r, a2, 0).toArray());
-      glow.push([withShade(edge, rng.pick(kinds), GLOW_COLORS.length), FIXED6]);
+      glow.push([withShade(edge, rng.pick(kinds), GLOW_COLORS.length), FIXED7]);
     }
     const a = rng.chance(0.5) ? 0.35 : -0.35;
     const book = [
@@ -15714,12 +15677,12 @@ function create84(given = {}) {
     const spin = rng.range(0, Math.PI);
     for (const g of book) {
       g.rotateY(spin).translate(...at(1.3, near + a, 0).toArray());
-      bronze.push([g, FIXED6]);
+      bronze.push([g, FIXED7]);
     }
   }
   const group = new THREE54.Group();
   group.name = meta84.name;
-  const order = (list) => [...list.filter(([, k]) => k === FIXED6), ...list.filter(([, k]) => k !== FIXED6)];
+  const order = (list) => [...list.filter(([, k]) => k === FIXED7), ...list.filter(([, k]) => k !== FIXED7)];
   const stoneMesh = new THREE54.Mesh(mergeParts(stone).geometry, stoneMaterial(STONES.smoked, { seed: p.seed, id: 20 }));
   stoneMesh.name = "stone";
   const bronzeMerged = mergeParts(order(bronze));
@@ -15829,7 +15792,7 @@ function create84(given = {}) {
           }
           dirty = true;
         }
-        const out = at(d.u * TRAVEL, d.angle, 0);
+        const out = at(d.u * TRAVEL2, d.angle, 0);
         for (const rig of rigs) rig.matrices[i].makeTranslation(out.x, 0, out.z);
       });
       const tk = THREE54.MathUtils.clamp((now - turn.start) / Math.max(1e-3, turn.seconds), 0, 1);
@@ -15866,7 +15829,7 @@ var PITCH = 0.3;
 var HALF2 = 0.27;
 var RAIL_Z = 0.1;
 var LADDER = 0;
-var FIXED7 = 255;
+var FIXED8 = 255;
 var params49 = {
   seed: seedParam("Change l'inclinaison (9 \xE0 12\xB0), la marche us\xE9e, la place de l'\xE9chelle sur le rail, la patine du laiton."),
   height: numberParam("Hauteur", 5, 2.4, 5, "Hauteur du haut de l'\xE9chelle ; le rail est 0,2 m plus haut (5,2 m pour les rayonnages de 5,5 m).", { step: 0.3, unit: "m" }),
@@ -15963,12 +15926,12 @@ function create85(given = {}) {
   brass2.push([withTone(beam([-HALF2, brace.y - 0.25, zAt(brace.y - 0.25) - 0.01], [HALF2, brace.y - 0.02, brace.z - 0.01], PX * 0.6, PX * 0.6), -0.15), LADDER]);
   if (p.rail === "on") {
     const rail = buildBlock([3, PX, PX], [0, railY, RAIL_Z]);
-    brass2.push([withTone(rail, (x, y, z, nx, ny) => ny > 0.5 ? 0.2 : -0.05), FIXED7]);
+    brass2.push([withTone(rail, (x, y, z, nx, ny) => ny > 0.5 ? 0.2 : -0.05), FIXED8]);
     for (const x of [-1.4, 0, 1.4]) {
-      iron.push([withTone(buildBlock([0.05, 0.05, RAIL_Z + 0.02], [x, railY - PX * 0.4, RAIL_Z / 2 - 0.01]), -0.05), FIXED7]);
-      iron.push([withTone(buildBlock([0.09, 0.14, 0.02], [x, railY - 0.03, 0.01]), -0.2), FIXED7]);
+      iron.push([withTone(buildBlock([0.05, 0.05, RAIL_Z + 0.02], [x, railY - PX * 0.4, RAIL_Z / 2 - 0.01]), -0.05), FIXED8]);
+      iron.push([withTone(buildBlock([0.09, 0.14, 0.02], [x, railY - 0.03, 0.01]), -0.2), FIXED8]);
     }
-    for (const x of [-1.5, 1.5]) iron.push([withTone(buildBlock([0.04, 0.07, 0.05], [x, railY, RAIL_Z]), 0.1), FIXED7]);
+    for (const x of [-1.5, 1.5]) iron.push([withTone(buildBlock([0.04, 0.07, 0.05], [x, railY, RAIL_Z]), 0.1), FIXED8]);
   }
   const group = new THREE55.Group();
   group.name = meta85.name;
@@ -16014,13 +15977,13 @@ __export(bronze_stool_exports, {
   tick: () => tick
 });
 import * as THREE56 from "three";
-var MODELS17 = {
+var MODELS16 = {
   reading: "Lecture (cuir clout\xE9, pieds crois\xE9s)",
   workshop: "Atelier (bois, repose-pieds)"
 };
 var params50 = {
   seed: seedParam("Change l'\xE9cart et l'orientation des pieds, la hauteur, l'usure du cuir et les clous qui manquent, ou les planches et la fente du bois."),
-  model: choiceParam("Mod\xE8le", MODELS17, "Tabouret de lecture des Archives (cuir clout\xE9, trois pieds crois\xE9s) ou d'atelier (assise ronde de bois, repose-pieds).")
+  model: choiceParam("Mod\xE8le", MODELS16, "Tabouret de lecture des Archives (cuir clout\xE9, trois pieds crois\xE9s) ou d'atelier (assise ronde de bois, repose-pieds).")
 };
 var meta86 = {
   id: "furniture/seating/bronze-stool",
@@ -16186,7 +16149,7 @@ __export(display_case_exports, {
   tick: () => tick
 });
 import * as THREE57 from "three";
-var MODELS18 = {
+var MODELS17 = {
   conservation: "De conservation (Archives, 1,2 m)",
   specimen: "Cuve \xE0 \xE9chantillon (salle 6)"
 };
@@ -16195,7 +16158,7 @@ var WALL2 = 0.36;
 var LIQUID = 0.48;
 var params51 = {
   seed: seedParam("Change le contenu et sa disposition, les glyphes de la tablette, le niveau du liquide, la forme du fruit, l'aiguille du cadran, les tons de la pierre."),
-  model: choiceParam("Mod\xE8le", MODELS18, "Vitrine de conservation des Archives, ou cuve \xE0 \xE9chantillon de la salle de l'Arbre de M\xE9moire."),
+  model: choiceParam("Mod\xE8le", MODELS17, "Vitrine de conservation des Archives, ou cuve \xE0 \xE9chantillon de la salle de l'Arbre de M\xE9moire."),
   content: choiceParam("Contenu", CONTENTS2, "Vitrine de conservation : une tablette grav\xE9e sur son lutrin, des rouleaux-bandes, ou rien."),
   count: numberParam("Cuves", 1, 1, 4, "Cuve \xE0 \xE9chantillon : nombre de cuves en rang (4 sur la table de la salle 6).", { step: 1 })
 };
@@ -16457,14 +16420,14 @@ __export(drawer_archive_exports, {
 import * as THREE58 from "three";
 var DRAWERS = { few: "Quelques tiroirs sortis", closed: "Tous ferm\xE9s", many: "Beaucoup de tiroirs sortis" };
 var GEARS = { on: "Rouages qui tournent", off: "Rouages \xE0 l'arr\xEAt" };
-var DEPTH8 = 0.8;
+var DEPTH7 = 0.8;
 var PLINTH = 0.3;
 var FRIEZE = 0.44;
 var CORNICE = 0.12;
 var SIDE = 0.07;
 var POOL = 6;
-var TRAVEL2 = 0.7;
-var FIXED8 = 255;
+var TRAVEL3 = 0.7;
+var FIXED9 = 255;
 var params52 = {
   seed: seedParam("Change les tiroirs sortis, les tons des colonnes, les tiroirs plus clairs ou plus sombres, la place et la taille des rouages, leur cadence."),
   width: numberParam("Largeur", 3, 1, 3, "Largeur du rayonnage (une colonne de tiroirs par 0,25 m ; 3 m = 12 colonnes).", { step: 0.25, unit: "m" }),
@@ -16531,10 +16494,10 @@ var meta88 = {
 function create88(given = {}) {
   const p = resolveParams(meta88.params, given);
   const rng = createRng(p.seed * 7919 + 61);
-  const W4 = p.width, H2 = p.height, D2 = DEPTH8;
+  const W4 = p.width, H2 = p.height, D2 = DEPTH7;
   const bronze = [];
   const glow = [];
-  const add = (g, tone = 0, part = FIXED8) => bronze.push([withTone(g, tone), part]);
+  const add = (g, tone = 0, part = FIXED9) => bronze.push([withTone(g, tone), part]);
   const gridY0 = PLINTH + 0.05;
   const gridY1 = H2 - CORNICE - FRIEZE - 0.04;
   const gridH = gridY1 - gridY0;
@@ -16572,7 +16535,7 @@ function create88(given = {}) {
     }
   }
   const frontStart = bronze.reduce((n, [g]) => n + g.attributes.position.count, 0);
-  bronze.push([buildQuads(fronts), FIXED8]);
+  bronze.push([buildQuads(fronts), FIXED9]);
   for (let c = 4; c < cols; c += 4) {
     add(buildBlock([PX * 1.2, gridH, 0.04], [-innerW / 2 + c * pitchX, (gridY0 + gridY1) / 2, D2 - 0.02]), (x, y) => 0.12 + soot2(y));
   }
@@ -16580,7 +16543,7 @@ function create88(given = {}) {
     add(buildBlock([innerW, PX * 0.9, 0.035], [0, gridY0 + r * pitchY, D2 - 0.018]), (x, y) => 0.02 + soot2(y));
   }
   const dw = pitchX - PX * 1.15, dh = pitchY - PX;
-  const body = TRAVEL2 - 0.04;
+  const body = TRAVEL3 - 0.04;
   const tw = 7e-3;
   for (let k = 0; k < POOL; k++) {
     add(buildBlock([dw, dh, 0.02], [0, 0, zFront - 2e-3]), 0.04, k);
@@ -16684,7 +16647,7 @@ function create88(given = {}) {
       return;
     }
     const v = cellCenter(s.cell[0], s.cell[1]);
-    for (const rig of rigs) rig.matrices[k]?.makeTranslation(v.x, v.y, s.u * TRAVEL2);
+    for (const rig of rigs) rig.matrices[k]?.makeTranslation(v.x, v.y, s.u * TRAVEL3);
   };
   const slotOf = (c, r, take) => {
     let k = slots.findIndex((s) => s.cell && s.cell[0] === c && s.cell[1] === r);
@@ -16725,7 +16688,7 @@ function create88(given = {}) {
   const pulled = { closed: 0, few: rng.int(1, 3), many: rng.int(5, 6) }[p.drawers];
   for (let i = 0; i < pulled; i++) {
     const c = rng.int(0, cols - 1), r = rng.int(1, Math.max(1, rows - 3));
-    archive.setDrawer(c, r, rng.chance(0.5) ? 0.3 / TRAVEL2 : 1);
+    archive.setDrawer(c, r, rng.chance(0.5) ? 0.3 / TRAVEL3 : 1);
   }
   const ease2 = (x) => x * x * (3 - 2 * x);
   const gearAngles = gears.map(() => NaN);
@@ -16993,15 +16956,15 @@ var KINDS6 = {
   drum: "Enregistreur \xE0 tambour (papier enfum\xE9)",
   cylinder: "Enregistreur \xE0 cylindre (cire, pavillon)"
 };
-var STATES11 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
+var STATES10 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
 var PAPER = { ramp: ["#2c2d36", "#8a8c96", "#b8b8bc", "#e2e0d8"], ink: "#24252c" };
 var WAX = { ramp: ["#4e3020", "#86562f", "#b88447", "#e0b778"], ink: "#2a180f" };
-var FIXED9 = 255;
+var FIXED10 = 255;
 var TURN = Math.PI * 2 / 1.6;
 var params54 = {
   seed: seedParam("Change la trace du tambour, les traits de la bande, l'orientation du pavillon, la place du stylet, la manivelle \xE0 l'arr\xEAt, les tons du bois."),
   kind: choiceParam("Appareil", KINDS6, "Visionneuse des Archives, enregistreur \xE0 tambour du kit d'\xE9tude, ou enregistreur \xE0 cylindre de la salle 4."),
-  state: choiceParam("\xC9tat", STATES11, "\xC0 l'arr\xEAt, ou en marche : la manivelle tourne, le tambour ou le cylindre aussi, la bande d\xE9file.")
+  state: choiceParam("\xC9tat", STATES10, "\xC0 l'arr\xEAt, ou en marche : la manivelle tourne, le tambour ou le cylindre aussi, la bande d\xE9file.")
 };
 var meta90 = {
   id: "props/machines/crank-recorder",
@@ -17085,22 +17048,22 @@ function create90(given = {}) {
     metal.push([withTone(knob, -0.55), part]);
   };
   if (p.kind === "viewer") {
-    metal.push([withTone(buildBlock([0.5, 0.04, 0.4], [0, 0.02, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0.05 : -0.15), FIXED9]);
+    metal.push([withTone(buildBlock([0.5, 0.04, 0.4], [0, 0.02, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0.05 : -0.15), FIXED10]);
     const woodTone = rng.range(-0.06, 0.08);
-    body.push([withTone(buildBlock([0.4, 0.34, 0.3], [0, 0.21, 0]), (x, y, z, nx, ny) => woodTone + (ny > 0.5 ? 0.1 : 0) + (Math.abs(x) < 0.12 && nx === 0 && ny === 0 ? 0 : -0.05)), FIXED9]);
+    body.push([withTone(buildBlock([0.4, 0.34, 0.3], [0, 0.21, 0]), (x, y, z, nx, ny) => woodTone + (ny > 0.5 ? 0.1 : 0) + (Math.abs(x) < 0.12 && nx === 0 && ny === 0 ? 0 : -0.05)), FIXED10]);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      metal.push([withTone(buildBlock([0.035, 0.345, 0.035], [sx * 0.19, 0.21, sz * 0.14]), 0.05), FIXED9]);
+      metal.push([withTone(buildBlock([0.035, 0.345, 0.035], [sx * 0.19, 0.21, sz * 0.14]), 0.05), FIXED10]);
     }
-    metal.push([withTone(buildBlock([0.41, 0.025, 0.31], [0, 0.39, 0]), 0.1), FIXED9]);
-    body.push([withTone(buildBlock([0.3, 0.07, 0.19], [0, 0.437, 0.02]), woodTone + 0.05), FIXED9]);
+    metal.push([withTone(buildBlock([0.41, 0.025, 0.31], [0, 0.39, 0]), 0.1), FIXED10]);
+    body.push([withTone(buildBlock([0.3, 0.07, 0.19], [0, 0.437, 0.02]), woodTone + 0.05), FIXED10]);
     const eyeDir = new THREE60.Vector3(0, 0.55, 0.83).normalize();
     for (const s of [-1, 1]) {
       const base = new THREE60.Vector3(s * 0.055, 0.46, 0.085);
       const tip = base.clone().addScaledVector(eyeDir, 0.09);
-      metal.push([withTone(beam(base, tip, 0.05, 0.05), 0.15), FIXED9]);
+      metal.push([withTone(beam(base, tip, 0.05, 0.05), 0.15), FIXED10]);
       const cup = plain(new THREE60.CylinderGeometry(0.028, 0.028, 0.02, 8));
       cup.applyQuaternion(new THREE60.Quaternion().setFromUnitVectors(new THREE60.Vector3(0, 1, 0), eyeDir)).translate(tip.x, tip.y, tip.z);
-      metal.push([withTone(cup, (x, y, z, nx, ny, nz) => nx * eyeDir.x + ny * eyeDir.y + nz * eyeDir.z > 0.7 ? -0.95 : -0.2), FIXED9]);
+      metal.push([withTone(cup, (x, y, z, nx, ny, nz) => nx * eyeDir.x + ny * eyeDir.y + nz * eyeDir.z > 0.7 ? -0.95 : -0.2), FIXED10]);
     }
     [-1, 1].forEach((s, k) => {
       const c = new THREE60.Vector3(s * 0.1, 0.5, -0.1);
@@ -17113,12 +17076,12 @@ function create90(given = {}) {
         holes.push({ position: [c.x + Math.cos(a) * 0.042, c.y + Math.sin(a) * 0.042, c.z + 0.0135], size: [PX * 0.55, PX * 0.55], normal: [0, 0, 1], tone: -0.9 });
       }
       metal.push([buildQuads(holes), 5 + k]);
-      metal.push([withTone(beam([c.x, 0.39, c.z], [c.x, c.y - 0.03, c.z], 0.02, 0.02), -0.1), FIXED9]);
+      metal.push([withTone(beam([c.x, 0.39, c.z], [c.x, c.y - 0.03, c.z], 0.02, 0.02), -0.1), FIXED10]);
     });
     const wy = 0.255, ww = 0.22, wh = 0.09, wz = 0.15;
     glow.push(buildQuads([{ position: [0, wy, wz + 2e-3], size: [ww, wh], normal: [0, 0, 1] }]));
     for (const [w, h, x, y] of [[ww + 0.04, 0.02, 0, wy + wh / 2 + 0.01], [ww + 0.04, 0.02, 0, wy - wh / 2 - 0.01], [0.02, wh, ww / 2 + 0.01, wy], [0.02, wh, -ww / 2 - 0.01, wy]]) {
-      metal.push([withTone(buildBlock([w, h, 0.012], [x, y, wz + 6e-3]), 0.25), FIXED9]);
+      metal.push([withTone(buildBlock([w, h, 0.012], [x, y, wz + 6e-3]), 0.25), FIXED10]);
     }
     strip = { width: ww, y: wy, z: wz };
     for (let i = 0; i < 4; i++) {
@@ -17126,16 +17089,16 @@ function create90(given = {}) {
       stripes.push(offset);
       metal.push([withTone(buildBlock([PX * (rng.chance(0.4) ? 0.7 : 0.35), wh - 0.012, 4e-3], [0, wy, wz + 5e-3]), -0.95), 1 + i]);
     }
-    metal.push([withTone(buildBlock([0.12, 0.035, 8e-3], [0, 0.14, wz + 4e-3]), 0.2), FIXED9]);
+    metal.push([withTone(buildBlock([0.12, 0.035, 8e-3], [0, 0.14, wz + 4e-3]), 0.2), FIXED10]);
     addCrank(new THREE60.Vector3(0.2, 0.26, 0.02), 0.13);
   } else if (p.kind === "drum") {
-    metal.push([withTone(buildBlock([0.6, 0.04, 0.36], [0, 0.03, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0 : -0.15), FIXED9]);
-    for (const sx2 of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(buildBlock([0.06, 0.012, 0.06], [sx2 * 0.26, 6e-3, sz * 0.14]), -0.3), FIXED9]);
+    metal.push([withTone(buildBlock([0.6, 0.04, 0.36], [0, 0.03, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0 : -0.15), FIXED10]);
+    for (const sx2 of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(buildBlock([0.06, 0.012, 0.06], [sx2 * 0.26, 6e-3, sz * 0.14]), -0.3), FIXED10]);
     const ay = 0.28, R3 = 0.1, half2 = 0.15;
     rotor.set(0, ay, 0);
     for (const sx2 of [-1, 1]) {
-      metal.push([withTone(buildBlock([0.03, ay - 0.05 + 0.03, 0.07], [sx2 * 0.2, (ay + 0.05) / 2 + 0.01, 0], [0, 0, 0], { taper: 0.3 }), -0.05), FIXED9]);
-      metal.push([withTone(plain(new THREE60.CylinderGeometry(0.03, 0.03, 0.04, 8)).rotateZ(Math.PI / 2).translate(sx2 * 0.2, ay, 0), 0.15), FIXED9]);
+      metal.push([withTone(buildBlock([0.03, ay - 0.05 + 0.03, 0.07], [sx2 * 0.2, (ay + 0.05) / 2 + 0.01, 0], [0, 0, 0], { taper: 0.3 }), -0.05), FIXED10]);
+      metal.push([withTone(plain(new THREE60.CylinderGeometry(0.03, 0.03, 0.04, 8)).rotateZ(Math.PI / 2).translate(sx2 * 0.2, ay, 0), 0.15), FIXED10]);
     }
     const drum2 = plain(new THREE60.CylinderGeometry(R3, R3, 2 * half2, 20, 1, true)).rotateZ(Math.PI / 2).translate(0, ay, 0);
     body.push([withTone(drum2, 0.1), 0]);
@@ -17163,21 +17126,21 @@ function create90(given = {}) {
     body.push([withTone(buildRibbon(pts, nrm, 0.03), -1.2), 0]);
     const sx = rng.range(-0.08, 0.08);
     const pivot = new THREE60.Vector3(sx, ay + R3 + 0.07, -0.17);
-    metal.push([withTone(beam([sx, 0.05, -0.17], [sx, pivot.y + 0.02, -0.17], 0.03, 0.03), 0), FIXED9]);
+    metal.push([withTone(beam([sx, 0.05, -0.17], [sx, pivot.y + 0.02, -0.17], 0.03, 0.03), 0), FIXED10]);
     const tipPoint = new THREE60.Vector3(sx, ay + R3 + 8e-3, 0.012);
-    metal.push([withTone(beam(pivot, tipPoint.clone().add(new THREE60.Vector3(0, 0.012, -0.01)), 0.014, 0.012), 0.3), FIXED9]);
-    metal.push([withTone(beam(tipPoint.clone().add(new THREE60.Vector3(0, 0.02, -0.012)), tipPoint, PX * 0.3, PX * 0.3), 0.5), FIXED9]);
-    metal.push([withTone(beam(pivot, [sx, pivot.y + 0.02, -0.26], 0.014, 0.012), 0.2), FIXED9]);
-    metal.push([withTone(plain(new THREE60.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(sx, pivot.y + 0.025, -0.27), -0.6), FIXED9]);
+    metal.push([withTone(beam(pivot, tipPoint.clone().add(new THREE60.Vector3(0, 0.012, -0.01)), 0.014, 0.012), 0.3), FIXED10]);
+    metal.push([withTone(beam(tipPoint.clone().add(new THREE60.Vector3(0, 0.02, -0.012)), tipPoint, PX * 0.3, PX * 0.3), 0.5), FIXED10]);
+    metal.push([withTone(beam(pivot, [sx, pivot.y + 0.02, -0.26], 0.014, 0.012), 0.2), FIXED10]);
+    metal.push([withTone(plain(new THREE60.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(sx, pivot.y + 0.025, -0.27), -0.6), FIXED10]);
     addCrank(new THREE60.Vector3(0.235, ay, 0), 0.15);
   } else {
     const woodTone = rng.range(-0.06, 0.08);
-    body.push([withTone(buildBlock([0.45, 0.11, 0.3], [0, 0.055, 0]), (x, y, z, nx, ny) => woodTone + (ny > 0.5 ? 0.12 : 0)), FIXED9]);
-    metal.push([withTone(buildBlock([0.46, 0.02, 0.31], [0, 0.01, 0]), -0.25), FIXED9]);
+    body.push([withTone(buildBlock([0.45, 0.11, 0.3], [0, 0.055, 0]), (x, y, z, nx, ny) => woodTone + (ny > 0.5 ? 0.12 : 0)), FIXED10]);
+    metal.push([withTone(buildBlock([0.46, 0.02, 0.31], [0, 0.01, 0]), -0.25), FIXED10]);
     const ay = 0.2, R3 = 0.06, half2 = 0.1;
     rotor.set(0, ay, 0.02);
     for (const sx of [-1, 1]) {
-      metal.push([withTone(buildBlock([0.025, ay - 0.11 + 0.02, 0.05], [sx * 0.15, (ay + 0.11) / 2 + 0.01, rotor.z]), 0), FIXED9]);
+      metal.push([withTone(buildBlock([0.025, ay - 0.11 + 0.02, 0.05], [sx * 0.15, (ay + 0.11) / 2 + 0.01, rotor.z]), 0), FIXED10]);
     }
     metal.push([withTone(beam([-0.16, ay, rotor.z], [0.16, ay, rotor.z], 0.016, 0.016, Math.PI / 4), 0.15), 0]);
     const cylinder2 = plain(new THREE60.CylinderGeometry(R3, R3, 2 * half2, 14, 12)).rotateZ(Math.PI / 2).translate(0, ay, rotor.z);
@@ -17185,13 +17148,13 @@ function create90(given = {}) {
     wax.push([buildQuads([{ position: [-half2 + 0.04, ay + R3 + 2e-3, rotor.z], size: [0.05, PX * 0.6], normal: [0, 1, 0], tone: 0.5 }]), 0]);
     const hx = rng.range(-0.05, 0.05);
     const head = new THREE60.Vector3(hx, ay + R3 + 0.025, rotor.z);
-    metal.push([withTone(beam([hx, 0.11, -0.12], [hx, head.y + 0.01, -0.12], 0.025, 0.025), 0), FIXED9]);
-    metal.push([withTone(beam([hx, head.y + 0.01, -0.12], [hx, head.y + 0.01, head.z - 0.02], 0.02, 0.018), 0.1), FIXED9]);
-    metal.push([withTone(plain(new THREE60.CylinderGeometry(0.035, 0.035, 0.022, 10)).translate(head.x, head.y, head.z), 0.2), FIXED9]);
+    metal.push([withTone(beam([hx, 0.11, -0.12], [hx, head.y + 0.01, -0.12], 0.025, 0.025), 0), FIXED10]);
+    metal.push([withTone(beam([hx, head.y + 0.01, -0.12], [hx, head.y + 0.01, head.z - 0.02], 0.02, 0.018), 0.1), FIXED10]);
+    metal.push([withTone(plain(new THREE60.CylinderGeometry(0.035, 0.035, 0.022, 10)).translate(head.x, head.y, head.z), 0.2), FIXED10]);
     const horn = buildLathe([[0.012, 0], [0.018, 0.08], [0.03, 0.15], [0.06, 0.21], [0.095, 0.24], [0.088, 0.245], [0.052, 0.215], [0.022, 0.15], [6e-3, 0.08], [4e-3, 0]], { segments: 12, facets: true });
     horn.applyMatrix4(new THREE60.Matrix4().makeRotationX(-0.75).premultiply(new THREE60.Matrix4().makeRotationY(rng.range(-0.6, 0.6))));
     horn.translate(head.x, head.y + 0.01, head.z);
-    metal.push([withTone(horn, (x, y, z, nx, ny) => ny < -0.2 ? -0.5 : 0.1), FIXED9]);
+    metal.push([withTone(horn, (x, y, z, nx, ny) => ny < -0.2 ? -0.5 : 0.1), FIXED10]);
     addCrank(new THREE60.Vector3(0.225, 0.06, 0.02), 0.11);
   }
   const group = new THREE60.Group();
@@ -17217,7 +17180,7 @@ function create90(given = {}) {
   }
   let glowGeometry = null;
   if (glow.length) {
-    glowGeometry = mergeParts(glow.map((g) => [withShade(g, 1, 4), FIXED9])).geometry;
+    glowGeometry = mergeParts(glow.map((g) => [withShade(g, 1, 4), FIXED10])).geometry;
     const glowMesh = new THREE60.Mesh(glowGeometry, glowMixMaterial(glowLevels("amber"), { id: 40 }));
     glowMesh.name = "window";
     meshes.push(glowMesh);
@@ -17306,7 +17269,7 @@ var SIZES9 = {
   binocular: { post: 0.24, boom: 0.4, lens: 0.042, back: 0.14 },
   observation: { post: 0.22, boom: 0.35, lens: 0.075, back: 0.13 }
 };
-var FIXED10 = 255;
+var FIXED11 = 255;
 var params55 = {
   seed: seedParam("Change l'orientation et la plong\xE9e du bras, l'inclinaison de la lentille, le jaunissement du verre, la patine de la monture."),
   kind: choiceParam("Mod\xE8le", KINDS7, "Loupe de lecture des Archives, loupe binoculaire de l'\xE9tabli d'horloger, ou loupe de la table d'observation."),
@@ -17379,21 +17342,21 @@ function create91(given = {}) {
   const rod = PX * 0.55;
   let p0y;
   if (p.mount === "clamp") {
-    metal.push([withTone(buildBlock([0.07, 0.04, 0.1], [0, 0.02, -0.04]), 0.05), FIXED10]);
-    metal.push([withTone(buildBlock([0.07, 0.17, 0.04], [0, -0.045, 0.02]), -0.1), FIXED10]);
-    metal.push([withTone(buildBlock([0.07, 0.03, 0.08], [0, -0.115, -0.02]), -0.05), FIXED10]);
-    metal.push([withTone(beam([0, -0.17, -0.04], [0, -0.1, -0.04], PX * 0.5, PX * 0.5), 0.3), FIXED10]);
-    metal.push([withTone(beam([-0.04, -0.17, -0.04], [0.04, -0.17, -0.04], PX * 0.5, PX * 0.5), 0.2), FIXED10]);
+    metal.push([withTone(buildBlock([0.07, 0.04, 0.1], [0, 0.02, -0.04]), 0.05), FIXED11]);
+    metal.push([withTone(buildBlock([0.07, 0.17, 0.04], [0, -0.045, 0.02]), -0.1), FIXED11]);
+    metal.push([withTone(buildBlock([0.07, 0.03, 0.08], [0, -0.115, -0.02]), -0.05), FIXED11]);
+    metal.push([withTone(beam([0, -0.17, -0.04], [0, -0.1, -0.04], PX * 0.5, PX * 0.5), 0.3), FIXED11]);
+    metal.push([withTone(beam([-0.04, -0.17, -0.04], [0.04, -0.17, -0.04], PX * 0.5, PX * 0.5), 0.2), FIXED11]);
     p0y = 0.04;
   } else {
     const r = p.kind === "reading" ? 0.11 : 0.085;
-    metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.03], [r * 0.7, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.35 : -0.55), FIXED10]);
-    metal.push([withTone(plain(new THREE61.CylinderGeometry(0.03, 0.035, 0.03, 8)).translate(0, 0.06, 0), 0.15), FIXED10]);
+    metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.03], [r * 0.7, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.35 : -0.55), FIXED11]);
+    metal.push([withTone(plain(new THREE61.CylinderGeometry(0.03, 0.035, 0.03, 8)).translate(0, 0.06, 0), 0.15), FIXED11]);
     p0y = 0.07;
   }
   const Q = new THREE61.Vector3(0, p0y + S.post, 0);
-  metal.push([withTone(beam([0, p0y - 0.01, 0], [0, Q.y - 0.02, 0], PX * 0.7, PX * 0.7), 0), FIXED10]);
-  metal.push([withTone(plain(new THREE61.CylinderGeometry(0.025, 0.025, 0.02, 8)).translate(0, Q.y - 0.03, 0), 0.25), FIXED10]);
+  metal.push([withTone(beam([0, p0y - 0.01, 0], [0, Q.y - 0.02, 0], PX * 0.7, PX * 0.7), 0), FIXED11]);
+  metal.push([withTone(plain(new THREE61.CylinderGeometry(0.025, 0.025, 0.02, 8)).translate(0, Q.y - 0.03, 0), 0.25), FIXED11]);
   const end = new THREE61.Vector3(0, Q.y, S.boom);
   const knuckle = plain(new THREE61.CylinderGeometry(PX * 0.75, PX * 0.75, 0.06, 8));
   knuckle.rotateZ(Math.PI / 2);
@@ -17755,7 +17718,7 @@ __export(riveted_beam_exports, {
   tick: () => tick
 });
 import * as THREE63 from "three";
-var MODELS19 = { beam: "Poutre en I", "beam-rail": "Poutre-rail (aile basse pour un palan)", rail: "Rail de laiton (profil en T)" };
+var MODELS18 = { beam: "Poutre en I", "beam-rail": "Poutre-rail (aile basse pour un palan)", rail: "Rail de laiton (profil en T)" };
 var SUPPORTS = {
   corbels: "Corbeaux de pierre aux bouts",
   brackets: "Consoles de bronze aux bouts",
@@ -17771,7 +17734,7 @@ var WALL3 = 0.42;
 var HANG = 0.5;
 var params56 = {
   seed: seedParam("Change la place des joints et des \xE9clisses, le pas des raidisseurs, le ton de chaque tron\xE7on, les coulures de vert-de-gris, quelques rivets manquants."),
-  model: choiceParam("Mod\xE8le", MODELS19, "Poutre en I de 0,2 \xD7 0,4 m, poutre-rail \xE0 aile basse \xE9largie et polie (un palan y roule), ou rail de laiton en T de 0,12 m (pont roulant, potence \xE0 sonde)."),
+  model: choiceParam("Mod\xE8le", MODELS18, "Poutre en I de 0,2 \xD7 0,4 m, poutre-rail \xE0 aile basse \xE9largie et polie (un palan y roule), ou rail de laiton en T de 0,12 m (pont roulant, potence \xE0 sonde)."),
   length: numberParam("Longueur", 12, 2, 24, "Longueur de la poutre ou du rail.", { step: 0.5, unit: "m" }),
   height: numberParam("Hauteur", 5, 0, 14, "Hauteur du dessous du profil (ignor\xE9e pos\xE9e au sol). Plafond de l'Atelier : 5,5 m, poutres \xE0 5,0 m.", { step: 0.1, unit: "m" }),
   support: choiceParam("Appui", SUPPORTS, "Corbeaux de pierre ou consoles de bronze aux deux bouts (les bouts entrent dans le mur), consoles tous les 2 m le long d'un mur (derri\xE8re, \xE0 0,42 m de l'axe), suspentes de 0,5 m sous un plafond, pos\xE9e au sol, ou rien."),
@@ -18218,12 +18181,12 @@ __export(light_table_exports, {
   tick: () => tick
 });
 import * as THREE65 from "three";
-var STATES12 = { on: "Allum\xE9e", off: "\xC9teinte" };
+var STATES11 = { on: "Allum\xE9e", off: "\xC9teinte" };
 var HALOS5 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var MILKY = { ramp: ["#45484e", "#6c7074", "#999b98", "#c2c2ba"], ink: "#24262a" };
 var params58 = {
   seed: seedParam("Change les feuilles de cuivre (nombre, place, dessin grav\xE9), la r\xE8gle et le compas, les tons du bronze."),
-  state: choiceParam("Lumi\xE8re", STATES12, "Verre \xE9clair\xE9 par-dessous en ambre p\xE2le, ou \xE9teint (gris laiteux)."),
+  state: choiceParam("Lumi\xE8re", STATES11, "Verre \xE9clair\xE9 par-dessous en ambre p\xE2le, ou \xE9teint (gris laiteux)."),
   tilt: numberParam("Inclinaison", 10, 0, 20, "Le plateau se rel\xE8ve vers l'arri\xE8re, charni\xE8re \xE0 l'avant.", { step: 1, unit: "\xB0" }),
   halo: choiceParam("Halo", HALOS5, "Allum\xE9e, la table \xE9claire le d\xE9cor autour d'elle dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne).")
 };
@@ -18444,7 +18407,7 @@ var CLUTTERS = {
   busy: "En plein travail (charg\xE9)"
 };
 var SIZES10 = { central: [2.6, 0.9, 0.92, 0.08], watchmaker: [1.2, 0.7, 0.95, 0.06] };
-var FIXED11 = 255;
+var FIXED12 = 255;
 var JAW = 0;
 var HANDLE = 1;
 var params59 = {
@@ -18545,7 +18508,7 @@ function create95(given = {}) {
     [[(W4 - notch.w) / 2, T2, notch.d], [-(W4 + notch.w) / 4, y0 + T2 / 2, front - notch.d / 2]],
     [[(W4 - notch.w) / 2, T2, notch.d], [(W4 + notch.w) / 4, y0 + T2 / 2, front - notch.d / 2]]
   ] : [[[W4, T2, D2], [0, y0 + T2 / 2, 0]]];
-  for (const [size, at] of tops) wood.push([withTone(gridBlock(size, at, { cell: 0.1 }), topTone), FIXED11]);
+  for (const [size, at] of tops) wood.push([withTone(gridBlock(size, at, { cell: 0.1 }), topTone), FIXED12]);
   const joints = [];
   for (let k = 1; k < planks; k++) {
     const z = -D2 / 2 + k * D2 / planks;
@@ -18553,25 +18516,25 @@ function create95(given = {}) {
       for (const s of [-1, 1]) joints.push({ position: [s * (W4 + notch.w) / 4, H2 + 1e-3, z], size: [(W4 - notch.w) / 2 - 0.01, PX * 0.4], normal: [0, 1, 0], tone: -0.55 });
     } else joints.push({ position: [0, H2 + 1e-3, z], size: [W4 - 0.01, PX * 0.4], normal: [0, 1, 0], tone: -0.55 });
   }
-  if (joints.length) wood.push([buildQuads(joints), FIXED11]);
+  if (joints.length) wood.push([buildQuads(joints), FIXED12]);
   const legW = watch ? 0.07 : 0.11;
   const legX = W4 / 2 - legW / 2 - 0.05, legZ = D2 / 2 - legW / 2 - 0.05;
   const apron = watch ? 0.07 : 0.11;
   const legTone = (x, y, z, nx, ny) => -0.12 + (ny > 0.5 ? 0.1 : 0) - 0.1 * (1 - Math.min(1, y / 0.3));
   if (!watch) {
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) wood.push([withTone(buildBlock([legW, y0, legW], [sx * legX, y0 / 2, sz * legZ]), legTone), FIXED11]);
-    wood.push([withTone(buildBlock([2 * legX, apron, 0.03], [0, y0 - apron / 2, legZ + legW / 2 - 0.015]), -0.08), FIXED11]);
-    wood.push([withTone(buildBlock([2 * legX, apron, 0.03], [0, y0 - apron / 2, -legZ - legW / 2 + 0.015]), -0.15), FIXED11]);
-    for (const sx of [-1, 1]) wood.push([withTone(buildBlock([0.03, apron, 2 * legZ], [sx * (legX + legW / 2 - 0.015), y0 - apron / 2, 0]), -0.12), FIXED11]);
-    for (const sz of [-1, 1]) wood.push([withTone(buildBlock([2 * legX, 0.07, 0.05], [0, 0.18, sz * legZ]), legTone), FIXED11]);
-    for (const sx of [-1, 1]) wood.push([withTone(buildBlock([0.05, 0.07, 2 * legZ], [sx * legX, 0.18, 0]), legTone), FIXED11]);
-    wood.push([withTone(buildBlock([2 * legX - 0.2, 0.025, 2 * legZ - 0.06], [0, 0.225, 0]), (x, y, z, nx, ny) => ny > 0.5 ? -0.15 : -0.3), FIXED11]);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) wood.push([withTone(buildBlock([legW, y0, legW], [sx * legX, y0 / 2, sz * legZ]), legTone), FIXED12]);
+    wood.push([withTone(buildBlock([2 * legX, apron, 0.03], [0, y0 - apron / 2, legZ + legW / 2 - 0.015]), -0.08), FIXED12]);
+    wood.push([withTone(buildBlock([2 * legX, apron, 0.03], [0, y0 - apron / 2, -legZ - legW / 2 + 0.015]), -0.15), FIXED12]);
+    for (const sx of [-1, 1]) wood.push([withTone(buildBlock([0.03, apron, 2 * legZ], [sx * (legX + legW / 2 - 0.015), y0 - apron / 2, 0]), -0.12), FIXED12]);
+    for (const sz of [-1, 1]) wood.push([withTone(buildBlock([2 * legX, 0.07, 0.05], [0, 0.18, sz * legZ]), legTone), FIXED12]);
+    for (const sx of [-1, 1]) wood.push([withTone(buildBlock([0.05, 0.07, 2 * legZ], [sx * legX, 0.18, 0]), legTone), FIXED12]);
+    wood.push([withTone(buildBlock([2 * legX - 0.2, 0.025, 2 * legZ - 0.06], [0, 0.225, 0]), (x, y, z, nx, ny) => ny > 0.5 ? -0.15 : -0.3), FIXED12]);
   }
   const drawer = (cx, cy, w, h, z, ajar, tone = -0.02) => {
     const out = ajar ? rng.range(0.08, 0.16) : 0;
-    if (ajar) wood.push([withTone(buildBlock([w - 0.03, h - 0.02, out + 0.02], [cx, cy, z - 0.01 + out / 2]), (x, y, zz, nx, ny) => ny > 0.5 ? -0.55 : -0.3), FIXED11]);
-    wood.push([withTone(buildBlock([w, h, 0.02], [cx, cy, z + out + 0.01]), tone + 0.12), FIXED11]);
-    metal.push([withTone(buildBlock([Math.min(w * 0.4, PX * 2), PX * 0.6, 0.02], [cx, cy, z + out + 0.03]), 0.35), FIXED11]);
+    if (ajar) wood.push([withTone(buildBlock([w - 0.03, h - 0.02, out + 0.02], [cx, cy, z - 0.01 + out / 2]), (x, y, zz, nx, ny) => ny > 0.5 ? -0.55 : -0.3), FIXED12]);
+    wood.push([withTone(buildBlock([w, h, 0.02], [cx, cy, z + out + 0.01]), tone + 0.12), FIXED12]);
+    metal.push([withTone(buildBlock([Math.min(w * 0.4, PX * 2), PX * 0.6, 0.02], [cx, cy, z + out + 0.03]), 0.35), FIXED12]);
   };
   if (!watch) {
     const ajar = rng.int(-1, 1);
@@ -18581,18 +18544,18 @@ function create95(given = {}) {
     const ajar = rng.int(0, 5);
     for (const [k, s] of [[0, -1], [1, 1]]) {
       const cx = s * (notch.w / 2 + cw / 2 + 0.02);
-      wood.push([withTone(buildBlock([cw, y0 - 0.06, D2 - 0.08], [cx, 0.06 + (y0 - 0.06) / 2, -0.01]), (x, y, z, nx, ny) => -0.18 + (ny > 0.5 ? 0.1 : 0)), FIXED11]);
-      wood.push([withTone(buildBlock([cw - 0.04, 0.06, D2 - 0.12], [cx, 0.03, -0.01]), -0.6), FIXED11]);
+      wood.push([withTone(buildBlock([cw, y0 - 0.06, D2 - 0.08], [cx, 0.06 + (y0 - 0.06) / 2, -0.01]), (x, y, z, nx, ny) => -0.18 + (ny > 0.5 ? 0.1 : 0)), FIXED12]);
+      wood.push([withTone(buildBlock([cw - 0.04, 0.06, D2 - 0.12], [cx, 0.03, -0.01]), -0.6), FIXED12]);
       const dh = (y0 - 0.1) / 3;
       for (let r = 0; r < 3; r++) drawer(cx, y0 - 0.02 - dh / 2 - r * dh, cw - 0.04, dh - 0.03, D2 / 2 - 0.05, ajar === k * 3 + r, -0.02 + r % 2 * 0.04);
     }
-    wood.push([withTone(buildBlock([notch.w, y0 - 0.35, 0.02], [0, 0.35 + (y0 - 0.35) / 2, front - notch.d - 0.02]), -0.35), FIXED11]);
+    wood.push([withTone(buildBlock([notch.w, y0 - 0.35, 0.02], [0, 0.35 + (y0 - 0.35) / 2, front - notch.d - 0.02]), -0.35), FIXED12]);
     const lip = PX * 0.5, lh = 0.025;
-    metal.push([withTone(buildBlock([W4, lh, lip], [0, H2 + lh / 2, -D2 / 2 + lip / 2]), 0.05), FIXED11]);
-    for (const s of [-1, 1]) metal.push([withTone(buildBlock([lip, lh, D2 - lip], [s * (W4 / 2 - lip / 2), H2 + lh / 2, lip / 2]), 0.15), FIXED11]);
+    metal.push([withTone(buildBlock([W4, lh, lip], [0, H2 + lh / 2, -D2 / 2 + lip / 2]), 0.05), FIXED12]);
+    for (const s of [-1, 1]) metal.push([withTone(buildBlock([lip, lh, D2 - lip], [s * (W4 / 2 - lip / 2), H2 + lh / 2, lip / 2]), 0.15), FIXED12]);
     const mw = W4 - 0.12, mh = 0.16, md = 0.14;
     const mz = -D2 / 2 + lip + md / 2;
-    wood.push([withTone(buildBlock([mw, mh, md], [0, H2 + mh / 2, mz]), (x, y, z, nx, ny) => ny > 0.5 ? -0.02 : -0.4), FIXED11]);
+    wood.push([withTone(buildBlock([mw, mh, md], [0, H2 + mh / 2, mz]), (x, y, z, nx, ny) => ny > 0.5 ? -0.02 : -0.4), FIXED12]);
     const faces = [], knobs = [];
     const fw = mw / 6, fh = mh / 2;
     const pulled = level > 0 ? rng.int(0, 11) : -1;
@@ -18600,12 +18563,12 @@ function create95(given = {}) {
       const x = -mw / 2 + fw * (c + 0.5), y = H2 + fh * (r + 0.5);
       const k = r * 6 + c;
       const out = k === pulled ? 0.05 : 0;
-      if (out) wood.push([withTone(buildBlock([fw - PX * 0.6, fh - PX * 0.6, out], [x, y, mz + md / 2 + out / 2]), -0.5), FIXED11]);
+      if (out) wood.push([withTone(buildBlock([fw - PX * 0.6, fh - PX * 0.6, out], [x, y, mz + md / 2 + out / 2]), -0.5), FIXED12]);
       faces.push({ position: [x, y, mz + md / 2 + 2e-3 + out], size: [fw - PX * 0.55, fh - PX * 0.55], normal: [0, 0, 1], tone: rng.range(-0.06, 0.08) + (r ? 0.04 : 0) });
       knobs.push({ position: [x, y, mz + md / 2 + 4e-3 + out], size: [PX * 0.6, PX * 0.6], normal: [0, 0, 1], tone: 0.5 });
     }
-    wood.push([buildQuads(faces), FIXED11]);
-    metal.push([buildQuads(knobs), FIXED11]);
+    wood.push([buildQuads(faces), FIXED12]);
+    metal.push([buildQuads(knobs), FIXED12]);
   }
   const viseSide = rng.chance(0.5) ? 1 : -1;
   if (!watch) {
@@ -18615,10 +18578,10 @@ function create95(given = {}) {
       let t = 0;
       for (const s of stains) if (Math.hypot(x - s.x, (z - s.z) * 1.4) < s.r * 0.8) t -= 0.25;
       return t + (Math.hypot(x - px, z - pz) < 0.2 ? 0.08 : 0);
-    }), FIXED11]);
+    }), FIXED12]);
     const rivets = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) rivets.push({ position: [px + sx * 0.46, H2 + 85e-4, pz + sz * 0.26], size: [PX * 0.6, PX * 0.6], normal: [0, 1, 0], tone: 0.45 });
-    metal.push([buildQuads(rivets), FIXED11]);
+    metal.push([buildQuads(rivets), FIXED12]);
   }
   const vs = watch ? 0.5 : 1;
   const vx = watch ? viseSide * (W4 / 2 - 0.12) : viseSide * (W4 / 2 - 0.42);
@@ -18626,9 +18589,9 @@ function create95(given = {}) {
   const jawZ = front + 0.04 * vs;
   const vise = { open: 0, jaws: new THREE66.Vector3(vx, H2 + jh / 2, jawZ), minGap: watch ? 6e-3 : 0.012, maxGap: 0.16 * vs };
   const brass2 = (top, side) => (x, y, z, nx, ny) => ny > 0.5 ? top : side;
-  metal.push([withTone(buildBlock([0.16 * vs, 0.045 * vs, 0.3 * vs], [vx, H2 + 0.0225 * vs, jawZ - 0.15 * vs]), brass2(0.05, -0.3)), FIXED11]);
-  metal.push([withTone(buildBlock([jw, jh, jt], [vx, H2 + jh / 2, jawZ - jt / 2]), brass2(0.45, 0.18)), FIXED11]);
-  metal.push([withTone(buildBlock([jw * 0.6, 0.11 * vs, 0.12 * vs], [vx, y0 - 0.055 * vs, front - 0.04 * vs]), -0.45), FIXED11]);
+  metal.push([withTone(buildBlock([0.16 * vs, 0.045 * vs, 0.3 * vs], [vx, H2 + 0.0225 * vs, jawZ - 0.15 * vs]), brass2(0.05, -0.3)), FIXED12]);
+  metal.push([withTone(buildBlock([jw, jh, jt], [vx, H2 + jh / 2, jawZ - jt / 2]), brass2(0.45, 0.18)), FIXED12]);
+  metal.push([withTone(buildBlock([jw * 0.6, 0.11 * vs, 0.12 * vs], [vx, y0 - 0.055 * vs, front - 0.04 * vs]), -0.45), FIXED12]);
   const jz = jawZ + vise.minGap + jt / 2;
   const screwY = H2 - drop / 2;
   metal.push([withTone(buildBlock([jw, jh + drop, jt], [vx, H2 + (jh - drop) / 2, jz]), (x, y, z, nx, ny, nzz) => ny > 0.5 ? 0.45 : nzz > 0.5 ? 0.25 : 0.05), JAW]);
@@ -18653,38 +18616,38 @@ function create95(given = {}) {
   };
   const hammer = (x, z, a) => {
     const c = Math.cos(a), s = Math.sin(a);
-    wood.push([withTone(beam([x - c * 0.18, H2 + 0.02, z - s * 0.18], [x + c * 0.14, H2 + 0.02, z + s * 0.14], 0.04, 0.035), 0.5), FIXED11]);
-    metal.push([withTone(buildBlock([0.06, 0.06, 0.17], [x + c * 0.17, H2 + 0.03, z + s * 0.17], [0, -a, 0]), brass2(0.15, -0.35)), FIXED11]);
+    wood.push([withTone(beam([x - c * 0.18, H2 + 0.02, z - s * 0.18], [x + c * 0.14, H2 + 0.02, z + s * 0.14], 0.04, 0.035), 0.5), FIXED12]);
+    metal.push([withTone(buildBlock([0.06, 0.06, 0.17], [x + c * 0.17, H2 + 0.03, z + s * 0.17], [0, -a, 0]), brass2(0.15, -0.35)), FIXED12]);
   };
   const file = (x, z, a) => {
     const c = Math.cos(a), s = Math.sin(a);
-    metal.push([withTone(beam([x - c * 0.1, H2 + 0.01, z - s * 0.1], [x + c * 0.16, H2 + 0.01, z + s * 0.16], 0.04, 0.018), brass2(0.1, -0.4)), FIXED11]);
-    wood.push([withTone(beam([x - c * 0.22, H2 + 0.018, z - s * 0.22], [x - c * 0.1, H2 + 0.018, z - s * 0.1], 0.04, 0.035), 0.5), FIXED11]);
+    metal.push([withTone(beam([x - c * 0.1, H2 + 0.01, z - s * 0.1], [x + c * 0.16, H2 + 0.01, z + s * 0.16], 0.04, 0.018), brass2(0.1, -0.4)), FIXED12]);
+    wood.push([withTone(beam([x - c * 0.22, H2 + 0.018, z - s * 0.22], [x - c * 0.1, H2 + 0.018, z - s * 0.1], 0.04, 0.035), 0.5), FIXED12]);
   };
   const gear = (x, z, r) => {
     const g = gearWheel({ teeth: r > 0.07 ? 10 : 8, module: r * 2 / (r > 0.07 ? 10 : 8), depth: 0.016, spokes: 0 });
     g.rotateX(-Math.PI / 2).translate(x, H2 + 2e-3, z);
-    metal.push([withTone(g, (xx, y, zz, nx, ny) => ny > 0.5 ? 0.25 : -0.1), FIXED11]);
+    metal.push([withTone(g, (xx, y, zz, nx, ny) => ny > 0.5 ? 0.25 : -0.1), FIXED12]);
   };
   const coil = (x, z) => {
-    metal.push([withTone(ring({ radius: 0.05, height: 0.03, y: H2, thickness: 0.022, segments: 10 }).translate(x, 0, z), (xx, y, zz, nx, ny) => ny > 0.5 ? 0.4 : 0), FIXED11]);
+    metal.push([withTone(ring({ radius: 0.05, height: 0.03, y: H2, thickness: 0.022, segments: 10 }).translate(x, 0, z), (xx, y, zz, nx, ny) => ny > 0.5 ? 0.4 : 0), FIXED12]);
   };
   const box3 = (x, z, a) => {
-    wood.push([withTone(buildBlock([0.2, 0.07, 0.14], [x, H2 + 0.035, z], [0, a, 0]), (xx, y, zz, nx, ny) => ny > 0.5 ? 0.1 : -0.15), FIXED11]);
-    metal.push([withTone(buildBlock([0.21, 0.012, 0.012], [x, H2 + 0.06, z], [0, a, 0]), 0.2), FIXED11]);
+    wood.push([withTone(buildBlock([0.2, 0.07, 0.14], [x, H2 + 0.035, z], [0, a, 0]), (xx, y, zz, nx, ny) => ny > 0.5 ? 0.1 : -0.15), FIXED12]);
+    metal.push([withTone(buildBlock([0.21, 0.012, 0.012], [x, H2 + 0.06, z], [0, a, 0]), 0.2), FIXED12]);
   };
   const filings = (x, z, n, spread) => {
     const bits = [];
     for (let i = 0; i < n; i++) bits.push({ position: [x + rng.range(-spread, spread), H2 + 15e-4, z + rng.range(-spread, spread) * 0.7], size: [PX * 0.4, PX * 0.4], normal: [0, 1, 0], tone: rng.range(0.25, 0.6) });
-    metal.push([buildQuads(bits), FIXED11]);
+    metal.push([buildQuads(bits), FIXED12]);
   };
   const piece = (pz) => {
     if (rng.chance(0.5)) {
-      metal.push([withTone(buildBlock([0.05 * vs, 0.2 * vs, 0.022 * vs], [vx + rng.range(-0.04, 0.04) * vs, H2 + 0.1 * vs + 0.02, pz]), 0.2), FIXED11]);
+      metal.push([withTone(buildBlock([0.05 * vs, 0.2 * vs, 0.022 * vs], [vx + rng.range(-0.04, 0.04) * vs, H2 + 0.1 * vs + 0.02, pz]), 0.2), FIXED12]);
     } else {
       const g = gearWheel({ teeth: 10, module: 0.024 * vs, depth: 0.02 * vs, spokes: 3 });
       g.rotateY(Math.PI / 2).translate(vx - 0.01 * vs, H2 + jh + 0.04 * vs, pz);
-      metal.push([withTone(g, 0.25), FIXED11]);
+      metal.push([withTone(g, 0.25), FIXED12]);
     }
   };
   let gap = vise.minGap;
@@ -18967,15 +18930,15 @@ __export(coil_furnace_exports, {
   tick: () => tick
 });
 import * as THREE68 from "three";
-var STATES13 = { full: "\xC0 plein feu", standby: "En veille (braises)", off: "\xC9teint" };
+var STATES12 = { full: "\xC0 plein feu", standby: "En veille (braises)", off: "\xC9teint" };
 var HALOS6 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var FIREBRICK = { ramp: ["#3a2524", "#6e4734", "#a07250", "#cfa474"], ink: "#21141a" };
-var FIXED12 = 255;
+var FIXED13 = 255;
 var NEEDLE2 = 0;
 var HEAT = { off: 0, standby: 1, full: 2 };
 var params61 = {
   seed: seedParam("Change les tons et les \xE9cornures des briques, la suie, le c\xF4t\xE9 de la pince et du creuset, les lingots au pied."),
-  state: choiceParam("\xC9tat", STATES13, "\xC0 plein feu (bouche qui palpite, chambre port\xE9e au rouge), en veille (braises sourdes), ou \xE9teint."),
+  state: choiceParam("\xC9tat", STATES12, "\xC0 plein feu (bouche qui palpite, chambre port\xE9e au rouge), en veille (braises sourdes), ou \xE9teint."),
   halo: choiceParam("Halo", HALOS6, "La bouche \xE9claire le d\xE9cor en orange dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne).")
 };
 var meta97 = {
@@ -19061,12 +19024,12 @@ function create97(given = {}) {
   const mouth = { w: 0.44, y0: 0.22, y1: 0.52, depth: 0.22 };
   const rowH = 0.1, brickL = 0.25;
   const inner = half2 - 0.015, back = half2 - mouth.depth;
-  brick.push([withTone(buildBlock([2 * inner, baseH, back + inner], [0, baseH / 2, (back - inner) / 2]), -0.75), FIXED12]);
+  brick.push([withTone(buildBlock([2 * inner, baseH, back + inner], [0, baseH / 2, (back - inner) / 2]), -0.75), FIXED13]);
   const frontD = inner - back, frontZ = (inner + back) / 2;
   const sideW = inner - mouth.w / 2 - 0.03;
-  for (const s of [-1, 1]) brick.push([withTone(buildBlock([sideW, baseH, frontD], [s * (inner - sideW / 2), baseH / 2, frontZ]), -0.75), FIXED12]);
-  brick.push([withTone(buildBlock([mouth.w + 0.06, mouth.y0, frontD], [0, mouth.y0 / 2, frontZ]), -0.75), FIXED12]);
-  brick.push([withTone(buildBlock([mouth.w + 0.06, baseH - mouth.y1 - 0.03, frontD], [0, (baseH + mouth.y1 + 0.03) / 2, frontZ]), -0.75), FIXED12]);
+  for (const s of [-1, 1]) brick.push([withTone(buildBlock([sideW, baseH, frontD], [s * (inner - sideW / 2), baseH / 2, frontZ]), -0.75), FIXED13]);
+  brick.push([withTone(buildBlock([mouth.w + 0.06, mouth.y0, frontD], [0, mouth.y0 / 2, frontZ]), -0.75), FIXED13]);
+  brick.push([withTone(buildBlock([mouth.w + 0.06, baseH - mouth.y1 - 0.03, frontD], [0, (baseH + mouth.y1 + 0.03) / 2, frontZ]), -0.75), FIXED13]);
   const faces = [];
   const sootFrom = 0.45;
   for (let side2 = 0; side2 < 4; side2++) {
@@ -19097,50 +19060,50 @@ function create97(given = {}) {
       }
     }
   }
-  brick.push([buildQuads(faces), FIXED12]);
-  brick.push([withTone(buildBlock([S + 0.04, 0.06, S + 0.04], [0, baseH + 0.03, 0]), (x, y, z, nx, ny) => ny > 0.5 ? -0.25 : -0.1), FIXED12]);
-  brick.push([withTone(buildBlock([mouth.w + 0.24, 0.1, 0.08], [0, mouth.y1 + 0.05, half2 + 0.03]), (x, y, z, nx, ny) => ny > 0.5 ? -0.3 : 0.12), FIXED12]);
-  brick.push([withTone(buildBlock([mouth.w + 0.24, 0.06, 0.12], [0, mouth.y0 - 0.03, half2 + 0.05]), (x, y, z, nx, ny) => ny > 0.5 ? -0.2 : 0.05), FIXED12]);
-  for (const s of [-1, 1]) brick.push([withTone(buildBlock([0.03, mouth.y1 - mouth.y0, mouth.depth], [s * (mouth.w / 2 + 0.015), (mouth.y0 + mouth.y1) / 2, half2 - mouth.depth / 2]), -0.55), FIXED12]);
-  brick.push([withTone(buildBlock([mouth.w, 0.03, mouth.depth], [0, mouth.y1 + 0.015, half2 - mouth.depth / 2]), -0.8), FIXED12]);
+  brick.push([buildQuads(faces), FIXED13]);
+  brick.push([withTone(buildBlock([S + 0.04, 0.06, S + 0.04], [0, baseH + 0.03, 0]), (x, y, z, nx, ny) => ny > 0.5 ? -0.25 : -0.1), FIXED13]);
+  brick.push([withTone(buildBlock([mouth.w + 0.24, 0.1, 0.08], [0, mouth.y1 + 0.05, half2 + 0.03]), (x, y, z, nx, ny) => ny > 0.5 ? -0.3 : 0.12), FIXED13]);
+  brick.push([withTone(buildBlock([mouth.w + 0.24, 0.06, 0.12], [0, mouth.y0 - 0.03, half2 + 0.05]), (x, y, z, nx, ny) => ny > 0.5 ? -0.2 : 0.05), FIXED13]);
+  for (const s of [-1, 1]) brick.push([withTone(buildBlock([0.03, mouth.y1 - mouth.y0, mouth.depth], [s * (mouth.w / 2 + 0.015), (mouth.y0 + mouth.y1) / 2, half2 - mouth.depth / 2]), -0.55), FIXED13]);
+  brick.push([withTone(buildBlock([mouth.w, 0.03, mouth.depth], [0, mouth.y1 + 0.015, half2 - mouth.depth / 2]), -0.8), FIXED13]);
   const mouthCenter = new THREE68.Vector3(0, (mouth.y0 + mouth.y1) / 2, half2 - mouth.depth + 0.02);
   fire.push([withShade(buildQuads([{ position: [0, mouthCenter.y, half2 - mouth.depth + 6e-3], size: [mouth.w, mouth.y1 - mouth.y0], normal: [0, 0, 1] }]), 0, 2), 0]);
   fire.push([withShade(buildQuads([{ position: [0, mouth.y0 + 0.01, half2 - mouth.depth / 2], size: [mouth.w, mouth.depth], normal: [0, 1, 0] }]), 0, 2), 1]);
   const coilY0 = baseH + 0.1, coilY1 = baseH + 0.6, coilR = 0.4;
   fire.push([withShade(plain(new THREE68.CylinderGeometry(0.31, 0.31, coilY1 - coilY0 + 0.04, 12, 1, true)).translate(0, (coilY0 + coilY1) / 2, 0), 0, 2), 2]);
-  brick.push([withTone(buildLathe([[0.33, coilY0 - 0.12], [0.46, coilY0 - 0.12], [0.46, coilY0 - 0.06], [0.33, coilY0 - 0.06]], { segments: 12, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.05 : 0.08), FIXED12]);
+  brick.push([withTone(buildLathe([[0.33, coilY0 - 0.12], [0.46, coilY0 - 0.12], [0.46, coilY0 - 0.06], [0.33, coilY0 - 0.06]], { segments: 12, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.05 : 0.08), FIXED13]);
   for (let k = 0; k < 12; k++) {
     const y = coilY0 + k / 11 * (coilY1 - coilY0);
-    metal.push([withTone(ring({ radius: coilR - 0.025, height: 0.028, y: y - 0.014, thickness: 0.035, segments: 16 }), (x, yy, z, nx, ny) => ny > 0.5 ? 0.25 : ny < -0.5 ? -0.5 : k % 2 ? 0.08 : -0.06), FIXED12]);
+    metal.push([withTone(ring({ radius: coilR - 0.025, height: 0.028, y: y - 0.014, thickness: 0.035, segments: 16 }), (x, yy, z, nx, ny) => ny > 0.5 ? 0.25 : ny < -0.5 ? -0.5 : k % 2 ? 0.08 : -0.06), FIXED13]);
   }
-  brick.push([withTone(buildLathe([[0, coilY1 + 0.02], [0.44, coilY1 + 0.02], [0.44, coilY1 + 0.09], [0, coilY1 + 0.09]], { segments: 12, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.5 : -0.15), FIXED12]);
+  brick.push([withTone(buildLathe([[0, coilY1 + 0.02], [0.44, coilY1 + 0.02], [0.44, coilY1 + 0.09], [0, coilY1 + 0.09]], { segments: 12, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.5 : -0.15), FIXED13]);
   for (const s of [-1, 1]) {
     const z = s * 0.08;
-    metal.push([withTone(beam([coilR + 0.01, s > 0 ? coilY1 : coilY0, z], [0.58, baseH + 0.22, z], PX * 0.6, PX * 0.6), 0.2), FIXED12]);
-    metal.push([withTone(plain(new THREE68.CylinderGeometry(0.035, 0.045, 0.16, 6)).translate(0.58, baseH + 0.14, z), -0.65), FIXED12]);
+    metal.push([withTone(beam([coilR + 0.01, s > 0 ? coilY1 : coilY0, z], [0.58, baseH + 0.22, z], PX * 0.6, PX * 0.6), 0.2), FIXED13]);
+    metal.push([withTone(plain(new THREE68.CylinderGeometry(0.035, 0.045, 0.16, 6)).translate(0.58, baseH + 0.14, z), -0.65), FIXED13]);
   }
   const hoodY0 = coilY1 + 0.14, hoodY1 = 1.74;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(beam([sx * 0.56, baseH + 0.06, sz * 0.56], [sx * 0.5, hoodY0 + 0.02, sz * 0.5], 0.04, 0.04), (x, y) => -0.45 - 0.25 * THREE68.MathUtils.smoothstep(y, 1.2, 1.5)), FIXED12]);
-  metal.push([withTone(buildPrism([[-0.58, -0.58], [0.58, -0.58], [0.58, 0.58], [-0.58, 0.58]], hoodY0, () => hoodY0 + 0.05), (x, y, z, nx, ny) => ny < -0.5 ? -0.9 : -0.35), FIXED12]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(beam([sx * 0.56, baseH + 0.06, sz * 0.56], [sx * 0.5, hoodY0 + 0.02, sz * 0.5], 0.04, 0.04), (x, y) => -0.45 - 0.25 * THREE68.MathUtils.smoothstep(y, 1.2, 1.5)), FIXED13]);
+  metal.push([withTone(buildPrism([[-0.58, -0.58], [0.58, -0.58], [0.58, 0.58], [-0.58, 0.58]], hoodY0, () => hoodY0 + 0.05), (x, y, z, nx, ny) => ny < -0.5 ? -0.9 : -0.35), FIXED13]);
   const hood = buildLathe([[0.82, hoodY0 + 0.05], [0.25, hoodY1 - 0.08], [0.15, hoodY1 - 0.08], [0.15, hoodY0 + 0.02]], { segments: 4, facets: true, start: Math.PI / 4 });
-  metal.push([withTone(hood, (x, y) => -0.35 - 0.45 * THREE68.MathUtils.smoothstep(y, hoodY0, hoodY1)), FIXED12]);
-  metal.push([withTone(buildLathe([[0.16, hoodY1 - 0.1], [0.19, hoodY1 - 0.1], [0.19, 1.8], [0.16, 1.8]], { segments: 8, facets: true }), -0.85), FIXED12]);
+  metal.push([withTone(hood, (x, y) => -0.35 - 0.45 * THREE68.MathUtils.smoothstep(y, hoodY0, hoodY1)), FIXED13]);
+  metal.push([withTone(buildLathe([[0.16, hoodY1 - 0.1], [0.19, hoodY1 - 0.1], [0.19, 1.8], [0.16, 1.8]], { segments: 8, facets: true }), -0.85), FIXED13]);
   const dialAt = [0.42, 0.64, half2 + 0.012];
   const gauge = dial({ radius: 0.07, position: dialAt, normal: [0, 0, 1], ticks: 8, needle: null, depth: 0.02 });
-  metal.push([withTone(gauge.face, (x, y, z, nx, ny, nz) => nz > 0.5 ? 0.55 : 0.1), FIXED12]);
-  metal.push([withTone(gauge.marks, -0.8), FIXED12]);
-  metal.push([withTone(buildBlock([0.11, 0.16, 0.012], [dialAt[0], dialAt[1] - 0.03, half2 + 6e-3]), -0.3), FIXED12]);
+  metal.push([withTone(gauge.face, (x, y, z, nx, ny, nz) => nz > 0.5 ? 0.55 : 0.1), FIXED13]);
+  metal.push([withTone(gauge.marks, -0.8), FIXED13]);
+  metal.push([withTone(buildBlock([0.11, 0.16, 0.012], [dialAt[0], dialAt[1] - 0.03, half2 + 6e-3]), -0.3), FIXED13]);
   const needleAt = new THREE68.Vector3(dialAt[0], dialAt[1], half2 + 0.036);
   metal.push([withTone(buildBlock([PX * 0.45, 0.055, 6e-3], [needleAt.x, needleAt.y + 0.0275, needleAt.z]), -0.95), NEEDLE2]);
   const side = rng.chance(0.5) ? 1 : -1;
   const cx = side * 0.95, cz = rng.range(0.1, 0.45);
-  brick.push([withTone(buildLathe([[0, 0], [0.09, 0], [0.12, 0.2], [0.105, 0.2], [0.08, 0.04], [0, 0.04]], { segments: 8, facets: true }).translate(cx, 0, cz), (x, y, z, nx, ny) => ny > 0.5 ? -0.6 : 0.05 - 0.4 * (y / 0.2)), FIXED12]);
-  metal.push([withTone(ring({ radius: 0.11, height: 0.025, y: 0.14, thickness: 0.018, segments: 8 }).translate(cx, 0, cz), -0.5), FIXED12]);
+  brick.push([withTone(buildLathe([[0, 0], [0.09, 0], [0.12, 0.2], [0.105, 0.2], [0.08, 0.04], [0, 0.04]], { segments: 8, facets: true }).translate(cx, 0, cz), (x, y, z, nx, ny) => ny > 0.5 ? -0.6 : 0.05 - 0.4 * (y / 0.2)), FIXED13]);
+  metal.push([withTone(ring({ radius: 0.11, height: 0.025, y: 0.14, thickness: 0.018, segments: 8 }).translate(cx, 0, cz), -0.5), FIXED13]);
   const tz = rng.range(-0.4, -0.05);
-  for (const s of [-1, 1]) metal.push([withTone(beam([side * (half2 + 0.18), 0.02, tz + s * 0.07], [side * (half2 + 0.03), 0.95, tz - s * 0.015], PX * 0.5, PX * 0.5), -0.55), FIXED12]);
+  for (const s of [-1, 1]) metal.push([withTone(beam([side * (half2 + 0.18), 0.02, tz + s * 0.07], [side * (half2 + 0.03), 0.95, tz - s * 0.015], PX * 0.5, PX * 0.5), -0.55), FIXED13]);
   const ingots = rng.int(0, 3);
   for (let i = 0; i < ingots; i++) {
-    metal.push([withTone(buildBlock([0.2, 0.05, 0.08], [-side * 0.92 + rng.range(-0.04, 0.04), 0.025 + (i > 1 ? 0.05 : 0), 0.3 + i % 2 * 0.1 - (i > 1 ? 0.05 : 0)], [0, rng.range(-0.3, 0.3) + (i > 1 ? Math.PI / 2 : 0), 0], { taper: 0.15 }), (x, y, z, nx, ny) => ny > 0.5 ? 0.35 : 0.1), FIXED12]);
+    metal.push([withTone(buildBlock([0.2, 0.05, 0.08], [-side * 0.92 + rng.range(-0.04, 0.04), 0.025 + (i > 1 ? 0.05 : 0), 0.3 + i % 2 * 0.1 - (i > 1 ? 0.05 : 0)], [0, rng.range(-0.3, 0.3) + (i > 1 ? Math.PI / 2 : 0), 0], { taper: 0.15 }), (x, y, z, nx, ny) => ny > 0.5 ? 0.35 : 0.1), FIXED13]);
   }
   const group = new THREE68.Group();
   group.name = meta97.name;
@@ -19164,7 +19127,7 @@ function create97(given = {}) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  const fireMerged = mergeParts(fire.map(([g]) => [g, FIXED12]));
+  const fireMerged = mergeParts(fire.map(([g]) => [g, FIXED13]));
   const fireGeometry = fireMerged.geometry;
   const fireMaterial = glowMixMaterial([0, 1, 2, 3].map((level) => [FORGE_GLOW, level]), { id: 40 });
   const fireMesh = new THREE68.Mesh(fireGeometry, fireMaterial);
@@ -19260,9 +19223,9 @@ __export(metal_lathe_exports, {
   tick: () => tick
 });
 import * as THREE69 from "three";
-var STATES14 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
+var STATES13 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
 var WORKS = { bar: "Une barre", gear: "Une roue dent\xE9e", none: "Rien" };
-var FIXED13 = 255;
+var FIXED14 = 255;
 var SPINDLE = 0;
 var DRIVE = 1;
 var TAIL_WHEEL = 2;
@@ -19270,7 +19233,7 @@ var SPEED = Math.PI * 2 * 0.8;
 var RATIO = 1.8;
 var params62 = {
   seed: seedParam("Change la place du chariot et de la contre-pointe, l'usure de la fonte, les copeaux, l'angle de d\xE9part du mandrin."),
-  state: choiceParam("\xC9tat", STATES14, "\xC0 l'arr\xEAt, ou en marche : le mandrin, la pi\xE8ce et les poulies tournent, la courroie d\xE9file."),
+  state: choiceParam("\xC9tat", STATES13, "\xC0 l'arr\xEAt, ou en marche : le mandrin, la pi\xE8ce et les poulies tournent, la courroie d\xE9file."),
   work: choiceParam("Pi\xE8ce", WORKS, "Ce qui est serr\xE9 dans le mandrin : une barre tenue par la contre-pointe, une roue dent\xE9e, ou rien.")
 };
 var meta98 = {
@@ -19345,26 +19308,26 @@ function create98(given = {}) {
   const wear = rng.range(-0.05, 0.05);
   const legX = 0.56, bedY = 0.82;
   for (const s of [-1, 1]) {
-    iron.push([withTone(buildBlock([0.2, bedY, 0.46], [s * legX, bedY / 2, 0], [0, 0, 0], { taper: 0.35 }), (x, y, z, nx, ny) => wear - 0.04 - 0.12 * (1 - Math.min(1, y / 0.4)) + (ny > 0.5 ? 0.1 : 0)), FIXED13]);
-    iron.push([withTone(buildBlock([0.26, 0.04, 0.5], [s * legX, 0.02, 0]), -0.2), FIXED13]);
-    iron.push([withTone(buildBlock([0.012, 0.3, 0.2], [s * (legX + 0.105), 0.4, 0]), -0.35), FIXED13]);
+    iron.push([withTone(buildBlock([0.2, bedY, 0.46], [s * legX, bedY / 2, 0], [0, 0, 0], { taper: 0.35 }), (x, y, z, nx, ny) => wear - 0.04 - 0.12 * (1 - Math.min(1, y / 0.4)) + (ny > 0.5 ? 0.1 : 0)), FIXED14]);
+    iron.push([withTone(buildBlock([0.26, 0.04, 0.5], [s * legX, 0.02, 0]), -0.2), FIXED14]);
+    iron.push([withTone(buildBlock([0.012, 0.3, 0.2], [s * (legX + 0.105), 0.4, 0]), -0.35), FIXED14]);
   }
   const tray = { y: 0.58, w: 2 * legX - 0.2, d: 0.4 };
-  iron.push([withTone(buildBlock([tray.w, 0.03, tray.d], [0, tray.y, 0]), ironTone(-0.25, -0.1)), FIXED13]);
-  for (const s of [-1, 1]) iron.push([withTone(buildBlock([tray.w, 0.06, 0.02], [0, tray.y + 0.03, s * (tray.d / 2 - 0.01)]), ironTone(0.05, -0.05)), FIXED13]);
+  iron.push([withTone(buildBlock([tray.w, 0.03, tray.d], [0, tray.y, 0]), ironTone(-0.25, -0.1)), FIXED14]);
+  for (const s of [-1, 1]) iron.push([withTone(buildBlock([tray.w, 0.06, 0.02], [0, tray.y + 0.03, s * (tray.d / 2 - 0.01)]), ironTone(0.05, -0.05)), FIXED14]);
   const bedL = 1.6, bedTop = 0.92;
-  iron.push([withTone(buildBlock([bedL, bedTop - bedY - 0.02, 0.3], [0, bedY + (bedTop - bedY - 0.02) / 2, 0]), ironTone(-0.6, -0.02)), FIXED13]);
+  iron.push([withTone(buildBlock([bedL, bedTop - bedY - 0.02, 0.3], [0, bedY + (bedTop - bedY - 0.02) / 2, 0]), ironTone(-0.6, -0.02)), FIXED14]);
   for (const s of [-1, 1]) {
-    iron.push([withTone(buildBlock([bedL, 0.03, 0.1], [0, bedTop - 0.015, s * 0.095]), (x, y, z, nx, ny) => ny > 0.5 ? 0.22 + wear : -0.05), FIXED13]);
+    iron.push([withTone(buildBlock([bedL, 0.03, 0.1], [0, bedTop - 0.015, s * 0.095]), (x, y, z, nx, ny) => ny > 0.5 ? 0.22 + wear : -0.05), FIXED14]);
   }
-  bronze.push([withTone(beam([-0.72, 0.85, 0.17], [0.76, 0.85, 0.17], PX * 0.4, PX * 0.4, Math.PI / 4), 0.1), FIXED13]);
-  for (const x of [-0.7, 0.74]) iron.push([withTone(buildBlock([0.04, 0.06, 0.04], [x, 0.85, 0.16]), 0), FIXED13]);
+  bronze.push([withTone(beam([-0.72, 0.85, 0.17], [0.76, 0.85, 0.17], PX * 0.4, PX * 0.4, Math.PI / 4), 0.1), FIXED14]);
+  for (const x of [-0.7, 0.74]) iron.push([withTone(buildBlock([0.04, 0.06, 0.04], [x, 0.85, 0.16]), 0), FIXED14]);
   const axisY = 1.05, headX0 = -0.78, headX1 = -0.4;
-  iron.push([withTone(buildBlock([headX1 - headX0, 0.3, 0.3], [(headX0 + headX1) / 2, bedTop + 0.15, 0]), ironTone(0.12, 0)), FIXED13]);
-  iron.push([withTone(buildBlock([headX1 - headX0 + 0.02, 0.03, 0.32], [(headX0 + headX1) / 2, bedTop + 0.315, 0]), ironTone(0.2, 0.05)), FIXED13]);
-  bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.02, 0.026, 0.05, 6)).translate(-0.5, bedTop + 0.355, 0.06), 0.3), FIXED13]);
+  iron.push([withTone(buildBlock([headX1 - headX0, 0.3, 0.3], [(headX0 + headX1) / 2, bedTop + 0.15, 0]), ironTone(0.12, 0)), FIXED14]);
+  iron.push([withTone(buildBlock([headX1 - headX0 + 0.02, 0.03, 0.32], [(headX0 + headX1) / 2, bedTop + 0.315, 0]), ironTone(0.2, 0.05)), FIXED14]);
+  bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.02, 0.026, 0.05, 6)).translate(-0.5, bedTop + 0.355, 0.06), 0.3), FIXED14]);
   for (const x of [headX0 + 5e-3, headX1 - 5e-3]) {
-    bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.05, 0.05, 0.02, 8)).rotateZ(Math.PI / 2).translate(x, axisY, 0), 0.2), FIXED13]);
+    bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.05, 0.05, 0.02, 8)).rotateZ(Math.PI / 2).translate(x, axisY, 0), 0.2), FIXED14]);
   }
   const spindleAt = new THREE69.Vector3(0, axisY, 0);
   const chuckX = headX1 + 0.01, chuckR = 0.1;
@@ -19398,23 +19361,23 @@ function create98(given = {}) {
     workEnd = chuckX + 0.17;
   }
   const carriageX = p.work === "bar" ? rng.range(chuckX + 0.3, Math.max(chuckX + 0.32, workEnd - 0.12)) : rng.range(0, 0.25);
-  iron.push([withTone(buildBlock([0.24, 0.05, 0.34], [carriageX, bedTop + 0.025, 0]), ironTone(0.15, 0.02)), FIXED13]);
-  iron.push([withTone(buildBlock([0.22, 0.18, 0.05], [carriageX, bedTop - 0.06, 0.19]), ironTone(0.12, 0.04)), FIXED13]);
-  iron.push([withTone(buildBlock([0.14, 0.05, 0.2], [carriageX, bedTop + 0.075, 0.03]), ironTone(0.15, 0)), FIXED13]);
-  iron.push([withTone(buildBlock([0.07, 0.07, 0.07], [carriageX, bedTop + 0.135, 0.02]), ironTone(0.2, 0.05)), FIXED13]);
-  bronze.push([withTone(beam([carriageX, axisY - 0.02, 0.06], [carriageX, axisY - 0.02, p.work === "none" ? -0.02 : 0.045], PX * 0.5, PX * 0.5), 0.6), FIXED13]);
-  bronze.push([withTone(ring({ radius: 0.05, height: 0.012, thickness: 0.014, segments: 10 }).rotateX(Math.PI / 2).translate(carriageX - 0.04, bedTop - 0.07, 0.225), 0.25), FIXED13]);
-  bronze.push([withTone(beam([carriageX - 0.04, bedTop - 0.07, 0.215], [carriageX - 0.04, bedTop - 0.07, 0.25], PX * 0.6, PX * 0.6), 0.1), FIXED13]);
-  bronze.push([withTone(beam([carriageX + 0.06, bedTop - 0.03, 0.215], [carriageX + 0.06, bedTop + 0.02, 0.26], PX * 0.45, PX * 0.45), 0.2), FIXED13]);
+  iron.push([withTone(buildBlock([0.24, 0.05, 0.34], [carriageX, bedTop + 0.025, 0]), ironTone(0.15, 0.02)), FIXED14]);
+  iron.push([withTone(buildBlock([0.22, 0.18, 0.05], [carriageX, bedTop - 0.06, 0.19]), ironTone(0.12, 0.04)), FIXED14]);
+  iron.push([withTone(buildBlock([0.14, 0.05, 0.2], [carriageX, bedTop + 0.075, 0.03]), ironTone(0.15, 0)), FIXED14]);
+  iron.push([withTone(buildBlock([0.07, 0.07, 0.07], [carriageX, bedTop + 0.135, 0.02]), ironTone(0.2, 0.05)), FIXED14]);
+  bronze.push([withTone(beam([carriageX, axisY - 0.02, 0.06], [carriageX, axisY - 0.02, p.work === "none" ? -0.02 : 0.045], PX * 0.5, PX * 0.5), 0.6), FIXED14]);
+  bronze.push([withTone(ring({ radius: 0.05, height: 0.012, thickness: 0.014, segments: 10 }).rotateX(Math.PI / 2).translate(carriageX - 0.04, bedTop - 0.07, 0.225), 0.25), FIXED14]);
+  bronze.push([withTone(beam([carriageX - 0.04, bedTop - 0.07, 0.215], [carriageX - 0.04, bedTop - 0.07, 0.25], PX * 0.6, PX * 0.6), 0.1), FIXED14]);
+  bronze.push([withTone(beam([carriageX + 0.06, bedTop - 0.03, 0.215], [carriageX + 0.06, bedTop + 0.02, 0.26], PX * 0.45, PX * 0.45), 0.2), FIXED14]);
   const tailX = p.work === "bar" ? workEnd + 0.14 : rng.range(0.5, 0.62);
-  iron.push([withTone(buildBlock([0.24, 0.05, 0.26], [tailX, bedTop + 0.025, 0]), ironTone(0.12, 0)), FIXED13]);
-  iron.push([withTone(buildBlock([0.2, axisY - bedTop - 0.02, 0.17], [tailX, bedTop + 0.05 + (axisY - bedTop - 0.05) / 2, 0], [0, 0, 0], { taper: 0.15 }), ironTone(0.1, 0.02)), FIXED13]);
-  iron.push([withTone(plain(new THREE69.CylinderGeometry(0.06, 0.06, 0.22, 10)).rotateZ(Math.PI / 2).translate(tailX + 0.01, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.15 : -0.05), FIXED13]);
+  iron.push([withTone(buildBlock([0.24, 0.05, 0.26], [tailX, bedTop + 0.025, 0]), ironTone(0.12, 0)), FIXED14]);
+  iron.push([withTone(buildBlock([0.2, axisY - bedTop - 0.02, 0.17], [tailX, bedTop + 0.05 + (axisY - bedTop - 0.05) / 2, 0], [0, 0, 0], { taper: 0.15 }), ironTone(0.1, 0.02)), FIXED14]);
+  iron.push([withTone(plain(new THREE69.CylinderGeometry(0.06, 0.06, 0.22, 10)).rotateZ(Math.PI / 2).translate(tailX + 0.01, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.15 : -0.05), FIXED14]);
   const quillEnd = p.work === "bar" ? workEnd + 0.01 : tailX - 0.22;
-  bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.03, 0.03, tailX - 0.1 - quillEnd, 8)).rotateZ(Math.PI / 2).translate((tailX - 0.1 + quillEnd) / 2, axisY, 0), 0.2), FIXED13]);
-  bronze.push([withTone(plain(new THREE69.ConeGeometry(0.03, 0.04, 6)).rotateZ(Math.PI / 2).translate(quillEnd - 0.02, axisY, 0), 0.5), FIXED13]);
+  bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.03, 0.03, tailX - 0.1 - quillEnd, 8)).rotateZ(Math.PI / 2).translate((tailX - 0.1 + quillEnd) / 2, axisY, 0), 0.2), FIXED14]);
+  bronze.push([withTone(plain(new THREE69.ConeGeometry(0.03, 0.04, 6)).rotateZ(Math.PI / 2).translate(quillEnd - 0.02, axisY, 0), 0.5), FIXED14]);
   const tailWheel = new THREE69.Vector3(tailX + 0.17, axisY, 0);
-  bronze.push([withTone(beam([tailX + 0.11, axisY, 0], [tailWheel.x, axisY, 0], PX * 0.6, PX * 0.6, Math.PI / 4), 0.1), FIXED13]);
+  bronze.push([withTone(beam([tailX + 0.11, axisY, 0], [tailWheel.x, axisY, 0], PX * 0.6, PX * 0.6, Math.PI / 4), 0.1), FIXED14]);
   bronze.push([withTone(ring({ radius: 0.065, height: 0.016, thickness: 0.016, segments: 12 }).rotateZ(Math.PI / 2).translate(tailWheel.x + 8e-3, axisY, 0), 0.3), TAIL_WHEEL]);
   for (let k = 0; k < 4; k++) {
     const a = k / 4 * Math.PI * 2 + 0.4;
@@ -19424,14 +19387,14 @@ function create98(given = {}) {
   bronze.push([withTone(beam([tailWheel.x, axisY + Math.cos(knobA) * 0.07, Math.sin(knobA) * 0.07], [tailWheel.x + 0.06, axisY + Math.cos(knobA) * 0.07, Math.sin(knobA) * 0.07], 0.022, 0.022), -0.5), TAIL_WHEEL]);
   const beltX = headX0 - 0.03 - 0.05 - 0.02;
   const motor = new THREE69.Vector3(beltX + 0.13, 0.2, 0);
-  iron.push([withTone(buildBlock([0.24, 0.05, 0.3], [motor.x, 0.025, 0]), ironTone(0, -0.15)), FIXED13]);
-  for (const s of [-1, 1]) iron.push([withTone(buildBlock([0.03, 0.26, 0.24], [motor.x + s * 0.1, 0.15, 0], [0, 0, 0], { taper: 0.2 }), ironTone(0.1, 0)), FIXED13]);
+  iron.push([withTone(buildBlock([0.24, 0.05, 0.3], [motor.x, 0.025, 0]), ironTone(0, -0.15)), FIXED14]);
+  for (const s of [-1, 1]) iron.push([withTone(buildBlock([0.03, 0.26, 0.24], [motor.x + s * 0.1, 0.15, 0], [0, 0, 0], { taper: 0.2 }), ironTone(0.1, 0)), FIXED14]);
   for (let k = 0; k < 5; k++) {
-    bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.085, 0.085, 0.03, 12)).rotateZ(Math.PI / 2).translate(motor.x - 0.068 + k * 0.034, motor.y, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.55 : k % 2 ? 0.25 : 0.05), FIXED13]);
+    bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.085, 0.085, 0.03, 12)).rotateZ(Math.PI / 2).translate(motor.x - 0.068 + k * 0.034, motor.y, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.55 : k % 2 ? 0.25 : 0.05), FIXED14]);
   }
   const driveR = 0.05;
   const drive = new THREE69.Vector3(beltX, motor.y, 0);
-  bronze.push([withTone(beam([beltX - 0.02, motor.y, 0], [motor.x - 0.1, motor.y, 0], PX * 0.6, PX * 0.6, Math.PI / 4), 0.1), FIXED13]);
+  bronze.push([withTone(beam([beltX - 0.02, motor.y, 0], [motor.x - 0.1, motor.y, 0], PX * 0.6, PX * 0.6, Math.PI / 4), 0.1), FIXED14]);
   bronze.push([withTone(plain(new THREE69.CylinderGeometry(driveR, driveR, 0.045, 10)).rotateZ(Math.PI / 2).translate(drive.x, drive.y, drive.z), (x, y, z, nx) => Math.abs(nx) > 0.5 ? 0 : 0.2), DRIVE]);
   bronze.push([buildQuads([{ position: [drive.x - 0.023, drive.y + driveR * 0.55, 0], size: [PX * 0.7, PX * 0.7], normal: [-1, 0, 0], tone: 0.8 }]), DRIVE]);
   const upper = new THREE69.Vector3(beltX, axisY, 0);
@@ -19471,8 +19434,8 @@ function create98(given = {}) {
     const z = inTray ? rng.range(-tray.d / 2 + 0.04, tray.d / 2 - 0.04) : rng.range(0.3, 0.55);
     chips.push({ position: [x, inTray ? tray.y + 0.016 : 2e-3, z], size: [PX * rng.range(0.5, 0.9), PX * 0.45], normal: [0, 1, 0], tone: rng.range(0.3, 0.7) });
   }
-  bronze.push([buildQuads(chips), FIXED13]);
-  const sorted = (list) => [...list.filter(([, k]) => k === FIXED13), ...list.filter(([, k]) => k !== FIXED13)];
+  bronze.push([buildQuads(chips), FIXED14]);
+  const sorted = (list) => [...list.filter(([, k]) => k === FIXED14), ...list.filter(([, k]) => k !== FIXED14)];
   const group = new THREE69.Group();
   group.name = meta98.name;
   const ironMesh = new THREE69.Mesh(mergeParts(iron).geometry, metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.05, seed: p.seed % 97 }));
@@ -19480,7 +19443,7 @@ function create98(given = {}) {
   const bronzeMerged = mergeParts(sorted(bronze));
   const bronzeMesh = new THREE69.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
   bronzeMesh.name = "bronze";
-  const beltGeometry = mergeParts(leather.map((g) => [withTone(g, 0), FIXED13])).geometry;
+  const beltGeometry = mergeParts(leather.map((g) => [withTone(g, 0), FIXED14])).geometry;
   const beltMesh = new THREE69.Mesh(beltGeometry, createToonMaterial({ ramp: ["#120c08", "#2b1d14", "#4a3424", "#6e4f36"], ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, id: 32 }));
   beltMesh.name = "belt";
   for (const mesh of [ironMesh, bronzeMesh, beltMesh]) {
@@ -19629,7 +19592,7 @@ var meta99 = {
 };
 var RADIUS = 0.25;
 var HEIGHT2 = 0.8;
-var BAND6 = 1 / 16;
+var BAND5 = 1 / 16;
 var lit4 = (t = 0) => (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.14 : ny < -0.5 ? -0.3 : 0);
 function drum(rng, content, skin, copper, { spin = 0, tap = false } = {}) {
   const parts = { skin: [], copper: [] };
@@ -19653,7 +19616,7 @@ function drum(rng, content, skin, copper, { spin = 0, tap = false } = {}) {
   parts.skin.push(withTone(body, (x, y) => t0 + 0.06 + (y > HEIGHT2 - 0.12 ? -0.06 : 0)));
   parts.skin.push(withTone(plain(new THREE70.CylinderGeometry(RADIUS - 0.012, RADIUS - 0.012, 0.012, 16)).translate(0, HEIGHT2 - 0.03, 0), t0 + 0.12));
   parts.skin.push(withTone(plain(new THREE70.CylinderGeometry(RADIUS, RADIUS, 0.01, 16)).translate(0, 5e-3, 0), -0.3));
-  for (const [y, h] of [[HEIGHT2 - BAND6 / 2, BAND6], [HEIGHT2 * 0.33, BAND6 * 0.8], [HEIGHT2 * 0.67, BAND6 * 0.8]]) {
+  for (const [y, h] of [[HEIGHT2 - BAND5 / 2, BAND5], [HEIGHT2 * 0.33, BAND5 * 0.8], [HEIGHT2 * 0.67, BAND5 * 0.8]]) {
     parts.copper.push(withTone(ring({ radius: RADIUS - 4e-3, thickness: 0.016, height: h, y: y - h / 2, segments: 16 }), (x, yy, z, nx, ny) => ny > 0.5 ? 0.15 : ny < -0.5 ? -0.3 : -0.05));
   }
   parts.copper.push(withTone(ring({ radius: RADIUS - 4e-3, thickness: 0.012, height: 0.03, y: 0, segments: 16 }), -0.25));
@@ -20073,7 +20036,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject: cutO
     put("pillar-west", r.x0, z, 0);
     put("pillar", r.x1, z, 0, [0.9, 0.9]);
   }
-  const bay = create5({ seed: seed * 31 + 41, model: "double", height: r.h, state: "open", glyphs: "dim" });
+  const bay = create5({ seed: seed * 31 + 41, model: "double", height: r.h, state: "closed", glyphs: "dim" });
   bay.position.set(NORTH_BAY, 0, r.z0);
   group.add(bay);
   objects.push(bay);
@@ -20373,8 +20336,7 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
   }
   const wallTurn = (axis, inward) => axis === "x" ? inward > 0 ? 0 : Math.PI : inward > 0 ? HALF_PI4 : -HALF_PI4;
   const wallXZ = (axis, line, c) => axis === "x" ? [c, line] : [line, c];
-  const doors = [];
-  const addDoor = ({ axis, line, at, width, object, role }) => {
+  const addDoor = ({ axis, line, at, width, object }) => {
     const centers = width === 6 ? [at - 2, at, at + 2] : [at];
     const first = pieces.get(`${axis}:${line}:${centers[0]}`);
     for (const c of centers) pieces.delete(`${axis}:${line}:${c}`);
@@ -20388,17 +20350,14 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     const open = door.opening.width;
     for (const s of [-1, 1]) colliders.add(x + s * (width / 2 + open / 2) / 2, z, (width / 2 - open / 2) / 2, 0.3);
     colliders.add(x, z, open / 2, 0.3, () => door.blocking);
-    const entry = { door, x, z, role };
-    doors.push(entry);
     counts.doors += 1;
-    return entry;
+    return door;
   };
   const iris = addDoor({
     axis: "x",
     line: 6,
     at: 0,
     width: 6,
-    role: "iris",
     object: create76({ seed: seed * 31 + 11, height: R3.sas.h, state: "closed" })
   });
   if (!vestibule) {
@@ -20412,9 +20371,9 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     northObject.traverse((child) => {
       if (child.isMesh && child.name === "glow") enableReveal(child.material, reveal, GLYPH_OFF);
     });
-    addDoor({ axis: "x", line: 0, at: 0, width: 2, role: "north", object: northObject });
+    addDoor({ axis: "x", line: 0, at: 0, width: 2, object: northObject });
   }
-  const sill = iris.door.opening;
+  const sill = iris.opening;
   const surfaces = [{ minX: -sill.width / 2, maxX: sill.width / 2, minZ: 5.66, maxZ: 6.34, top: sill.sill }];
   const nicheAt = rng.chance(0.5) ? 1 : 5;
   const wallModel = (h, variant, glyphs) => {
@@ -20482,8 +20441,7 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     return {
       ...base,
       hooks: /* @__PURE__ */ new Set(),
-      update(target, dt) {
-        animateDoor(iris.door, Math.hypot(target.x, target.z - 6) < 2.4, dt);
+      update() {
         kit.update();
       }
     };
@@ -20636,24 +20594,15 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     reveal.value.w = s.radius;
     for (const l of lamps) setLamp(l, l.rest || s.radius > l.distance);
   };
-  const unlocked = () => !checking || sequence.phase === "done";
   return {
     ...base,
     hooks,
     update(target, dt, elapsed) {
       time = elapsed;
       updateSequence(target);
-      for (const d of doors) {
-        const allowed = unlocked() || d.role === "iris" && target.z > 4.6;
-        animateDoor(d.door, allowed && Math.hypot(target.x - d.x, target.z - d.z) < 2.4, dt);
-      }
       kit.update();
     }
   };
-}
-function animateDoor(door, near, dt) {
-  if (door.openness !== Number(near))
-    door.setOpen(THREE73.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt * (door.opening.width > 2 ? 1 : 4), 0, 1));
 }
 var extensions = wings.map(wingPlan);
 var studies = [
@@ -20669,6 +20618,52 @@ function zoneAt(x, z) {
   if (Math.hypot(x - 21, z + 75) <= 7 || z < -68 && z > -69 && Math.abs(x - 21) < 1.4) return "rotunda";
   for (const e of extensions) if (e.contains(x, z)) return e.ray && e.localZ(x, z) > e.d ? "link-" + e.id : e.id;
   return null;
+}
+var passages = [
+  ["sas", "vestibule", { x: 0, z: 6 }],
+  ["sas", "archives", { x: 0, z: 0 }],
+  ["archives", "atelier", { x: 15, z: -7 }],
+  ["atelier", "corridor", { x: 21, z: -12 }],
+  ["corridor", "gallery", { x: 21, z: -20 }],
+  ["gallery", "rotunda", { x: 21, z: -68 }],
+  ...studies.map((s) => ["gallery", s.id, { x: 18.7, z: s.z }]),
+  ...extensions.flatMap(
+    (e) => e.ray ? [
+      ["rotunda", "link-" + e.id, e.point(0, e.end)],
+      ["link-" + e.id, e.id, e.point(0, e.d)]
+    ] : [["gallery", e.id, e.point(0, e.end)]]
+  )
+];
+function prepareZone(root, id) {
+  const coverage = { value: 1 }, doors = /* @__PURE__ */ new Map();
+  root.updateWorldMatrix(true, true);
+  function register(obj) {
+    if (obj.userData.door) {
+      const pos = obj.getWorldPosition(new THREE73.Vector3());
+      const edge = passages.find(([a, b, p]) => (id === a || id === b) && Math.hypot(p.x - pos.x, p.z - pos.z) < 0.2);
+      if (edge) doors.set(edge[0] === id ? edge[1] : edge[0], { object: obj, door: obj.userData.door, point: edge[2] });
+      return;
+    }
+    const m = obj.material;
+    if (m?.uniforms?.uRamp && !m.uniforms.uRoomCoverage) {
+      m.uniforms.uRoomCoverage = coverage;
+      m.fragmentShader = m.fragmentShader.replace(
+        "void main() {",
+        `uniform float uRoomCoverage;
+ void main() {
+ if(uRoomCoverage<1.0){
+ vec2 a=mod(floor(gl_FragCoord.xy),4.0);
+ vec2 b=mod(a,2.0);
+ vec2 c=floor(a/2.0);
+ float threshold=(4.0*mod(2.0*b.x+3.0*b.y,4.0)+mod(2.0*c.x+3.0*c.y,4.0)+0.5)/16.0;
+ if(uRoomCoverage<=threshold) discard;
+ }`
+      );
+    }
+    for (const child of obj.children) register(child);
+  }
+  register(root);
+  return { coverage, doors };
 }
 function makeCeiling(seed, r, hookSet, key) {
   const ceilingKit = new InteriorKit();
@@ -20704,7 +20699,6 @@ function buildZone(context) {
   const entry = id === "sas" || id === "vestibule";
   const part = entry ? buildEntrance(context) : study ? buildStudy({ ...context, z: study.z, seed: seed + (id === "key" ? 0 : 41) }) : id === "archives" ? buildArchives(context) : buildAtelier(context);
   const roof = r && makeCeiling(seed, r, part.hooks, id === "archives" ? 10 : id === "atelier" ? 20 : 0);
-  const gates = [];
   let back;
   if (!entry) {
     const x = study ? 18.7 : id === "archives" ? 0 : 15, z = study ? study.z : id === "archives" ? 0 : -7;
@@ -20722,7 +20716,6 @@ function buildZone(context) {
     counts.doors++;
     const door = back.userData.door;
     colliders.add(x, z, id === "archives" ? 1 : 0.3, id === "archives" ? 0.3 : 1, () => door.blocking);
-    gates.push({ door, x, z });
     if (!study) {
       const opening = door.opening.width / 2;
       for (const sign of [-1, 1]) {
@@ -20731,7 +20724,6 @@ function buildZone(context) {
         else colliders.add(x, z + offset, 0.3, half2);
       }
     }
-    if (part.eastObject) gates.push({ door: part.east, x: 15, z: -7 });
   }
   return {
     ...part,
@@ -20739,10 +20731,7 @@ function buildZone(context) {
     h: r?.h ?? part.h,
     update(target, dt, time) {
       if (entry) part.update(target, dt, time);
-      else {
-        for (const g of gates) animateDoor(g.door, Math.hypot(target.x - g.x, target.z - g.z) < 2.4, dt);
-        part.update(time);
-      }
+      else part.update(time);
     },
     dispose() {
       if (back) disposeObject(back);
@@ -20884,13 +20873,11 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     }
     return steps;
   }
-  function enter(id, player) {
-    if (!id || current?.id === id) return;
-    last.copy(player);
-    release();
+  let neighbor = null, transition = null, halos = null;
+  function mount(id) {
     const colliders = new BoxColliders(), walk = new WalkSurfaces({ stepUp: STEP_UP }), sources = [];
     const counts = { rooms: 1, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
-    let halos, dust;
+    let dust;
     const part = buildZone({
       id,
       seed,
@@ -20913,26 +20900,84 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     group.add(root);
     part.ceiling.visible = thirdPerson;
     if (!diorama && sources.length) {
-      halos = createHaloPool(sources);
       dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
       root.add(dust.mesh);
     }
-    current = { id, root, part, counts, colliders, walk, dust, halos };
+    return { id, root, part, counts, colliders, walk, dust, sources, ...prepareZone(root, id) };
+  }
+  function lighting() {
+    halos?.dispose();
+    halos = diorama ? null : createHaloPool([...current.sources, ...neighbor?.sources ?? []]);
+  }
+  function release(zone) {
+    if (!zone) return;
+    group.remove(zone.root);
+    zone.dust?.dispose();
+    zone.part.dispose();
+    if (zone.id === "oracle" || zone.id === "gate") story.detach();
+  }
+  function enter(id, player) {
+    if (!id || current?.id === id) return;
+    last.copy(player);
+    if (neighbor?.id === id) {
+      [current, neighbor] = [neighbor, current];
+      current.coverage.value = 1;
+    } else {
+      release(neighbor);
+      release(current);
+      neighbor = transition = null;
+      current = mount(id);
+      lighting();
+    }
     if (id === "archives" && !planned) {
-      route.push(...archivesTour(part), { x: 0, z: 2, pass: true }, { x: 0, z: 4.2, pass: true });
+      route.push(...archivesTour(current.part), { x: 0, z: 2, pass: true }, { x: 0, z: 4.2, pass: true });
       planned = true;
     }
     story.visit(id);
-    part.update(player, 1, time);
   }
-  function release() {
-    if (!current) return;
-    group.remove(current.root);
-    current.halos?.dispose();
-    current.dust?.dispose();
-    current.part.dispose();
-    story.detach();
-    current = null;
+  function updatePassage(player, dt) {
+    const distance = ({ point }) => Math.hypot(player.x - point.x, player.z - point.z);
+    if (!transition) {
+      let best = Infinity;
+      for (const [id, gate] of current.doors) {
+        if (current.id === "sas" && !unlocked() && (id === "archives" || player.z <= 4.6)) continue;
+        const d = distance(gate);
+        const limit = current.id === "gallery" && gate.door.opening.width < 2 ? 2.16 : 2.55;
+        if (d < limit && d < best) {
+          best = d;
+          transition = { from: current.id, to: id, gate, progress: 0 };
+        }
+      }
+    }
+    if (!transition) return;
+    const t = transition;
+    const near = distance(t.gate) < 2.65;
+    if (near && t.progress === 1 || dt <= 0) return;
+    const duration = t.gate.door.duration ?? 1.6;
+    t.progress = THREE73.MathUtils.clamp(t.progress + (near ? dt : -dt * 1.35) / duration, 0, 1);
+    if (!neighbor && t.progress >= 0.08) {
+      neighbor = mount(t.to);
+      story.restore(t.to);
+      if (t.to === "sas") neighbor.part.update(player, 0, time);
+      t.reverse = neighbor.doors.get(t.from);
+      t.reverse.object.visible = false;
+      lighting();
+    }
+    t.gate.door.setOpen(t.progress);
+    if (neighbor) {
+      t.reverse.door.setOpen(t.progress);
+      neighbor.coverage.value = THREE73.MathUtils.smoothstep(t.progress, 0.08, 0.24);
+      if (neighbor.dust) neighbor.dust.mesh.visible = t.progress > 0.22;
+    }
+    if (t.progress === 0) {
+      if (neighbor) {
+        if (current.id === t.to) t.reverse.object.visible = true;
+        release(neighbor);
+        neighbor = null;
+        lighting();
+      }
+      transition = null;
+    }
   }
   enter("sas", first);
   return {
@@ -20968,13 +21013,15 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     setThirdPerson(value) {
       thirdPerson = value;
       current.part.ceiling.visible = value;
+      if (neighbor) neighbor.part.ceiling.visible = value;
     },
     collide(p, radius, y, probe2 = false) {
       if (probe2) {
         current.walk.forget(p);
         current.colliders.collide(p, radius, 0);
         current.walk.collide(p, radius, 0, (x, z, h) => this.heightAt(x, z, h));
-        if (zoneAt(p.x, p.z) !== current.id) {
+        const probeZone = zoneAt(p.x, p.z);
+        if (probeZone !== current.id && probeZone !== neighbor?.id) {
           p.x = last.x;
           p.z = last.z;
         }
@@ -20988,7 +21035,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
       current.colliders.collide(p, radius, y);
       current.walk.collide(p, radius, y, (x, z, h) => this.heightAt(x, z, h));
       const next = zoneAt(p.x, p.z);
-      if (!next) {
+      if (!next || next !== current.id && current.doors.get(next)?.door.blocking) {
         p.x = last.x;
         p.z = last.z;
       } else {
@@ -21009,21 +21056,25 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
       time += dt;
       enter(zoneAt(player.x, player.z), player);
       current.part.update(player, dt, time);
+      updatePassage(player, dt);
       story.update();
       if (thirdPerson && camera) {
         camera.getWorldDirection(focus);
         focus.y = 0;
         focus.normalize().multiplyScalar(4).add(target);
       } else focus.copy(target);
-      current.halos?.update(focus, time, camera);
+      halos?.update(focus, time, camera);
       current.dust?.update(focus, camera);
+      neighbor?.dust?.update(focus, camera);
       if (shadows && daylight) daylight.update(target, Math.min(viewRadius + 6, 30));
     },
     stats() {
       return { ...current.part.stats(), fraction: 1 };
     },
     dispose() {
-      release();
+      halos?.dispose();
+      release(neighbor);
+      release(current);
       daylight?.dispose();
       group.clear();
     }
@@ -21072,6 +21123,11 @@ function createStudySequence() {
       this.collect(["key", "cassette", "prism"].indexOf(id) + 1);
       if (id === "oracle") {
         for (let n = 1; n <= 3; n++) this.insert(n, now() + (n - 1) * 1.4);
+      }
+      this.restore(id);
+    },
+    restore(id) {
+      if (id === "oracle") {
         for (const [n, t] of times) {
           const slot = this.locks[n - 1];
           slot.lock.insert(n, t);
