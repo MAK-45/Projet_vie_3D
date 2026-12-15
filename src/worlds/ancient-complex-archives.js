@@ -118,14 +118,14 @@ export function buildArchives({ seed, state, colliders, walk, sources, counts, c
   // la porte du Sas (5 m), un linteau de 4 m posé à 3 m. Porte de l'Atelier au mur est. -----------------------------
   const wallKey = (variant) => {
     const key = `wall-${variant}`;
-    kit.model(key, glyphWall, { seed: seed * 13 + 707 + variant.length, variant, height: r.h, width: 2, glyphs: "dim" }, { cut: WALL_CUT, castShadow: true });
+    kit.model(key, glyphWall, { seed: seed * 13 + 707 + variant.length, variant, height: r.h, width: 2, glyphs: "dim" }, { cut: WALL_CUT, castShadow: false });
     return key;
   };
-  kit.model("lintel", glyphWall, { seed: seed * 13 + 711, variant: "plain", height: 4, width: 2, glyphs: "off" }, { cut: WALL_CUT, castShadow: true });
+  kit.model("lintel", glyphWall, { seed: seed * 13 + 711, variant: "plain", height: 4, width: 2, glyphs: "off" }, { cut: WALL_CUT, castShadow: false });
   const plain = wallKey("plain");
   // Le mur sud à part : vu du Sas (porte ouverte), on n'en verrait que le dos, une grande dalle noire ; il ne se
   // montre que quand on est dans les Archives.
-  kit.model("wall-south", glyphWall, { seed: seed * 13 + 707 + 5, variant: "plain", height: r.h, width: 2, glyphs: "dim" }, { cut: WALL_CUT, castShadow: true });
+  kit.model("wall-south", glyphWall, { seed: seed * 13 + 707 + 5, variant: "plain", height: r.h, width: 2, glyphs: "dim" }, { cut: WALL_CUT, castShadow: false });
   const conduit = wallKey("conduit");
   for (let c = r.x0 + 1; c < r.x1; c += 2) {
     // Nord (z = −12) : derrière les rayonnages ; sud (z = 0) : la porte du Sas en x = 0.
@@ -231,7 +231,7 @@ export function buildArchives({ seed, state, colliders, walk, sources, counts, c
   // Un modèle par sorte de meuble (les copies tournées se distinguent assez) ; les petits objets posés sur les tables
   // et les tabourets ne projettent pas d'ombre (quelques pixels, une passe d'ombre chacun).
   const SMALL = { castShadow: false };
-  kit.model("table", stoneTable, { seed: seed + 781, kind: "reading" }, { castShadow: true });
+  kit.model("table", stoneTable, { seed: seed + 781, kind: "reading" }, { castShadow: false });
   kit.model("table-lamp", articulatedLamp, { seed: seed + 783, kind: "reading", mount: "desk", state: asleep ? "off" : "lit" }, SMALL);
   kit.model("stool", bronzeStool, { seed: seed + 784 }, SMALL);
   kit.model("magnifier", armMagnifier, { seed: seed + 786 }, SMALL);
@@ -262,7 +262,7 @@ export function buildArchives({ seed, state, colliders, walk, sources, counts, c
   kit.model("case", displayCase, { seed: seed + 801, model: "conservation", content: "tablet" }, { castShadow: true });
   put("case", -1.9, -6.2, HALF_PI, [1.2, 0.8]);
   put("case", -1.9, -2.6, HALF_PI + Math.PI, [1.2, 0.8]);
-  kit.model("cart", complexCart, { seed: seed + 803, model: "cassettes", load: "full" }, { castShadow: true });
+  kit.model("cart", complexCart, { seed: seed + 803, model: "cassettes", load: "full" }, { castShadow: false });
   put("cart", 13.0, -4.6, HALF_PI + 0.25, [1.1, 0.7]);
   put("cart", 8.9, -2.85, 0.15, [1.1, 0.7]);
   counts.furniture += 4;

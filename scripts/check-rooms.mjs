@@ -1,25 +1,125 @@
+import "./catalog-lib.mjs";
+import { Walker } from "../src/explorer/walker.js";
 import assert from "node:assert/strict";
 import { createAncientComplex } from "../src/worlds/ancient-complex.js";
+import { wings } from "../src/worlds/ancient-complex-wings.js";
+import { tick } from "../src/engine/toon-material.js";
 
-// Passage aller-retour sans correction de position, même avec le grand gabarit.
-for (const room of ["key", "cassette"]) {
-  const world = createAncientComplex({ room, diorama: true, state: "awake" });
-  try {
-    const p = world.spawn.clone();
-    for (const r of [0.3, 0.45]) {
-      for (const sign of [1, -1])
-        for (let i = 0; i < 80; i++) {
-          const x = p.x + sign * 0.05;
-          p.x = x;
+// Aller-retour depuis le seuil intérieur jusqu'à l'axe du hall, sans téléportation intermédiaire.
+const world = createAncientComplex({ state: "awake", diorama: true });
+try {
+  const p = world.spawn.clone();
+  let time = 0;
+  const walkers = ["mannequin", "blob"].map((kind) => new Walker(kind));
+  await Promise.all(walkers.map((w) => w.body.userData.ready));
+  for (const [id, x, z, a, len] of [
+    ["key", 17, -30, Math.PI / 2, 4],
+    ["cassette", 17, -42, Math.PI / 2, 4],
+    ...wings.map(({ id, side, ray, z }) => {
+      const a = ray ? Math.PI + (ray * Math.PI) / 3 : (side * Math.PI) / 2,
+        len = ray ? 20.5 : 4.1;
+      return [id, 21 - len * Math.sin(a), ray ? -75 - len * Math.cos(a) : z, a, len];
+    }),
+  ]) {
+    for (const radius of [0.3, 0.45]) {
+      world.setThirdPerson(radius === 0.45);
+      p.set(x, 0, z);
+      world.collide(p, radius);
+      for (const dir of [1, -1])
+        for (let i = 0; i < Math.round(len * 20); i++) {
+          const X = p.x + 0.05 * dir * Math.sin(a),
+            Z = p.z + 0.05 * dir * Math.cos(a);
+          p.set(X, p.y, Z);
+          tick((time += 1 / 30));
           world.update({ target: p, dt: 1 / 30 });
-          world.collide(p, r, 0);
-          assert(Math.abs(x - p.x) < 0.001 && p.z === world.spawn.z, room + " bloquée à " + x + " → " + p.x);
+          world.collide(p, radius, p.y);
+          assert(Math.hypot(X - p.x, Z - p.z) < 0.001, id + " bloquée à " + [X, Z, radius]);
+          p.y = world.heightAt(p.x, p.z, p.y);
         }
     }
-    world.setThirdPerson(true);
-    world.update({ target: p, dt: 0.1 });
-    console.log(room, "passage vérifié");
-  } finally {
-    world.dispose();
+    for (const walker of walkers) {
+      walker.placeAt(world, x, z);
+      for (const to of [len, 0]) {
+        let distance = Infinity;
+        for (let i = 0; i < 1000; i++) {
+          const dx = x + to * Math.sin(a) - walker.position.x,
+            dz = z + to * Math.cos(a) - walker.position.z;
+          distance = Math.hypot(dx, dz);
+          if (distance < 0.09) break;
+          const amount = 1 / Math.max(0.7, distance);
+          tick((time += 1 / 30));
+          world.update({ target: walker.position, dt: 1 / 30 });
+          walker.update(1 / 30, dx * amount, dz * amount, false, world);
+        }
+        assert(distance < 0.09, walker.kind + " bloqué dans " + id + " à " + distance + " m");
+      }
+    }
+    console.log(id, "passage vérifié avec mannequin et blob");
   }
+  for (const walker of walkers) walker.dispose();
+  const story = world.story;
+  assert.equal(story.keys.size, 3);
+  assert.equal(story.inserted.size, 3);
+  assert.equal(story.opened, true);
+  assert.equal(story.insert(2), false);
+  assert.equal(world.heightAt(21, -116, 0.85), 0.9);
+  assert(Math.abs(world.heightAt(21, -112.8, 0.44) - 0.45) < 0.01);
+  // Traversée de la rampe et du seuil de l'arche une fois la membrane ouverte.
+  for (const radius of [0.3, 0.45]) {
+    p.set(21, 0, -109);
+    world.collide(p, radius);
+    for (let i = 1; i <= 180; i++) {
+      const z = -109 - i * 0.05;
+      p.z = z;
+      world.collide(p, radius, p.y);
+      p.y = world.heightAt(p.x, p.z, p.y);
+      assert(Math.abs(p.z - z) < 0.001, "Rampe bloquée à " + z);
+    }
+    assert.equal(p.y, 0.9);
+  }
+  // Hauteurs et dégagements aux deux escaliers droits et aux paliers.
+  world.group.updateMatrixWorld(true);
+  for (const room of ["L’Éveil", "La Porte des Étoiles"]) {
+    const root = world.group.getObjectByName(room);
+    const stair = root.children[0].children.find((o) => o.userData.stair);
+    const { height, foot, top } = stair.userData.stair;
+    for (const radius of [0.3, 0.45]) {
+      const pos = stair.localToWorld(foot.clone());
+      world.collide(pos, radius);
+      for (let v = foot.z; v >= top.z; v -= 0.04) {
+        const expected = stair.localToWorld(foot.clone().setZ(v));
+        pos.x = expected.x;
+        pos.z = expected.z;
+        world.collide(pos, radius, pos.y);
+        assert(
+          Math.hypot(pos.x - expected.x, pos.z - expected.z) < 0.001,
+          room + " escalier bloqué " + [v, pos.y, radius],
+        );
+        pos.y = world.heightAt(pos.x, pos.z, pos.y);
+      }
+      assert.equal(pos.y, height);
+    }
+  }
+  for (const room of ["L’Arbre de Mémoire", "Le Cœur"]) {
+    const root = world.group.getObjectByName(room);
+    const stair = root.children[0].children.find((o) => o.userData.stair);
+    const { treads, height } = stair.userData.stair;
+    for (const radius of [0.3, 0.45]) {
+      const pos = p.clone();
+      function go(a, r) {
+        const v = stair.localToWorld(p.clone().set(Math.sin(a) * r, 0, Math.cos(a) * r));
+        pos.x = v.x;
+        pos.z = v.z;
+        world.collide(pos, radius, pos.y);
+        assert(Math.hypot(pos.x - v.x, pos.z - v.z) < 0.001, room + " vis bloquée " + [a, r, pos.y, radius]);
+        pos.y = world.heightAt(pos.x, pos.z, pos.y);
+      }
+      pos.y = 0;
+      for (let a = treads[0].a0 - 0.28; a < 0; a += 0.035) go(a, 0.71);
+      for (let r = 0.71; r <= 1.49; r += 0.04) go(0, r);
+      assert.equal(pos.y, height);
+    }
+  }
+} finally {
+  world.dispose();
 }
