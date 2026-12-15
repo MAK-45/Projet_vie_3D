@@ -21110,6 +21110,3964 @@
       }
     },
     {
+      "id": "props/machines/optical-bench",
+      "name": "Banc d’optique",
+      "nameEn": "Optical bench",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Deux rails gradués en V, montures ajourées et platine à trois griffes.",
+      "tags": [
+        "banc d’optique",
+        "optical bench",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 2.55,
+        "height": 1.32
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "study",
+          "values": [
+            "study",
+            "bare"
+          ],
+          "labels": {
+            "study": "Monté",
+            "bare": "Rails nus"
+          },
+          "label": "Modèle",
+          "description": "Deux rails gradués en V, montures ajourées et platine à trois griffes."
+        }
+      },
+      "variants": [
+        {
+          "id": "study",
+          "name": "Monté",
+          "params": {
+            "model": "study"
+          }
+        },
+        {
+          "id": "bare",
+          "name": "Rails nus",
+          "params": {
+            "model": "bare"
+          }
+        }
+      ],
+      "slug": "props-machines-optical-bench",
+      "path": "src/assets/props/machines/optical-bench.js",
+      "module": "public/catalog/modules/props-machines-optical-bench.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 2196,
+          "vertices": 4392,
+          "drawCalls": 2
+        },
+        "study": {
+          "triangles": 2196,
+          "vertices": 4392,
+          "drawCalls": 2
+        },
+        "bare": {
+          "triangles": 1308,
+          "vertices": 2616,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1500,
+        "standalone": 56135
+      }
+    },
+    {
+      "id": "props/decor/heavy-curtain",
+      "name": "Rideau de pénombre",
+      "nameEn": "Heavy curtain",
+      "category": "props",
+      "subcategory": "decor",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Plis de cuir noir, ourlet lesté et anneaux coulissant sur une tringle.",
+      "tags": [
+        "rideau de pénombre",
+        "heavy curtain",
+        "decor",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1.23,
+        "height": 2.85
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "open",
+          "values": [
+            "open",
+            "closed"
+          ],
+          "labels": {
+            "open": "Tiré",
+            "closed": "Fermé"
+          },
+          "label": "Modèle",
+          "description": "Plis de cuir noir, ourlet lesté et anneaux coulissant sur une tringle."
+        }
+      },
+      "variants": [
+        {
+          "id": "open",
+          "name": "Tiré",
+          "params": {
+            "model": "open"
+          }
+        },
+        {
+          "id": "closed",
+          "name": "Fermé",
+          "params": {
+            "model": "closed"
+          }
+        }
+      ],
+      "slug": "props-decor-heavy-curtain",
+      "path": "src/assets/props/decor/heavy-curtain.js",
+      "module": "public/catalog/modules/props-decor-heavy-curtain.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1772,
+          "vertices": 3544,
+          "drawCalls": 2
+        },
+        "open": {
+          "triangles": 1772,
+          "vertices": 3544,
+          "drawCalls": 2
+        },
+        "closed": {
+          "triangles": 1772,
+          "vertices": 3544,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1108,
+        "standalone": 55710
+      }
+    },
+    {
+      "id": "buildings/structure/wall-panel",
+      "name": "Panneau mural",
+      "nameEn": "Wall panel",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Cadre de bronze, feutre plissé, lattes acoustiques ou frise de pierre.",
+      "tags": [
+        "panneau mural",
+        "wall panel",
+        "structure",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1.55,
+        "height": 4
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "felt",
+          "values": [
+            "felt",
+            "wood",
+            "relief"
+          ],
+          "labels": {
+            "felt": "Feutre",
+            "wood": "Absorption",
+            "relief": "Bas-relief"
+          },
+          "label": "Modèle",
+          "description": "Cadre de bronze, feutre plissé, lattes acoustiques ou frise de pierre."
+        }
+      },
+      "variants": [
+        {
+          "id": "felt",
+          "name": "Feutre",
+          "params": {
+            "model": "felt"
+          }
+        },
+        {
+          "id": "wood",
+          "name": "Absorption",
+          "params": {
+            "model": "wood"
+          }
+        },
+        {
+          "id": "relief",
+          "name": "Bas-relief",
+          "params": {
+            "model": "relief"
+          }
+        }
+      ],
+      "slug": "buildings-structure-wall-panel",
+      "path": "src/assets/buildings/structure/wall-panel.js",
+      "module": "public/catalog/modules/buildings-structure-wall-panel.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 252,
+          "vertices": 504,
+          "drawCalls": 2
+        },
+        "felt": {
+          "triangles": 252,
+          "vertices": 504,
+          "drawCalls": 2
+        },
+        "wood": {
+          "triangles": 252,
+          "vertices": 504,
+          "drawCalls": 2
+        },
+        "relief": {
+          "triangles": 444,
+          "vertices": 888,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1263,
+        "standalone": 55854
+      }
+    },
+    {
+      "id": "props/artifacts/phase-prism",
+      "name": "Prisme de Phase",
+      "nameEn": "Phase prism",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Quartz hexagonal à nervures d’argent, faille oblique et anneau de suspension.",
+      "tags": [
+        "prisme de phase",
+        "phase prism",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.08,
+        "height": 0.39
+      },
+      "animated": [
+        "glow"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "lit",
+          "values": [
+            "lit",
+            "cold"
+          ],
+          "labels": {
+            "lit": "Éclairé",
+            "cold": "Rémanent"
+          },
+          "label": "État",
+          "description": "Quartz hexagonal à nervures d’argent, faille oblique et anneau de suspension."
+        }
+      },
+      "variants": [
+        {
+          "id": "lit",
+          "name": "Éclairé",
+          "params": {
+            "state": "lit"
+          }
+        },
+        {
+          "id": "cold",
+          "name": "Rémanent",
+          "params": {
+            "state": "cold"
+          }
+        }
+      ],
+      "slug": "props-artifacts-phase-prism",
+      "path": "src/assets/props/artifacts/phase-prism.js",
+      "module": "public/catalog/modules/props-artifacts-phase-prism.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 344,
+          "vertices": 724,
+          "drawCalls": 2
+        },
+        "lit": {
+          "triangles": 344,
+          "vertices": 724,
+          "drawCalls": 2
+        },
+        "cold": {
+          "triangles": 344,
+          "vertices": 724,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1527,
+        "standalone": 55999
+      }
+    },
+    {
+      "id": "props/machines/strike-arm",
+      "name": "Bras de frappe",
+      "nameEn": "Strike arm",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Portique riveté, balancier à contrepoids et pince articulée.",
+      "tags": [
+        "bras de frappe",
+        "strike arm",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1,
+        "height": 2.4
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "running",
+          "values": [
+            "running",
+            "rest"
+          ],
+          "labels": {
+            "running": "Frappe",
+            "rest": "Arrêt"
+          },
+          "label": "État",
+          "description": "Portique riveté, balancier à contrepoids et pince articulée."
+        }
+      },
+      "variants": [
+        {
+          "id": "running",
+          "name": "Frappe",
+          "params": {
+            "state": "running"
+          }
+        },
+        {
+          "id": "rest",
+          "name": "Arrêt",
+          "params": {
+            "state": "rest"
+          }
+        }
+      ],
+      "slug": "props-machines-strike-arm",
+      "path": "src/assets/props/machines/strike-arm.js",
+      "module": "public/catalog/modules/props-machines-strike-arm.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 312,
+          "vertices": 624,
+          "drawCalls": 2
+        },
+        "running": {
+          "triangles": 312,
+          "vertices": 624,
+          "drawCalls": 2
+        },
+        "rest": {
+          "triangles": 312,
+          "vertices": 624,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1318,
+        "standalone": 55938
+      }
+    },
+    {
+      "id": "props/machines/sand-table",
+      "name": "Bac de sable vibrant",
+      "nameEn": "Sand table",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Sable noir en caisse de bois, lignes nodales de Chladni à chaque impact.",
+      "tags": [
+        "bac de sable vibrant",
+        "sand table",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1.42,
+        "height": 0.31
+      },
+      "animated": [
+        "glow"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "wave",
+          "values": [
+            "wave",
+            "rest"
+          ],
+          "labels": {
+            "wave": "Ondes",
+            "rest": "Sable"
+          },
+          "label": "État",
+          "description": "Sable noir en caisse de bois, lignes nodales de Chladni à chaque impact."
+        }
+      },
+      "variants": [
+        {
+          "id": "wave",
+          "name": "Ondes",
+          "params": {
+            "state": "wave"
+          }
+        },
+        {
+          "id": "rest",
+          "name": "Sable",
+          "params": {
+            "state": "rest"
+          }
+        }
+      ],
+      "slug": "props-machines-sand-table",
+      "path": "src/assets/props/machines/sand-table.js",
+      "module": "public/catalog/modules/props-machines-sand-table.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 2268,
+          "vertices": 4536,
+          "drawCalls": 3
+        },
+        "wave": {
+          "triangles": 2268,
+          "vertices": 4536,
+          "drawCalls": 3
+        },
+        "rest": {
+          "triangles": 2268,
+          "vertices": 4536,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1199,
+        "standalone": 55792
+      }
+    },
+    {
+      "id": "props/decor/honor-rack",
+      "name": "Support d’honneur",
+      "nameEn": "Honor rack",
+      "category": "props",
+      "subcategory": "decor",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Plaque d’inventaire à quatre entailles et deux crochets de bronze.",
+      "tags": [
+        "support d’honneur",
+        "honor rack",
+        "decor",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.27,
+        "height": 0.6
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "stone",
+          "values": [
+            "stone",
+            "wood"
+          ],
+          "labels": {
+            "stone": "Pierre",
+            "wood": "Noyer"
+          },
+          "label": "Modèle",
+          "description": "Plaque d’inventaire à quatre entailles et deux crochets de bronze."
+        }
+      },
+      "variants": [
+        {
+          "id": "stone",
+          "name": "Pierre",
+          "params": {
+            "model": "stone"
+          }
+        },
+        {
+          "id": "wood",
+          "name": "Noyer",
+          "params": {
+            "model": "wood"
+          }
+        }
+      ],
+      "slug": "props-decor-honor-rack",
+      "path": "src/assets/props/decor/honor-rack.js",
+      "module": "public/catalog/modules/props-decor-honor-rack.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 120,
+          "vertices": 240,
+          "drawCalls": 2
+        },
+        "stone": {
+          "triangles": 120,
+          "vertices": 240,
+          "drawCalls": 2
+        },
+        "wood": {
+          "triangles": 120,
+          "vertices": 240,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 933,
+        "standalone": 55542
+      }
+    },
+    {
+      "id": "props/artifacts/resonant-hammer",
+      "name": "Marteau Résonant",
+      "nameEn": "Resonant hammer",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Fer météoritique quadrillé, manche en os, bagues de jade et pommeau de cristal.",
+      "tags": [
+        "marteau résonant",
+        "resonant hammer",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.19,
+        "height": 0.55
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "rest",
+          "values": [
+            "rest",
+            "impact"
+          ],
+          "labels": {
+            "rest": "Repos",
+            "impact": "Résonance"
+          },
+          "label": "État",
+          "description": "Fer météoritique quadrillé, manche en os, bagues de jade et pommeau de cristal."
+        }
+      },
+      "variants": [
+        {
+          "id": "rest",
+          "name": "Repos",
+          "params": {
+            "state": "rest"
+          }
+        },
+        {
+          "id": "impact",
+          "name": "Résonance",
+          "params": {
+            "state": "impact"
+          }
+        }
+      ],
+      "slug": "props-artifacts-resonant-hammer",
+      "path": "src/assets/props/artifacts/resonant-hammer.js",
+      "module": "public/catalog/modules/props-artifacts-resonant-hammer.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 564,
+          "vertices": 1152,
+          "drawCalls": 3
+        },
+        "rest": {
+          "triangles": 564,
+          "vertices": 1152,
+          "drawCalls": 3
+        },
+        "impact": {
+          "triangles": 564,
+          "vertices": 1152,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1388,
+        "standalone": 55995
+      }
+    },
+    {
+      "id": "buildings/structure/scaffold",
+      "name": "Échafaudage d’accès",
+      "nameEn": "Scaffold",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Platelage de bois sur tubes croisés à manchons et échelle latérale.",
+      "tags": [
+        "échafaudage d’accès",
+        "scaffold",
+        "structure",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1.36,
+        "height": 2.6
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "full",
+          "values": [
+            "full",
+            "low"
+          ],
+          "labels": {
+            "full": "Garde-corps",
+            "low": "Sans lisse"
+          },
+          "label": "Modèle",
+          "description": "Platelage de bois sur tubes croisés à manchons et échelle latérale."
+        }
+      },
+      "variants": [
+        {
+          "id": "full",
+          "name": "Garde-corps",
+          "params": {
+            "model": "full"
+          }
+        },
+        {
+          "id": "low",
+          "name": "Sans lisse",
+          "params": {
+            "model": "low"
+          }
+        }
+      ],
+      "slug": "buildings-structure-scaffold",
+      "path": "src/assets/buildings/structure/scaffold.js",
+      "module": "public/catalog/modules/buildings-structure-scaffold.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 372,
+          "vertices": 744,
+          "drawCalls": 2
+        },
+        "full": {
+          "triangles": 372,
+          "vertices": 744,
+          "drawCalls": 2
+        },
+        "low": {
+          "triangles": 348,
+          "vertices": 696,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1179,
+        "standalone": 55813
+      }
+    },
+    {
+      "id": "props/machines/wake-harness",
+      "name": "Harnais d’éveil",
+      "nameEn": "Wake harness",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Bretelles en cuir à boucles carrées, chaîne alternée et palan double.",
+      "tags": [
+        "harnais d’éveil",
+        "wake harness",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.58,
+        "height": 3.65
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "taut",
+          "values": [
+            "taut",
+            "loose"
+          ],
+          "labels": {
+            "taut": "Tendu",
+            "loose": "Détendu"
+          },
+          "label": "Modèle",
+          "description": "Bretelles en cuir à boucles carrées, chaîne alternée et palan double."
+        }
+      },
+      "variants": [
+        {
+          "id": "taut",
+          "name": "Tendu",
+          "params": {
+            "model": "taut"
+          }
+        },
+        {
+          "id": "loose",
+          "name": "Détendu",
+          "params": {
+            "model": "loose"
+          }
+        }
+      ],
+      "slug": "props-machines-wake-harness",
+      "path": "src/assets/props/machines/wake-harness.js",
+      "module": "public/catalog/modules/props-machines-wake-harness.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 2196,
+          "vertices": 4392,
+          "drawCalls": 2
+        },
+        "taut": {
+          "triangles": 2196,
+          "vertices": 4392,
+          "drawCalls": 2
+        },
+        "loose": {
+          "triangles": 2196,
+          "vertices": 4392,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1112,
+        "standalone": 55734
+      }
+    },
+    {
+      "id": "props/artifacts/artisan-automaton",
+      "name": "Automate de l’Artisan",
+      "nameEn": "Artisan automaton",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Céladon restauré à l’or, œil de cristal, deux bras porteurs et deux bras à outils.",
+      "tags": [
+        "automate de l’artisan",
+        "artisan automaton",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1.08,
+        "height": 2.1
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "active",
+          "values": [
+            "active",
+            "wake",
+            "off",
+            "standing"
+          ],
+          "labels": {
+            "active": "Activité",
+            "wake": "Éveil",
+            "off": "Éteint",
+            "standing": "Debout"
+          },
+          "label": "État",
+          "description": "Céladon restauré à l’or, œil de cristal, deux bras porteurs et deux bras à outils."
+        },
+        "tools": {
+          "type": "enum",
+          "default": "claw",
+          "values": [
+            "claw",
+            "chisel"
+          ],
+          "labels": {
+            "claw": "Pince et loupe",
+            "chisel": "Burin et pinceau"
+          },
+          "label": "Outils",
+          "description": "Embouts des bras auxiliaires."
+        }
+      },
+      "variants": [
+        {
+          "id": "active",
+          "name": "Activité",
+          "params": {
+            "state": "active"
+          }
+        },
+        {
+          "id": "wake",
+          "name": "Éveil",
+          "params": {
+            "state": "wake"
+          }
+        },
+        {
+          "id": "off",
+          "name": "Éteint",
+          "params": {
+            "state": "off"
+          }
+        },
+        {
+          "id": "standing",
+          "name": "Debout",
+          "params": {
+            "state": "standing"
+          }
+        }
+      ],
+      "slug": "props-artifacts-artisan-automaton",
+      "path": "src/assets/props/artifacts/artisan-automaton.js",
+      "module": "public/catalog/modules/props-artifacts-artisan-automaton.js",
+      "dependencies": [
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/variation.js",
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1452,
+          "vertices": 3144,
+          "drawCalls": 4
+        },
+        "active": {
+          "triangles": 1452,
+          "vertices": 3144,
+          "drawCalls": 4
+        },
+        "wake": {
+          "triangles": 1452,
+          "vertices": 3144,
+          "drawCalls": 4
+        },
+        "off": {
+          "triangles": 1440,
+          "vertices": 3120,
+          "drawCalls": 4
+        },
+        "standing": {
+          "triangles": 1452,
+          "vertices": 3144,
+          "drawCalls": 4
+        }
+      },
+      "bytes": {
+        "source": 3298,
+        "standalone": 57833
+      }
+    },
+    {
+      "id": "buildings/structure/trial-dais",
+      "name": "Socle d’essai",
+      "nameEn": "Trial dais",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Degrés de basalte ceinturés de bronze, balises gravées ou cales de l’arche.",
+      "tags": [
+        "socle d’essai",
+        "trial dais",
+        "structure",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 3.72,
+        "height": 0.9
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "tree",
+          "values": [
+            "tree",
+            "oracle",
+            "gate"
+          ],
+          "labels": {
+            "tree": "Octogone",
+            "oracle": "Tribune",
+            "gate": "Embase"
+          },
+          "label": "Modèle",
+          "description": "Degrés de basalte ceinturés de bronze, balises gravées ou cales de l’arche."
+        }
+      },
+      "variants": [
+        {
+          "id": "tree",
+          "name": "Octogone",
+          "params": {
+            "model": "tree"
+          }
+        },
+        {
+          "id": "oracle",
+          "name": "Tribune",
+          "params": {
+            "model": "oracle"
+          }
+        },
+        {
+          "id": "gate",
+          "name": "Embase",
+          "params": {
+            "model": "gate"
+          }
+        }
+      ],
+      "slug": "buildings-structure-trial-dais",
+      "path": "src/assets/buildings/structure/trial-dais.js",
+      "module": "public/catalog/modules/buildings-structure-trial-dais.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 352,
+          "vertices": 704,
+          "drawCalls": 3
+        },
+        "tree": {
+          "triangles": 352,
+          "vertices": 704,
+          "drawCalls": 3
+        },
+        "oracle": {
+          "triangles": 1920,
+          "vertices": 3840,
+          "drawCalls": 3
+        },
+        "gate": {
+          "triangles": 60,
+          "vertices": 120,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1373,
+        "standalone": 55982
+      }
+    },
+    {
+      "id": "props/machines/observation-pod",
+      "name": "Nacelle d’observation",
+      "nameEn": "Observation pod",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Nacelle à tablette sur galets ou berceau suspendu par quatre câbles.",
+      "tags": [
+        "nacelle d’observation",
+        "observation pod",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.8,
+        "height": 4.5
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "rail",
+          "values": [
+            "rail",
+            "hanging"
+          ],
+          "labels": {
+            "rail": "Sur rail",
+            "hanging": "Suspendue"
+          },
+          "label": "Modèle",
+          "description": "Nacelle à tablette sur galets ou berceau suspendu par quatre câbles."
+        }
+      },
+      "variants": [
+        {
+          "id": "rail",
+          "name": "Sur rail",
+          "params": {
+            "model": "rail"
+          }
+        },
+        {
+          "id": "hanging",
+          "name": "Suspendue",
+          "params": {
+            "model": "hanging"
+          }
+        }
+      ],
+      "slug": "props-machines-observation-pod",
+      "path": "src/assets/props/machines/observation-pod.js",
+      "module": "public/catalog/modules/props-machines-observation-pod.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 440,
+          "vertices": 880,
+          "drawCalls": 3
+        },
+        "rail": {
+          "triangles": 440,
+          "vertices": 880,
+          "drawCalls": 3
+        },
+        "hanging": {
+          "triangles": 168,
+          "vertices": 336,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1219,
+        "standalone": 55857
+      }
+    },
+    {
+      "id": "props/artifacts/memory-tree",
+      "name": "Arbre de Mémoire",
+      "nameEn": "Memory tree",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Sept racines minérales, cinq couronnes contrarotatives et 180 fruits suspendus.",
+      "tags": [
+        "arbre de mémoire",
+        "memory tree",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1.8,
+        "height": 6.7
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "read",
+          "values": [
+            "read",
+            "sleep"
+          ],
+          "labels": {
+            "read": "Lecture",
+            "sleep": "Repos"
+          },
+          "label": "État",
+          "description": "Sept racines minérales, cinq couronnes contrarotatives et 180 fruits suspendus."
+        }
+      },
+      "variants": [
+        {
+          "id": "read",
+          "name": "Lecture",
+          "params": {
+            "state": "read"
+          }
+        },
+        {
+          "id": "sleep",
+          "name": "Repos",
+          "params": {
+            "state": "sleep"
+          }
+        }
+      ],
+      "slug": "props-artifacts-memory-tree",
+      "path": "src/assets/props/artifacts/memory-tree.js",
+      "module": "public/catalog/modules/props-artifacts-memory-tree.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 5904,
+          "vertices": 13980,
+          "drawCalls": 3
+        },
+        "read": {
+          "triangles": 5904,
+          "vertices": 13980,
+          "drawCalls": 3
+        },
+        "sleep": {
+          "triangles": 5904,
+          "vertices": 13980,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1724,
+        "standalone": 56308
+      }
+    },
+    {
+      "id": "props/machines/cooling-tank",
+      "name": "Cuve de refroidissement",
+      "nameEn": "Cooling tank",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Cage de bronze, tube de niveau et cœur de liquide froid à bulles mobiles.",
+      "tags": [
+        "cuve de refroidissement",
+        "cooling tank",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.74,
+        "height": 3
+      },
+      "animated": [
+        "glow"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "full",
+          "values": [
+            "full",
+            "low"
+          ],
+          "labels": {
+            "full": "Pleine",
+            "low": "Réserve"
+          },
+          "label": "État",
+          "description": "Cage de bronze, tube de niveau et cœur de liquide froid à bulles mobiles."
+        }
+      },
+      "variants": [
+        {
+          "id": "full",
+          "name": "Pleine",
+          "params": {
+            "state": "full"
+          }
+        },
+        {
+          "id": "low",
+          "name": "Réserve",
+          "params": {
+            "state": "low"
+          }
+        }
+      ],
+      "slug": "props-machines-cooling-tank",
+      "path": "src/assets/props/machines/cooling-tank.js",
+      "module": "public/catalog/modules/props-machines-cooling-tank.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1244,
+          "vertices": 2728,
+          "drawCalls": 3
+        },
+        "full": {
+          "triangles": 1244,
+          "vertices": 2728,
+          "drawCalls": 3
+        },
+        "low": {
+          "triangles": 1244,
+          "vertices": 2728,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1210,
+        "standalone": 55831
+      }
+    },
+    {
+      "id": "props/machines/wall-gauge",
+      "name": "Jauge de pression",
+      "nameEn": "Wall gauge",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Cadran cerclé de bronze à aiguille oscillante et secteur de surpression.",
+      "tags": [
+        "jauge de pression",
+        "wall gauge",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.39,
+        "height": 0.71
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "normal",
+          "values": [
+            "normal",
+            "alarm"
+          ],
+          "labels": {
+            "normal": "Nominale",
+            "alarm": "Alerte"
+          },
+          "label": "État",
+          "description": "Cadran cerclé de bronze à aiguille oscillante et secteur de surpression."
+        }
+      },
+      "variants": [
+        {
+          "id": "normal",
+          "name": "Nominale",
+          "params": {
+            "state": "normal"
+          }
+        },
+        {
+          "id": "alarm",
+          "name": "Alerte",
+          "params": {
+            "state": "alarm"
+          }
+        }
+      ],
+      "slug": "props-machines-wall-gauge",
+      "path": "src/assets/props/machines/wall-gauge.js",
+      "module": "public/catalog/modules/props-machines-wall-gauge.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 660,
+          "vertices": 1332,
+          "drawCalls": 3
+        },
+        "normal": {
+          "triangles": 660,
+          "vertices": 1332,
+          "drawCalls": 3
+        },
+        "alarm": {
+          "triangles": 660,
+          "vertices": 1332,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1380,
+        "standalone": 55987
+      }
+    },
+    {
+      "id": "props/machines/insulator-column",
+      "name": "Colonne isolante",
+      "nameEn": "Insulator column",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Douze jupes de porcelaine empilées et bornes de cuivre massif.",
+      "tags": [
+        "colonne isolante",
+        "insulator column",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.23,
+        "height": 1.4
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "jade",
+          "values": [
+            "jade",
+            "ivory"
+          ],
+          "labels": {
+            "jade": "Porcelaine verte",
+            "ivory": "Porcelaine claire"
+          },
+          "label": "Modèle",
+          "description": "Douze jupes de porcelaine empilées et bornes de cuivre massif."
+        }
+      },
+      "variants": [
+        {
+          "id": "jade",
+          "name": "Porcelaine verte",
+          "params": {
+            "model": "jade"
+          }
+        },
+        {
+          "id": "ivory",
+          "name": "Porcelaine claire",
+          "params": {
+            "model": "ivory"
+          }
+        }
+      ],
+      "slug": "props-machines-insulator-column",
+      "path": "src/assets/props/machines/insulator-column.js",
+      "module": "public/catalog/modules/props-machines-insulator-column.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1440,
+          "vertices": 2880,
+          "drawCalls": 2
+        },
+        "jade": {
+          "triangles": 1440,
+          "vertices": 2880,
+          "drawCalls": 2
+        },
+        "ivory": {
+          "triangles": 1440,
+          "vertices": 2880,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 917,
+        "standalone": 55532
+      }
+    },
+    {
+      "id": "props/machines/extractor-fan",
+      "name": "Ventilateur extracteur",
+      "nameEn": "Extractor fan",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Six pales profilées sous grille concentrique et moyeu à bobines.",
+      "tags": [
+        "ventilateur extracteur",
+        "extractor fan",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1.04,
+        "height": 2
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "running",
+          "values": [
+            "running",
+            "off"
+          ],
+          "labels": {
+            "running": "Extraction",
+            "off": "Arrêt"
+          },
+          "label": "État",
+          "description": "Six pales profilées sous grille concentrique et moyeu à bobines."
+        }
+      },
+      "variants": [
+        {
+          "id": "running",
+          "name": "Extraction",
+          "params": {
+            "state": "running"
+          }
+        },
+        {
+          "id": "off",
+          "name": "Arrêt",
+          "params": {
+            "state": "off"
+          }
+        }
+      ],
+      "slug": "props-machines-extractor-fan",
+      "path": "src/assets/props/machines/extractor-fan.js",
+      "module": "public/catalog/modules/props-machines-extractor-fan.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 924,
+          "vertices": 1860,
+          "drawCalls": 2
+        },
+        "running": {
+          "triangles": 924,
+          "vertices": 1860,
+          "drawCalls": 2
+        },
+        "off": {
+          "triangles": 924,
+          "vertices": 1860,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1103,
+        "standalone": 55723
+      }
+    },
+    {
+      "id": "furniture/seating/operator-chair",
+      "name": "Siège d’opérateur",
+      "nameEn": "Operator chair",
+      "category": "furniture",
+      "subcategory": "seating",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Fauteuil de cuir sur pivot à quatre patins et dossier riveté.",
+      "tags": [
+        "siège d’opérateur",
+        "operator chair",
+        "seating",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.43,
+        "height": 0.95
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "wood",
+          "values": [
+            "wood",
+            "stone"
+          ],
+          "labels": {
+            "wood": "Cuir brun",
+            "stone": "Cuir noir"
+          },
+          "label": "Modèle",
+          "description": "Fauteuil de cuir sur pivot à quatre patins et dossier riveté."
+        }
+      },
+      "variants": [
+        {
+          "id": "wood",
+          "name": "Cuir brun",
+          "params": {
+            "model": "wood"
+          }
+        },
+        {
+          "id": "stone",
+          "name": "Cuir noir",
+          "params": {
+            "model": "stone"
+          }
+        }
+      ],
+      "slug": "furniture-seating-operator-chair",
+      "path": "src/assets/furniture/seating/operator-chair.js",
+      "module": "public/catalog/modules/furniture-seating-operator-chair.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 288,
+          "vertices": 672,
+          "drawCalls": 2
+        },
+        "wood": {
+          "triangles": 288,
+          "vertices": 672,
+          "drawCalls": 2
+        },
+        "stone": {
+          "triangles": 288,
+          "vertices": 672,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1032,
+        "standalone": 55667
+      }
+    },
+    {
+      "id": "buildings/structure/energy-pit",
+      "name": "Fosse du Cœur",
+      "nameEn": "Energy pit",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Puits profond à grille de fond, seize montants de protection et évents lumineux.",
+      "tags": [
+        "fosse du cœur",
+        "energy pit",
+        "structure",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 3.28,
+        "height": 4
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "hot",
+          "values": [
+            "hot",
+            "cold"
+          ],
+          "labels": {
+            "hot": "Sous tension",
+            "cold": "Repos"
+          },
+          "label": "État",
+          "description": "Puits profond à grille de fond, seize montants de protection et évents lumineux."
+        }
+      },
+      "variants": [
+        {
+          "id": "hot",
+          "name": "Sous tension",
+          "params": {
+            "state": "hot"
+          }
+        },
+        {
+          "id": "cold",
+          "name": "Repos",
+          "params": {
+            "state": "cold"
+          }
+        }
+      ],
+      "slug": "buildings-structure-energy-pit",
+      "path": "src/assets/buildings/structure/energy-pit.js",
+      "module": "public/catalog/modules/buildings-structure-energy-pit.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1736,
+          "vertices": 3664,
+          "drawCalls": 3
+        },
+        "hot": {
+          "triangles": 1736,
+          "vertices": 3664,
+          "drawCalls": 3
+        },
+        "cold": {
+          "triangles": 1736,
+          "vertices": 3664,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1145,
+        "standalone": 55765
+      }
+    },
+    {
+      "id": "props/artifacts/the-heart",
+      "name": "Le Cœur",
+      "nameEn": "The heart",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Sphère de cristal dans une cage méridienne et trois gyroscopes d’obsidienne filigranés.",
+      "tags": [
+        "le cœur",
+        "the heart",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 2.65,
+        "height": 5.25
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "stable",
+          "values": [
+            "stable",
+            "overload",
+            "off"
+          ],
+          "labels": {
+            "stable": "Stable",
+            "overload": "Surcharge",
+            "off": "Arrêt"
+          },
+          "label": "État",
+          "description": "Sphère de cristal dans une cage méridienne et trois gyroscopes d’obsidienne filigranés."
+        }
+      },
+      "variants": [
+        {
+          "id": "stable",
+          "name": "Stable",
+          "params": {
+            "state": "stable"
+          }
+        },
+        {
+          "id": "overload",
+          "name": "Surcharge",
+          "params": {
+            "state": "overload"
+          }
+        },
+        {
+          "id": "off",
+          "name": "Arrêt",
+          "params": {
+            "state": "off"
+          }
+        }
+      ],
+      "slug": "props-artifacts-the-heart",
+      "path": "src/assets/props/artifacts/the-heart.js",
+      "module": "public/catalog/modules/props-artifacts-the-heart.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 4672,
+          "vertices": 9632,
+          "drawCalls": 3
+        },
+        "stable": {
+          "triangles": 4672,
+          "vertices": 9632,
+          "drawCalls": 3
+        },
+        "overload": {
+          "triangles": 4672,
+          "vertices": 9632,
+          "drawCalls": 3
+        },
+        "off": {
+          "triangles": 4672,
+          "vertices": 9632,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 2164,
+        "standalone": 56758
+      }
+    },
+    {
+      "id": "buildings/structure/processional-path",
+      "name": "Allée processionnelle",
+      "nameEn": "Processional path",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Huit dalles et double filet gravé, en allée plane ou rampe vers le seuil.",
+      "tags": [
+        "allée processionnelle",
+        "processional path",
+        "structure",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 3.75,
+        "height": 0.95
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "oracle",
+          "values": [
+            "oracle",
+            "gate"
+          ],
+          "labels": {
+            "oracle": "Allée",
+            "gate": "Rampe"
+          },
+          "label": "Modèle",
+          "description": "Huit dalles et double filet gravé, en allée plane ou rampe vers le seuil."
+        }
+      },
+      "variants": [
+        {
+          "id": "oracle",
+          "name": "Allée",
+          "params": {
+            "model": "oracle"
+          }
+        },
+        {
+          "id": "gate",
+          "name": "Rampe",
+          "params": {
+            "model": "gate"
+          }
+        }
+      ],
+      "slug": "buildings-structure-processional-path",
+      "path": "src/assets/buildings/structure/processional-path.js",
+      "module": "public/catalog/modules/buildings-structure-processional-path.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 672,
+          "vertices": 1344,
+          "drawCalls": 3
+        },
+        "oracle": {
+          "triangles": 672,
+          "vertices": 1344,
+          "drawCalls": 3
+        },
+        "gate": {
+          "triangles": 672,
+          "vertices": 1344,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1270,
+        "standalone": 55890
+      }
+    },
+    {
+      "id": "furniture/lighting/brazier",
+      "name": "Vasque-brûleur",
+      "nameEn": "Brazier",
+      "category": "furniture",
+      "subcategory": "lighting",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Coupe à trois pieds et langues de flamme d’ambre vacillantes.",
+      "tags": [
+        "vasque-brûleur",
+        "brazier",
+        "lighting",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.32,
+        "height": 1.75
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "lit",
+          "values": [
+            "lit",
+            "off"
+          ],
+          "labels": {
+            "lit": "Allumée",
+            "off": "Éteinte"
+          },
+          "label": "État",
+          "description": "Coupe à trois pieds et langues de flamme d’ambre vacillantes."
+        }
+      },
+      "variants": [
+        {
+          "id": "lit",
+          "name": "Allumée",
+          "params": {
+            "state": "lit"
+          }
+        },
+        {
+          "id": "off",
+          "name": "Éteinte",
+          "params": {
+            "state": "off"
+          }
+        }
+      ],
+      "slug": "furniture-lighting-brazier",
+      "path": "src/assets/furniture/lighting/brazier.js",
+      "module": "public/catalog/modules/furniture-lighting-brazier.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 432,
+          "vertices": 948,
+          "drawCalls": 2
+        },
+        "lit": {
+          "triangles": 432,
+          "vertices": 948,
+          "drawCalls": 2
+        },
+        "off": {
+          "triangles": 432,
+          "vertices": 948,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1190,
+        "standalone": 55812
+      }
+    },
+    {
+      "id": "buildings/structure/circular-tiers",
+      "name": "Gradins circulaires",
+      "nameEn": "Circular tiers",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Trois rangs de pierre à nez de bronze, interrompus pour l’allée centrale.",
+      "tags": [
+        "gradins circulaires",
+        "circular tiers",
+        "structure",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 10,
+        "height": 1.36
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "full",
+          "values": [
+            "full",
+            "half"
+          ],
+          "labels": {
+            "full": "Amphithéâtre",
+            "half": "Demi-cercle"
+          },
+          "label": "Modèle",
+          "description": "Trois rangs de pierre à nez de bronze, interrompus pour l’allée centrale."
+        }
+      },
+      "variants": [
+        {
+          "id": "full",
+          "name": "Amphithéâtre",
+          "params": {
+            "model": "full"
+          }
+        },
+        {
+          "id": "half",
+          "name": "Demi-cercle",
+          "params": {
+            "model": "half"
+          }
+        }
+      ],
+      "slug": "buildings-structure-circular-tiers",
+      "path": "src/assets/buildings/structure/circular-tiers.js",
+      "module": "public/catalog/modules/buildings-structure-circular-tiers.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 3456,
+          "vertices": 6912,
+          "drawCalls": 2
+        },
+        "full": {
+          "triangles": 3456,
+          "vertices": 6912,
+          "drawCalls": 2
+        },
+        "half": {
+          "triangles": 3456,
+          "vertices": 6912,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1199,
+        "standalone": 57983
+      }
+    },
+    {
+      "id": "props/machines/resonance-bell",
+      "name": "Cloche de résonance",
+      "nameEn": "Resonance bell",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Cloche de bronze à lèvre évasée et battant de cristal sur portique.",
+      "tags": [
+        "cloche de résonance",
+        "resonance bell",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.5,
+        "height": 1.25
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "ring",
+          "values": [
+            "ring",
+            "still"
+          ],
+          "labels": {
+            "ring": "Résonance",
+            "still": "Silence"
+          },
+          "label": "État",
+          "description": "Cloche de bronze à lèvre évasée et battant de cristal sur portique."
+        }
+      },
+      "variants": [
+        {
+          "id": "ring",
+          "name": "Résonance",
+          "params": {
+            "state": "ring"
+          }
+        },
+        {
+          "id": "still",
+          "name": "Silence",
+          "params": {
+            "state": "still"
+          }
+        }
+      ],
+      "slug": "props-machines-resonance-bell",
+      "path": "src/assets/props/machines/resonance-bell.js",
+      "module": "public/catalog/modules/props-machines-resonance-bell.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 336,
+          "vertices": 684,
+          "drawCalls": 3
+        },
+        "ring": {
+          "triangles": 336,
+          "vertices": 684,
+          "drawCalls": 3
+        },
+        "still": {
+          "triangles": 336,
+          "vertices": 684,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1247,
+        "standalone": 55871
+      }
+    },
+    {
+      "id": "props/artifacts/oracle",
+      "name": "L’Oracle",
+      "nameEn": "Oracle",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Neuf disques de jaspe, iris à huit lamelles et colonne de réponse.",
+      "tags": [
+        "l’oracle",
+        "oracle",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 1.55,
+        "height": 13.72
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "wake",
+          "values": [
+            "wake",
+            "sleep",
+            "answer"
+          ],
+          "labels": {
+            "wake": "Éveil",
+            "sleep": "Sommeil",
+            "answer": "Réponse"
+          },
+          "label": "État",
+          "description": "Neuf disques de jaspe, iris à huit lamelles et colonne de réponse."
+        }
+      },
+      "variants": [
+        {
+          "id": "wake",
+          "name": "Éveil",
+          "params": {
+            "state": "wake"
+          }
+        },
+        {
+          "id": "sleep",
+          "name": "Sommeil",
+          "params": {
+            "state": "sleep"
+          }
+        },
+        {
+          "id": "answer",
+          "name": "Réponse",
+          "params": {
+            "state": "answer"
+          }
+        }
+      ],
+      "slug": "props-artifacts-oracle",
+      "path": "src/assets/props/artifacts/oracle.js",
+      "module": "public/catalog/modules/props-artifacts-oracle.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 6024,
+          "vertices": 12060,
+          "drawCalls": 4
+        },
+        "wake": {
+          "triangles": 6024,
+          "vertices": 12060,
+          "drawCalls": 4
+        },
+        "sleep": {
+          "triangles": 6024,
+          "vertices": 12060,
+          "drawCalls": 4
+        },
+        "answer": {
+          "triangles": 6024,
+          "vertices": 12060,
+          "drawCalls": 4
+        }
+      },
+      "bytes": {
+        "source": 2132,
+        "standalone": 56736
+      }
+    },
+    {
+      "id": "props/machines/lock-triptych",
+      "name": "Triptyque des Verrous",
+      "nameEn": "Lock triptych",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Pupitre à douze voyants en cascade et empreinte de la clef correspondante.",
+      "tags": [
+        "triptyque des verrous",
+        "lock triptych",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.7,
+        "height": 1.14
+      },
+      "animated": [
+        "glow"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "lock": {
+          "type": "enum",
+          "default": "1",
+          "values": [
+            "1",
+            "2",
+            "3"
+          ],
+          "labels": {
+            "1": "Clef",
+            "2": "Cassette",
+            "3": "Prisme"
+          },
+          "label": "Verrou",
+          "description": "Pupitre à douze voyants en cascade et empreinte de la clef correspondante."
+        }
+      },
+      "variants": [
+        {
+          "id": "1",
+          "name": "Clef",
+          "params": {
+            "lock": "1"
+          }
+        },
+        {
+          "id": "2",
+          "name": "Cassette",
+          "params": {
+            "lock": "2"
+          }
+        },
+        {
+          "id": "3",
+          "name": "Prisme",
+          "params": {
+            "lock": "3"
+          }
+        }
+      ],
+      "slug": "props-machines-lock-triptych",
+      "path": "src/assets/props/machines/lock-triptych.js",
+      "module": "public/catalog/modules/props-machines-lock-triptych.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "1": {
+          "triangles": 436,
+          "vertices": 872,
+          "drawCalls": 3
+        },
+        "2": {
+          "triangles": 288,
+          "vertices": 576,
+          "drawCalls": 3
+        },
+        "3": {
+          "triangles": 324,
+          "vertices": 648,
+          "drawCalls": 3
+        },
+        "default": {
+          "triangles": 436,
+          "vertices": 872,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1531,
+        "standalone": 56147
+      }
+    },
+    {
+      "id": "buildings/structure/mirror-basin",
+      "name": "Bassin-miroir",
+      "nameEn": "Mirror basin",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Margelle de basalte et miroir noir ponctué des orbites du dôme.",
+      "tags": [
+        "bassin-miroir",
+        "mirror basin",
+        "structure",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 3,
+        "height": 0.4
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "sky",
+          "values": [
+            "sky",
+            "dry"
+          ],
+          "labels": {
+            "sky": "Reflet",
+            "dry": "Asséché"
+          },
+          "label": "Modèle",
+          "description": "Margelle de basalte et miroir noir ponctué des orbites du dôme."
+        }
+      },
+      "variants": [
+        {
+          "id": "sky",
+          "name": "Reflet",
+          "params": {
+            "model": "sky"
+          }
+        },
+        {
+          "id": "dry",
+          "name": "Asséché",
+          "params": {
+            "model": "dry"
+          }
+        }
+      ],
+      "slug": "buildings-structure-mirror-basin",
+      "path": "src/assets/buildings/structure/mirror-basin.js",
+      "module": "public/catalog/modules/buildings-structure-mirror-basin.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 2392,
+          "vertices": 4844,
+          "drawCalls": 3
+        },
+        "sky": {
+          "triangles": 2392,
+          "vertices": 4844,
+          "drawCalls": 3
+        },
+        "dry": {
+          "triangles": 1308,
+          "vertices": 2616,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1225,
+        "standalone": 55841
+      }
+    },
+    {
+      "id": "props/machines/zenith-telescope",
+      "name": "Lunette zénithale",
+      "nameEn": "Zenith telescope",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Tube vertical à contrepoids ou théodolite à deux cercles gradués.",
+      "tags": [
+        "lunette zénithale",
+        "zenith telescope",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.62,
+        "height": 3.64
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "zenith",
+          "values": [
+            "zenith",
+            "theodolite"
+          ],
+          "labels": {
+            "zenith": "Lunette",
+            "theodolite": "Théodolite"
+          },
+          "label": "Modèle",
+          "description": "Tube vertical à contrepoids ou théodolite à deux cercles gradués."
+        }
+      },
+      "variants": [
+        {
+          "id": "zenith",
+          "name": "Lunette",
+          "params": {
+            "model": "zenith"
+          }
+        },
+        {
+          "id": "theodolite",
+          "name": "Théodolite",
+          "params": {
+            "model": "theodolite"
+          }
+        }
+      ],
+      "slug": "props-machines-zenith-telescope",
+      "path": "src/assets/props/machines/zenith-telescope.js",
+      "module": "public/catalog/modules/props-machines-zenith-telescope.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1452,
+          "vertices": 2904,
+          "drawCalls": 3
+        },
+        "zenith": {
+          "triangles": 1452,
+          "vertices": 2904,
+          "drawCalls": 3
+        },
+        "theodolite": {
+          "triangles": 720,
+          "vertices": 1440,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1369,
+        "standalone": 56002
+      }
+    },
+    {
+      "id": "props/machines/winch",
+      "name": "Treuil mural",
+      "nameEn": "Winch",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Tambour à spires serrées, rochet de bronze et manivelle excentrée.",
+      "tags": [
+        "treuil mural",
+        "winch",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.6,
+        "height": 0.94
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "lift",
+          "values": [
+            "lift",
+            "stop"
+          ],
+          "labels": {
+            "lift": "Levage",
+            "stop": "Arrêt"
+          },
+          "label": "État",
+          "description": "Tambour à spires serrées, rochet de bronze et manivelle excentrée."
+        }
+      },
+      "variants": [
+        {
+          "id": "lift",
+          "name": "Levage",
+          "params": {
+            "state": "lift"
+          }
+        },
+        {
+          "id": "stop",
+          "name": "Arrêt",
+          "params": {
+            "state": "stop"
+          }
+        }
+      ],
+      "slug": "props-machines-winch",
+      "path": "src/assets/props/machines/winch.js",
+      "module": "public/catalog/modules/props-machines-winch.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1884,
+          "vertices": 3768,
+          "drawCalls": 3
+        },
+        "lift": {
+          "triangles": 1884,
+          "vertices": 3768,
+          "drawCalls": 3
+        },
+        "stop": {
+          "triangles": 1884,
+          "vertices": 3768,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 1093,
+        "standalone": 55700
+      }
+    },
+    {
+      "id": "props/artifacts/dome-orrery",
+      "name": "Orrery du Dôme",
+      "nameEn": "Dome orrery",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Sept astres sur quatre orbites inclinées, graduées d’or autour d’un soleil d’ambre.",
+      "tags": [
+        "orrery du dôme",
+        "dome orrery",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 5.16,
+        "height": 3.95
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "orbit",
+          "values": [
+            "orbit",
+            "still"
+          ],
+          "labels": {
+            "orbit": "En orbite",
+            "still": "Immobile"
+          },
+          "label": "État",
+          "description": "Sept astres sur quatre orbites inclinées, graduées d’or autour d’un soleil d’ambre."
+        }
+      },
+      "variants": [
+        {
+          "id": "orbit",
+          "name": "En orbite",
+          "params": {
+            "state": "orbit"
+          }
+        },
+        {
+          "id": "still",
+          "name": "Immobile",
+          "params": {
+            "state": "still"
+          }
+        }
+      ],
+      "slug": "props-artifacts-dome-orrery",
+      "path": "src/assets/props/artifacts/dome-orrery.js",
+      "module": "public/catalog/modules/props-artifacts-dome-orrery.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 4288,
+          "vertices": 8576,
+          "drawCalls": 5
+        },
+        "orbit": {
+          "triangles": 4288,
+          "vertices": 8576,
+          "drawCalls": 5
+        },
+        "still": {
+          "triangles": 4288,
+          "vertices": 8576,
+          "drawCalls": 5
+        }
+      },
+      "bytes": {
+        "source": 1982,
+        "standalone": 56562
+      }
+    },
+    {
+      "id": "props/machines/measuring-frame",
+      "name": "Portique de mesure",
+      "nameEn": "Measuring frame",
+      "category": "props",
+      "subcategory": "machines",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Poutres rivetées et vingt-quatre sondes orientées vers le passage.",
+      "tags": [
+        "portique de mesure",
+        "measuring frame",
+        "machines",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 4.1,
+        "height": 7
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "on",
+          "values": [
+            "on",
+            "off"
+          ],
+          "labels": {
+            "on": "Mesure",
+            "off": "Repos"
+          },
+          "label": "État",
+          "description": "Poutres rivetées et vingt-quatre sondes orientées vers le passage."
+        }
+      },
+      "variants": [
+        {
+          "id": "on",
+          "name": "Mesure",
+          "params": {
+            "state": "on"
+          }
+        },
+        {
+          "id": "off",
+          "name": "Repos",
+          "params": {
+            "state": "off"
+          }
+        }
+      ],
+      "slug": "props-machines-measuring-frame",
+      "path": "src/assets/props/machines/measuring-frame.js",
+      "module": "public/catalog/modules/props-machines-measuring-frame.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 636,
+          "vertices": 1560,
+          "drawCalls": 3
+        },
+        "on": {
+          "triangles": 636,
+          "vertices": 1560,
+          "drawCalls": 3
+        },
+        "off": {
+          "triangles": 636,
+          "vertices": 1560,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 982,
+        "standalone": 55592
+      }
+    },
+    {
+      "id": "buildings/structure/control-cabin",
+      "name": "Cabine de contrôle",
+      "nameEn": "Control cabin",
+      "category": "buildings",
+      "subcategory": "structure",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Poste sur quatre consoles, fenêtres panoramiques à meneaux et toit amovible.",
+      "tags": [
+        "cabine de contrôle",
+        "control cabin",
+        "structure",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 3.65,
+        "height": 6.5
+      },
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "model": {
+          "type": "enum",
+          "default": "cut",
+          "values": [
+            "cut",
+            "full"
+          ],
+          "labels": {
+            "cut": "Coupe",
+            "full": "Toiture"
+          },
+          "label": "Modèle",
+          "description": "Poste sur quatre consoles, fenêtres panoramiques à meneaux et toit amovible."
+        }
+      },
+      "variants": [
+        {
+          "id": "cut",
+          "name": "Coupe",
+          "params": {
+            "model": "cut"
+          }
+        },
+        {
+          "id": "full",
+          "name": "Toiture",
+          "params": {
+            "model": "full"
+          }
+        }
+      ],
+      "slug": "buildings-structure-control-cabin",
+      "path": "src/assets/buildings/structure/control-cabin.js",
+      "module": "public/catalog/modules/buildings-structure-control-cabin.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 552,
+          "vertices": 1104,
+          "drawCalls": 2
+        },
+        "cut": {
+          "triangles": 552,
+          "vertices": 1104,
+          "drawCalls": 2
+        },
+        "full": {
+          "triangles": 564,
+          "vertices": 1128,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1228,
+        "standalone": 55858
+      }
+    },
+    {
+      "id": "props/artifacts/coordinate-stele",
+      "name": "Stèle de coordonnées",
+      "nameEn": "Coordinate stele",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Albâtre et cylindre à huit signes stellaires, index de lecture lumineux.",
+      "tags": [
+        "stèle de coordonnées",
+        "coordinate stele",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 0.45,
+        "height": 1.61
+      },
+      "animated": [
+        "rotation"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "align",
+          "values": [
+            "align",
+            "sleep"
+          ],
+          "labels": {
+            "align": "Alignement",
+            "sleep": "Veille"
+          },
+          "label": "État",
+          "description": "Albâtre et cylindre à huit signes stellaires, index de lecture lumineux."
+        }
+      },
+      "variants": [
+        {
+          "id": "align",
+          "name": "Alignement",
+          "params": {
+            "state": "align"
+          }
+        },
+        {
+          "id": "sleep",
+          "name": "Veille",
+          "params": {
+            "state": "sleep"
+          }
+        }
+      ],
+      "slug": "props-artifacts-coordinate-stele",
+      "path": "src/assets/props/artifacts/coordinate-stele.js",
+      "module": "public/catalog/modules/props-artifacts-coordinate-stele.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 376,
+          "vertices": 1052,
+          "drawCalls": 2
+        },
+        "align": {
+          "triangles": 376,
+          "vertices": 1052,
+          "drawCalls": 2
+        },
+        "sleep": {
+          "triangles": 376,
+          "vertices": 1052,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1241,
+        "standalone": 55858
+      }
+    },
+    {
+      "id": "props/artifacts/alignment-circle",
+      "name": "Cercle d’alignement",
+      "nameEn": "Alignment circle",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Carte céleste d’albâtre et six rayons lumineux autour d’un cabochon cyan.",
+      "tags": [
+        "cercle d’alignement",
+        "alignment circle",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 2.06,
+        "height": 0.18
+      },
+      "animated": [
+        "glow"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "align",
+          "values": [
+            "align",
+            "sleep"
+          ],
+          "labels": {
+            "align": "Alignement",
+            "sleep": "Veille"
+          },
+          "label": "État",
+          "description": "Carte céleste d’albâtre et six rayons lumineux autour d’un cabochon cyan."
+        }
+      },
+      "variants": [
+        {
+          "id": "align",
+          "name": "Alignement",
+          "params": {
+            "state": "align"
+          }
+        },
+        {
+          "id": "sleep",
+          "name": "Veille",
+          "params": {
+            "state": "sleep"
+          }
+        }
+      ],
+      "slug": "props-artifacts-alignment-circle",
+      "path": "src/assets/props/artifacts/alignment-circle.js",
+      "module": "public/catalog/modules/props-artifacts-alignment-circle.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1248,
+          "vertices": 2856,
+          "drawCalls": 2
+        },
+        "align": {
+          "triangles": 1248,
+          "vertices": 2856,
+          "drawCalls": 2
+        },
+        "sleep": {
+          "triangles": 1248,
+          "vertices": 2856,
+          "drawCalls": 2
+        }
+      },
+      "bytes": {
+        "source": 1231,
+        "standalone": 55856
+      }
+    },
+    {
+      "id": "props/artifacts/hex-star-gate",
+      "name": "Porte des Étoiles hexagonale",
+      "nameEn": "Hex star gate",
+      "category": "props",
+      "subcategory": "artifacts",
+      "version": 1,
+      "added": "2026-12-15",
+      "description": "Six voussoirs d’albâtre, quarante-huit étoiles et membrane ondulante.",
+      "tags": [
+        "porte des étoiles hexagonale",
+        "hex star gate",
+        "artifacts",
+        "complexe",
+        "étude",
+        "intérieur",
+        "ancient complex",
+        "indoor",
+        "procedural"
+      ],
+      "biomes": [
+        "interior"
+      ],
+      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
+      "footprint": {
+        "radius": 3.31,
+        "height": 5.57
+      },
+      "animated": [
+        "glow"
+      ],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Patine, irrégularités et détails de fabrication."
+        },
+        "state": {
+          "type": "enum",
+          "default": "open",
+          "values": [
+            "open",
+            "sleep",
+            "charge",
+            "close"
+          ],
+          "labels": {
+            "open": "Ouverte",
+            "sleep": "Dormante",
+            "charge": "Chargement",
+            "close": "Fermeture"
+          },
+          "label": "État",
+          "description": "Six voussoirs d’albâtre, quarante-huit étoiles et membrane ondulante."
+        }
+      },
+      "variants": [
+        {
+          "id": "open",
+          "name": "Ouverte",
+          "params": {
+            "state": "open"
+          }
+        },
+        {
+          "id": "sleep",
+          "name": "Dormante",
+          "params": {
+            "state": "sleep"
+          }
+        },
+        {
+          "id": "charge",
+          "name": "Chargement",
+          "params": {
+            "state": "charge"
+          }
+        },
+        {
+          "id": "close",
+          "name": "Fermeture",
+          "params": {
+            "state": "close"
+          }
+        }
+      ],
+      "slug": "props-artifacts-hex-star-gate",
+      "path": "src/assets/props/artifacts/hex-star-gate.js",
+      "module": "public/catalog/modules/props-artifacts-hex-star-gate.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/complex-parts.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/study-instruments.js",
+        "src/assets/kit/variation.js",
+        "src/assets/kit/study-workshop.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 1344,
+          "vertices": 3264,
+          "drawCalls": 4
+        },
+        "open": {
+          "triangles": 1344,
+          "vertices": 3264,
+          "drawCalls": 4
+        },
+        "sleep": {
+          "triangles": 1344,
+          "vertices": 3264,
+          "drawCalls": 4
+        },
+        "charge": {
+          "triangles": 1344,
+          "vertices": 3264,
+          "drawCalls": 4
+        },
+        "close": {
+          "triangles": 1344,
+          "vertices": 3264,
+          "drawCalls": 4
+        }
+      },
+      "bytes": {
+        "source": 2872,
+        "standalone": 57461
+      }
+    },
+    {
       "id": "props/artifacts/master-cassette",
       "name": "Cassette-Maître",
       "nameEn": "Master cassette",
@@ -21575,7 +25533,7 @@
       "nameEn": "The Ancient Complex",
       "category": "worlds",
       "subcategory": "interiors",
-      "description": "Le lieu ancien-technologique, vu en coupe, une pièce à la fois. Le Sas de Scellement (10 × 6 × 5 m) et son vestibule : Porte-Iris qui s'ouvre à l'approche puis se scelle derrière soi, pupitre de vérification dont la lueur ambre gagne en vague glyphes, rainures et lampes jusqu'à la porte nord. Derrière elle, les Archives (18 × 12 × 7 m) : rayonnages monumentaux à tiroirs et rouages, mezzanine en caillebotis à 3,4 m qu'on rejoint par un escalier à vis, meuble-catalogue central au pupitre tournant, colonnes cannelées, tables de lecture, échelles roulantes, vitrines, poussière dans la lumière des lampes. À l'est, l'Atelier de l'Artisan (12 × 10 × 5,5 m) : poutres rivetées, four à bobines à la lueur orange, portique roulant dont la caisse monte et descend, palan sur poutre-rail, tour à métaux, établis, râtelier, table à calques, fûts et touret. Praticable par tous les personnages, étages compris. Au nord de l'Atelier, un couloir mène à la Grande Galerie (48 × 4 × 5,5 m, douze travées voûtées, bandeau de glyphes, chemins de câbles, appliques, cinq portes dont deux ouvertes à la visite (Clef-Disque et Cassette-Maître), fenêtres d'observation) puis à la Rotonde (Ø 14 m, rosace de laiton, colonnes cannelées, grand lustre, coupole, cinq grandes portes de liaison gravées).",
+      "description": "Le lieu ancien-technologique, vu en coupe, une pièce à la fois. Le Sas de Scellement (10 × 6 × 5 m) et son vestibule : Porte-Iris qui s'ouvre à l'approche puis se scelle derrière soi, pupitre de vérification dont la lueur ambre gagne en vague glyphes, rainures et lampes jusqu'à la porte nord. Derrière elle, les Archives (18 × 12 × 7 m) : rayonnages monumentaux à tiroirs et rouages, mezzanine en caillebotis à 3,4 m qu'on rejoint par un escalier à vis, meuble-catalogue central au pupitre tournant, colonnes cannelées, tables de lecture, échelles roulantes, vitrines, poussière dans la lumière des lampes. À l'est, l'Atelier de l'Artisan (12 × 10 × 5,5 m) : poutres rivetées, four à bobines à la lueur orange, portique roulant dont la caisse monte et descend, palan sur poutre-rail, tour à métaux, établis, râtelier, table à calques, fûts et touret. Praticable par tous les personnages, étages compris. Au nord de l'Atelier, un couloir mène à la Grande Galerie (48 × 4 × 5,5 m, douze travées voûtées, bandeau de glyphes, chemins de câbles, appliques, cinq salles de la Clef à l’Éveil, fenêtres d'observation) puis à la Rotonde (Ø 14 m, rosace de laiton, colonnes cannelées, grand lustre, coupole, cinq liaisons vers l’Arbre, le Cœur, l’Oracle, l’Orrery et la Porte des Étoiles).",
       "tags": [
         "monde",
         "carte",
@@ -21629,12 +25587,12 @@
       "biomes": [
         "interior"
       ],
-      "version": 6,
+      "version": 7,
       "added": "2026-11-18",
       "units": "1 unité = 1 mètre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas de z = 0 à 6, le vestibule de z = 6 à 10, les Archives de z = −12 à 0 (x de −3 à 15), mezzanine à 3,4 m ; l'Atelier de x = 15 à 27 (z de −12 à −2) ; le couloir et la Galerie de z = −12 à −68 (x de 19 à 23), la Rotonde centrée en (21, −75)",
       "footprint": {
-        "radius": 86,
-        "height": 9.5
+        "radius": 126,
+        "height": 15
       },
       "animated": [
         "door",
@@ -21661,6 +25619,14 @@
             "atelier",
             "key",
             "cassette",
+            "prism",
+            "hammer",
+            "wake",
+            "tree",
+            "heart",
+            "oracle",
+            "orrery",
+            "gate",
             "gallery",
             "rotunda"
           ],
@@ -21670,11 +25636,19 @@
             "atelier": "L'Atelier",
             "key": "Salle 1 · La Clef",
             "cassette": "Salle 2 · La Cassette",
+            "prism": "Salle 3 · Le Prisme",
+            "hammer": "Salle 4 · Le Marteau",
+            "wake": "Salle 5 · L’Éveil",
+            "tree": "Salle 6 · L’Arbre de Mémoire",
+            "heart": "Salle 7 · Le Cœur",
+            "oracle": "Salle 8 · L’Oracle",
+            "orrery": "Salle 9 · L’Orrery",
+            "gate": "Salle 10 · La Porte des Étoiles",
             "gallery": "La Grande Galerie",
             "rotunda": "La Rotonde"
           },
           "label": "Pièce",
-          "description": "La pièce montrée (et celle où l'on commence la visite) : le Sas, les Archives, l'Atelier, la Grande Galerie ou la Rotonde, la Clef et la Cassette."
+          "description": "La pièce montrée (et celle où l'on commence la visite) : le Sas, les Archives, l'Atelier, la Grande Galerie la Rotonde et les dix salles d’étude."
         },
         "state": {
           "type": "enum",
@@ -21751,6 +25725,62 @@
           }
         },
         {
+          "id": "prism",
+          "name": "Salle 3 · Le Prisme",
+          "params": {
+            "room": "prism"
+          }
+        },
+        {
+          "id": "hammer",
+          "name": "Salle 4 · Le Marteau",
+          "params": {
+            "room": "hammer"
+          }
+        },
+        {
+          "id": "wake",
+          "name": "Salle 5 · L’Éveil",
+          "params": {
+            "room": "wake"
+          }
+        },
+        {
+          "id": "tree",
+          "name": "Salle 6 · L’Arbre de Mémoire",
+          "params": {
+            "room": "tree"
+          }
+        },
+        {
+          "id": "heart",
+          "name": "Salle 7 · Le Cœur",
+          "params": {
+            "room": "heart"
+          }
+        },
+        {
+          "id": "oracle",
+          "name": "Salle 8 · L’Oracle",
+          "params": {
+            "room": "oracle"
+          }
+        },
+        {
+          "id": "orrery",
+          "name": "Salle 9 · L’Orrery",
+          "params": {
+            "room": "orrery"
+          }
+        },
+        {
+          "id": "gate",
+          "name": "Salle 10 · La Porte des Étoiles",
+          "params": {
+            "room": "gate"
+          }
+        },
+        {
           "id": "rotunda",
           "name": "La Rotonde",
           "params": {
@@ -21763,49 +25793,98 @@
       "module": "public/catalog/modules/worlds-interiors-ancient-complex.js",
       "dependencies": [
         "src/engine/toon-material.js",
-        "src/worlds/kit/interior.js",
         "src/assets/kit/geometry.js",
         "src/assets/kit/palettes.js",
         "src/assets/kit/complex-parts.js",
         "src/assets/kit/params.js",
         "src/assets/kit/rng.js",
-        "src/assets/kit/variation.js",
-        "src/assets/buildings/structure/glyph-floor-slab.js",
-        "src/assets/buildings/structure/glyph-wall.js",
-        "src/assets/furniture/lighting/filament-lamp.js",
         "src/assets/kit/study-instruments.js",
-        "src/assets/props/machines/recording-console.js",
-        "src/assets/props/decor/chalk-board.js",
+        "src/assets/kit/variation.js",
+        "src/assets/props/machines/arc-projector.js",
+        "src/assets/props/machines/braided-cable.js",
+        "src/assets/buildings/structure/vault-shell.js",
+        "src/assets/kit/study-workshop.js",
+        "src/assets/buildings/structure/trial-dais.js",
+        "src/assets/buildings/structure/complex-door.js",
+        "src/assets/buildings/structure/glyph-wall.js",
+        "src/assets/buildings/structure/rotunda-floor.js",
+        "src/assets/buildings/structure/circular-tiers.js",
+        "src/assets/buildings/structure/grating-walkway.js",
+        "src/assets/buildings/structure/wall-panel.js",
+        "src/assets/buildings/structure/mirror-basin.js",
+        "src/assets/buildings/structure/processional-path.js",
+        "src/assets/buildings/structure/control-cabin.js",
         "src/assets/buildings/structure/brass-floor-ring.js",
+        "src/assets/buildings/structure/glyph-column.js",
+        "src/assets/buildings/structure/energy-pit.js",
+        "src/assets/buildings/structure/straight-stair.js",
+        "src/assets/buildings/structure/glyph-floor-slab.js",
+        "src/assets/buildings/structure/scaffold.js",
+        "src/assets/buildings/structure/spiral-stair.js",
+        "src/assets/furniture/seating/stone-bench.js",
+        "src/assets/furniture/seating/operator-chair.js",
+        "src/assets/furniture/lighting/filament-lamp.js",
+        "src/assets/furniture/lighting/brazier.js",
+        "src/assets/props/machines/hoist-gantry.js",
+        "src/assets/props/machines/projection-screen.js",
+        "src/assets/props/machines/extractor-fan.js",
+        "src/assets/props/machines/sand-table.js",
+        "src/assets/props/machines/wall-gauge.js",
+        "src/assets/props/machines/optical-bench.js",
+        "src/assets/props/machines/insulator-column.js",
+        "src/assets/props/machines/measuring-frame.js",
+        "src/assets/props/machines/wake-harness.js",
+        "src/assets/props/machines/zenith-telescope.js",
+        "src/assets/props/machines/sensor-tripod.js",
+        "src/assets/props/machines/strike-arm.js",
+        "src/assets/props/machines/cooling-tank.js",
+        "src/assets/props/machines/winch.js",
+        "src/assets/props/machines/isolation-cage.js",
+        "src/assets/props/machines/observation-pod.js",
+        "src/assets/props/machines/resonance-bell.js",
+        "src/assets/props/machines/recording-console.js",
+        "src/assets/props/machines/lock-triptych.js",
+        "src/assets/kit/study-relic.js",
+        "src/assets/props/artifacts/key-disc.js",
+        "src/assets/props/artifacts/the-heart.js",
+        "src/assets/props/artifacts/artisan-automaton.js",
+        "src/assets/props/artifacts/memory-tree.js",
+        "src/assets/props/artifacts/oracle.js",
+        "src/assets/props/artifacts/dome-orrery.js",
+        "src/assets/props/artifacts/master-cassette.js",
+        "src/assets/props/artifacts/phase-prism.js",
+        "src/assets/props/artifacts/hex-star-gate.js",
+        "src/assets/props/artifacts/alignment-circle.js",
+        "src/assets/props/artifacts/resonant-hammer.js",
+        "src/assets/props/artifacts/coordinate-stele.js",
+        "src/assets/props/decor/heavy-curtain.js",
+        "src/assets/props/decor/chalk-board.js",
+        "src/assets/props/decor/honor-rack.js",
+        "src/worlds/kit/interior.js",
+        "src/assets/buildings/structure/gallery-bay.js",
+        "src/assets/buildings/structure/observation-window.js",
+        "src/assets/furniture/lighting/filament-chandelier.js",
+        "src/assets/props/decor/glyph-plaque.js",
+        "src/assets/props/machines/complex-cart.js",
+        "src/assets/props/machines/lever-desk.js",
+        "src/worlds/ancient-complex-gallery.js",
+        "src/worlds/ancient-complex-wings.js",
         "src/assets/props/machines/test-altar.js",
         "src/assets/props/machines/glass-bell.js",
         "src/assets/props/machines/sensor-crown.js",
-        "src/assets/kit/study-relic.js",
-        "src/assets/props/artifacts/key-disc.js",
         "src/assets/props/machines/torsion-balance.js",
         "src/assets/furniture/tables/stone-table.js",
-        "src/assets/props/machines/sensor-tripod.js",
         "src/assets/buildings/structure/bronze-railing.js",
-        "src/assets/props/machines/isolation-cage.js",
-        "src/assets/props/machines/lever-desk.js",
-        "src/assets/props/artifacts/master-cassette.js",
-        "src/assets/props/machines/projection-screen.js",
-        "src/assets/props/machines/arc-projector.js",
         "src/assets/furniture/storage/parts-shelf.js",
         "src/assets/furniture/lighting/articulated-lamp.js",
         "src/assets/props/machines/cable-tray.js",
-        "src/assets/props/machines/braided-cable.js",
         "src/assets/props/tools/artisan-tools.js",
         "src/worlds/ancient-complex-studies.js",
         "src/assets/buildings/structure/coffered-vault.js",
-        "src/assets/buildings/structure/complex-door.js",
-        "src/assets/buildings/structure/glyph-column.js",
         "src/assets/buildings/structure/iris-door.js",
         "src/assets/buildings/structure/vent-grate.js",
-        "src/assets/furniture/seating/stone-bench.js",
         "src/assets/furniture/storage/equipment-locker.js",
         "src/assets/furniture/storage/travel-trunk.js",
-        "src/assets/props/decor/glyph-plaque.js",
         "src/assets/props/machines/copper-pipe.js",
         "src/assets/props/machines/wheel-valve.js",
         "src/assets/props/tools/hand-lamp.js",
@@ -21813,15 +25892,11 @@
         "src/assets/nature/sky/cloud.js",
         "src/worlds/kit/sky.js",
         "src/assets/furniture/tables/card-catalogue.js",
-        "src/assets/buildings/structure/grating-walkway.js",
         "src/assets/buildings/structure/rolling-ladder.js",
-        "src/assets/buildings/structure/spiral-stair.js",
-        "src/assets/furniture/lighting/filament-chandelier.js",
         "src/assets/furniture/seating/bronze-stool.js",
         "src/assets/furniture/storage/display-case.js",
         "src/assets/furniture/storage/drawer-archive.js",
         "src/assets/props/books/data-cassette.js",
-        "src/assets/props/machines/complex-cart.js",
         "src/assets/props/machines/crank-recorder.js",
         "src/assets/props/tools/arm-magnifier.js",
         "src/worlds/ancient-complex-archives.js",
@@ -21831,73 +25906,107 @@
         "src/assets/furniture/tables/workbench.js",
         "src/assets/props/machines/cable-reel.js",
         "src/assets/props/machines/coil-furnace.js",
-        "src/assets/props/machines/hoist-gantry.js",
         "src/assets/props/machines/metal-lathe.js",
         "src/assets/props/machines/oil-drum.js",
         "src/assets/props/tools/anvil.js",
         "src/worlds/ancient-complex-atelier.js",
-        "src/assets/buildings/structure/gallery-bay.js",
-        "src/assets/buildings/structure/observation-window.js",
-        "src/assets/buildings/structure/rotunda-floor.js",
-        "src/assets/buildings/structure/vault-shell.js",
-        "src/worlds/ancient-complex-gallery.js",
         "src/worlds/ancient-complex.js"
       ],
       "stats": {
         "default": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         },
         "check": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         },
         "awake": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         },
         "asleep": {
-          "triangles": 221334,
-          "vertices": 419770,
-          "drawCalls": 426
+          "triangles": 462630,
+          "vertices": 916621,
+          "drawCalls": 837
         },
         "archives": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         },
         "atelier": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         },
         "gallery": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         },
         "key": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         },
         "cassette": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
+        },
+        "prism": {
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
+        },
+        "hammer": {
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
+        },
+        "wake": {
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
+        },
+        "tree": {
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
+        },
+        "heart": {
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
+        },
+        "oracle": {
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
+        },
+        "orrery": {
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
+        },
+        "gate": {
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         },
         "rotunda": {
-          "triangles": 220654,
-          "vertices": 418447,
-          "drawCalls": 424
+          "triangles": 461950,
+          "vertices": 915298,
+          "drawCalls": 835
         }
       },
       "bytes": {
-        "source": 5659,
-        "standalone": 840014
+        "source": 5790,
+        "standalone": 933023
       }
     },
     {
