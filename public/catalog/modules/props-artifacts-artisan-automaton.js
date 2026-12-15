@@ -1388,7 +1388,23 @@ function create(given = {}) {
         );
     for (let i = 0; i < 7; i++) gem(brass2, x + 0.1 * s, hip + 0.1 + i * 0.068, rng.range(-0.05, 0.05), 0.022, 0.32, k);
   }
-  return complete(5, (ms, t) => {
+  if (p.state === "wake")
+    for (let i = 0; i < 12; i++)
+      gem(
+        brass2,
+        rng.range(-0.12, 0.12),
+        hip + 0.51 + rng.range(-0.07, 0.15),
+        -0.33,
+        rng.range(0.012, 0.029),
+        0.58,
+        5 + i % 3
+      );
+  return complete(8, (ms, t) => {
+    if (p.state === "wake")
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 0.92 + i / 3) % 1;
+        ms[5 + i].makeTranslation(0.08 * Math.sin(t + i), u * 0.55, -u * 0.35);
+      }
     const a = awake ? p.state === "wake" ? 0.055 * Math.sin(15 * t) : 0.21 * Math.sin(t * 1.6) : 0;
     ms[0].makeRotationY(a * 2);
     for (let i = 1; i < 5; i++) {

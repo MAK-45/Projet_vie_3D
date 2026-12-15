@@ -163,8 +163,10 @@ export function buildWing(spec, index, { seed, gallery, counts, walk, cutObject,
     put(rotundaFloor, 0, 0, { model: id === "heart" || id === "oracle" ? "annular" : "rosette", radius: w }, 0, -0.25);
     const radius = w + 0.27,
       start = Math.asin(2 / radius),
-      span = 2 * (pi - start),
-      n = Math.ceil((radius * span) / 3.6);
+      // En face de la liaison, réserver une corde de 2 m pour l’issue du Cœur.
+      serviceGap = id === "heart" ? Math.asin(1 / radius) : 0,
+      span = 2 * (pi - start - serviceGap),
+      n = 2 * Math.ceil((radius * span) / 7.2);
     kit.model(
       "curve",
       glyphWall,
@@ -172,7 +174,7 @@ export function buildWing(spec, index, { seed, gallery, counts, walk, cutObject,
       cuts,
     );
     for (let j = 0; j < n; j++) {
-      const a = start + (span * (j + 0.5)) / n;
+      const a = start + (span * (j + 0.5)) / n + (j >= n / 2 ? 2 * serviceGap : 0);
       kit.place("curve", radius * Math.sin(a), radius * Math.cos(a), a + pi);
       counts.walls++;
     }
@@ -374,6 +376,19 @@ export function buildWing(spec, index, { seed, gallery, counts, walk, cutObject,
       };
       light(0, 0, 3.8, "#62eeff", 5, 0.8);
     } else {
+      const emergency = put(complexDoor, 0, -7.2, { model: "emergency", height: wallH, state: "closed" });
+      gates.push({ v: -7.2, door: emergency.userData.door });
+      counts.doors++;
+      cutObject(emergency);
+      // Escalier en caillebotis de 2 m avec palier contre le fond de la gaine.
+      for (const sign of sides) wall(sign * 1.1, -9.6, -sign * half, 4.8, 5.5);
+      wall(0, -12.1, 0, 2.8, 5.5);
+      stone(buildBlock([1.66, 0.15, 4.9], [0, -0.075, -9.4]));
+      ceiling.add(
+        new THREE.Mesh(buildBlock([2.6, 0.16, 4.9], [0, 5.5 - wallH, -9.4]), stoneMaterial(STONES.blackBasalt)),
+      );
+      put(straightStair, 0, -9.83, { height: 2, width: 1.15, model: "grating", rails: "none", landing: 1.04 });
+      light(0, -10, 4.65, "#ff9730", 4, 0.58);
       put(energyPit, 0, 0, {}, 0, -3);
       put(theHeart, 0, 0, {}, 0, 2.4);
       kit.model("probe", sensorTripod, { seed, model: "probe", pitch: 0 }, { castShadow: false });
@@ -394,9 +409,9 @@ export function buildWing(spec, index, { seed, gallery, counts, walk, cutObject,
         block(sign * 3.48, -4.39, 0.7, 0.7, 3);
         put(insulatorColumn, sign * 3.6, 2.84);
         block(sign * 3.6, 2.84, 0.23, 0.23);
-        put(wallGauge, sign, -6.73, {}, 0, 1.28);
+        put(wallGauge, sign * 1.44, -6.65, {}, -sign * 0.21, 1.28);
       }
-      put(extractorFan, 0, -6.66, {}, 0, 1.7);
+      cutObject(put(extractorFan, 6.6, 0, {}, -half, 1.7));
     }
   } else if (id === "oracle") {
     kit.model("horn", sensorTripod, { seed, model: "horn" }, { castShadow: false });
@@ -489,6 +504,7 @@ export function buildWing(spec, index, { seed, gallery, counts, walk, cutObject,
   // Le groupe doit avoir sa transformation absolue avant de recevoir une porte commune.
   group.updateMatrixWorld(true);
   const inside = (u, v, r = 0) =>
+    (id === "heart" && Math.abs(u) < 0.69 - r && v < -6 && v > -11.8 + r) ||
     (round ? Math.hypot(u, v) <= w - r : Math.abs(u) <= w - r && Math.abs(v) <= d - r) ||
     (Math.abs(u) < (ray ? 1.48 : 0.7) - r && v > d - 1 && v < end + 0.65);
   const contains = (X, Z) => inside(localX(X, Z), localZ(X, Z));
@@ -534,7 +550,8 @@ export function buildWing(spec, index, { seed, gallery, counts, walk, cutObject,
     ceiling,
     contains,
     clearance(X, Z) {
-      return ray && localZ(X, Z) > d ? 5.5 : h;
+      const v = localZ(X, Z);
+      return (ray && v > d) || (id === "heart" && v < -7) ? 5.5 : h;
     },
     entry,
     ray,

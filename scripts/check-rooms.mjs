@@ -81,7 +81,7 @@ try {
   world.group.updateMatrixWorld(true);
   for (const room of ["L’Éveil", "La Porte des Étoiles"]) {
     const root = world.group.getObjectByName(room);
-    const stair = root.children[0].children.find((o) => o.userData.stair);
+    const stair = root.children[0].children.find((o) => o.userData.stair && o.userData.stair.height > 2);
     const { height, foot, top } = stair.userData.stair;
     for (const radius of [0.3, 0.45]) {
       const pos = stair.localToWorld(foot.clone());
@@ -100,9 +100,24 @@ try {
       assert.equal(pos.y, height);
     }
   }
+  const heart = world.group.getObjectByName("Le Cœur");
+  for (const radius of [0.3, 0.45]) {
+    const pos = heart.localToWorld(p.clone().set(0, 0, -5.62));
+    world.collide(pos, radius);
+    for (let i = 0; i < 140; i++) {
+      const expected = heart.localToWorld(p.clone().set(0, 0, -5.62 - 0.04 * i));
+      world.update({ target: pos, dt: 1 / 30 });
+      pos.x = expected.x;
+      pos.z = expected.z;
+      world.collide(pos, radius, pos.y);
+      assert(Math.hypot(pos.x - expected.x, pos.z - expected.z) < 0.001, "Escalier de service " + [i, radius, pos.y]);
+      pos.y = world.heightAt(pos.x, pos.z, pos.y);
+    }
+    assert.equal(pos.y, 2);
+  }
   for (const room of ["L’Arbre de Mémoire", "Le Cœur"]) {
     const root = world.group.getObjectByName(room);
-    const stair = root.children[0].children.find((o) => o.userData.stair);
+    const stair = root.children[0].children.find((o) => o.userData.stair && o.userData.stair.height > 2);
     const { treads, height } = stair.userData.stair;
     for (const radius of [0.3, 0.45]) {
       const pos = p.clone();

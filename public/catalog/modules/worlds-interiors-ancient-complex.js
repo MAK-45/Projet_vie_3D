@@ -4521,7 +4521,7 @@ var meta16 = studyMeta(
   "Puits profond \xE0 grille de fond, seize montants de protection et \xE9vents lumineux.",
   { hot: "Sous tension", cold: "Repos" },
   "state",
-  []
+  ["steam"]
 );
 function create16(given = {}) {
   const { p, rng, box: box3, complete, radial, drum: drum2, hoop, gem, brass: brass2 } = workshop(meta16, given);
@@ -4537,7 +4537,24 @@ function create16(given = {}) {
     gem(p.state === "hot" ? "cyan" : brass2, x * 2.35, 0.24, z * 2.35, rng.range(0.06, 0.14));
   });
   for (const y of [3, 3.49, 3.97]) hoop(brass2, 3.23, 0.1, 0.074, y, 0.19, 255, 16);
-  return complete();
+  if (p.state === "cold") return complete();
+  radial(16, (a, x, z, i) => {
+    for (let j = 0; j < 4; j++)
+      box3(
+        "cyan",
+        [0.045, 0.04, 0.055],
+        [x * 2.35 + rng.range(-0.16, 0.16), 0.32 + j * 0.108, z * 2.35 + rng.range(-0.16, 0.16)],
+        0,
+        i % 4
+      );
+  });
+  return complete(4, (ms, t) => {
+    for (let i = 0; i < 4; i++) {
+      const phase = (t * 0.36 + i * 0.25) % 1;
+      const k = 1 - phase ** 5;
+      ms[i].makeScale(k, k, k).setPosition(0.08 * Math.sin(t + i), phase * 3.4, 0);
+    }
+  });
 }
 
 // src/assets/buildings/structure/straight-stair.js
@@ -7633,7 +7650,23 @@ function create46(given = {}) {
         );
     for (let i = 0; i < 7; i++) gem(brass2, x + 0.1 * s, hip + 0.1 + i * 0.068, rng.range(-0.05, 0.05), 0.022, 0.32, k);
   }
-  return complete(5, (ms, t) => {
+  if (p.state === "wake")
+    for (let i = 0; i < 12; i++)
+      gem(
+        brass2,
+        rng.range(-0.12, 0.12),
+        hip + 0.51 + rng.range(-0.07, 0.15),
+        -0.33,
+        rng.range(0.012, 0.029),
+        0.58,
+        5 + i % 3
+      );
+  return complete(8, (ms, t) => {
+    if (p.state === "wake")
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 0.92 + i / 3) % 1;
+        ms[5 + i].makeTranslation(0.08 * Math.sin(t + i), u * 0.55, -u * 0.35);
+      }
     const a = awake ? p.state === "wake" ? 0.055 * Math.sin(15 * t) : 0.21 * Math.sin(t * 1.6) : 0;
     ms[0].makeRotationY(a * 2);
     for (let i = 1; i < 5; i++) {
@@ -10579,7 +10612,7 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
   const gap = ray ? 2 : 1;
   if (round) {
     put(rotunda_floor_exports, 0, 0, { model: id === "heart" || id === "oracle" ? "annular" : "rosette", radius: w }, 0, -0.25);
-    const radius = w + 0.27, start = Math.asin(2 / radius), span = 2 * (pi - start), n = Math.ceil(radius * span / 3.6);
+    const radius = w + 0.27, start = Math.asin(2 / radius), serviceGap = id === "heart" ? Math.asin(1 / radius) : 0, span = 2 * (pi - start - serviceGap), n = 2 * Math.ceil(radius * span / 7.2);
     kit.model(
       "curve",
       glyph_wall_exports,
@@ -10587,7 +10620,7 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
       cuts
     );
     for (let j = 0; j < n; j++) {
-      const a = start + span * (j + 0.5) / n;
+      const a = start + span * (j + 0.5) / n + (j >= n / 2 ? 2 * serviceGap : 0);
       kit.place("curve", radius * Math.sin(a), radius * Math.cos(a), a + pi);
       counts.walls++;
     }
@@ -10777,6 +10810,18 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
       };
       light(0, 0, 3.8, "#62eeff", 5, 0.8);
     } else {
+      const emergency = put(complex_door_exports, 0, -7.2, { model: "emergency", height: wallH, state: "closed" });
+      gates.push({ v: -7.2, door: emergency.userData.door });
+      counts.doors++;
+      cutObject(emergency);
+      for (const sign of sides) wall(sign * 1.1, -9.6, -sign * half, 4.8, 5.5);
+      wall(0, -12.1, 0, 2.8, 5.5);
+      stone(buildBlock([1.66, 0.15, 4.9], [0, -0.075, -9.4]));
+      ceiling.add(
+        new THREE32.Mesh(buildBlock([2.6, 0.16, 4.9], [0, 5.5 - wallH, -9.4]), stoneMaterial(STONES.blackBasalt))
+      );
+      put(straight_stair_exports, 0, -9.83, { height: 2, width: 1.15, model: "grating", rails: "none", landing: 1.04 });
+      light(0, -10, 4.65, "#ff9730", 4, 0.58);
       put(energy_pit_exports, 0, 0, {}, 0, -3);
       put(the_heart_exports, 0, 0, {}, 0, 2.4);
       kit.model("probe", sensor_tripod_exports, { seed, model: "probe", pitch: 0 }, { castShadow: false });
@@ -10797,9 +10842,9 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
         block(sign * 3.48, -4.39, 0.7, 0.7, 3);
         put(insulator_column_exports, sign * 3.6, 2.84);
         block(sign * 3.6, 2.84, 0.23, 0.23);
-        put(wall_gauge_exports, sign, -6.73, {}, 0, 1.28);
+        put(wall_gauge_exports, sign * 1.44, -6.65, {}, -sign * 0.21, 1.28);
       }
-      put(extractor_fan_exports, 0, -6.66, {}, 0, 1.7);
+      cutObject(put(extractor_fan_exports, 6.6, 0, {}, -half, 1.7));
     }
   } else if (id === "oracle") {
     kit.model("horn", sensor_tripod_exports, { seed, model: "horn" }, { castShadow: false });
@@ -10881,7 +10926,7 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
   }
   kit.build();
   group.updateMatrixWorld(true);
-  const inside = (u, v, r = 0) => (round ? Math.hypot(u, v) <= w - r : Math.abs(u) <= w - r && Math.abs(v) <= d - r) || Math.abs(u) < (ray ? 1.48 : 0.7) - r && v > d - 1 && v < end + 0.65;
+  const inside = (u, v, r = 0) => id === "heart" && Math.abs(u) < 0.69 - r && v < -6 && v > -11.8 + r || (round ? Math.hypot(u, v) <= w - r : Math.abs(u) <= w - r && Math.abs(v) <= d - r) || Math.abs(u) < (ray ? 1.48 : 0.7) - r && v > d - 1 && v < end + 0.65;
   const contains = (X, Z) => inside(localX(X, Z), localZ(X, Z));
   const innerRadius = { heart: 3.23, tree: 0.62, oracle: 1.5, orrery: 3 }[id] || -1;
   walk.add(
@@ -10921,7 +10966,8 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
     ceiling,
     contains,
     clearance(X, Z) {
-      return ray && localZ(X, Z) > d ? 5.5 : h;
+      const v = localZ(X, Z);
+      return ray && v > d || id === "heart" && v < -7 ? 5.5 : h;
     },
     entry,
     ray,

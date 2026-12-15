@@ -22308,8 +22308,8 @@
           "drawCalls": 4
         },
         "wake": {
-          "triangles": 1452,
-          "vertices": 3144,
+          "triangles": 1596,
+          "vertices": 3576,
           "drawCalls": 4
         },
         "off": {
@@ -22324,8 +22324,8 @@
         }
       },
       "bytes": {
-        "source": 3298,
-        "standalone": 57833
+        "source": 3746,
+        "standalone": 58279
       }
     },
     {
@@ -23218,7 +23218,9 @@
         "radius": 3.28,
         "height": 4
       },
-      "animated": [],
+      "animated": [
+        "steam"
+      ],
       "params": {
         "seed": {
           "type": "int",
@@ -23275,13 +23277,13 @@
       ],
       "stats": {
         "default": {
-          "triangles": 1736,
-          "vertices": 3664,
+          "triangles": 2504,
+          "vertices": 5200,
           "drawCalls": 3
         },
         "hot": {
-          "triangles": 1736,
-          "vertices": 3664,
+          "triangles": 2504,
+          "vertices": 5200,
           "drawCalls": 3
         },
         "cold": {
@@ -23291,8 +23293,8 @@
         }
       },
       "bytes": {
-        "source": 1145,
-        "standalone": 55765
+        "source": 1742,
+        "standalone": 56297
       }
     },
     {
@@ -25914,99 +25916,99 @@
       ],
       "stats": {
         "default": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "check": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "awake": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "asleep": {
-          "triangles": 462630,
-          "vertices": 916621,
-          "drawCalls": 837
+          "triangles": 467970,
+          "vertices": 927264,
+          "drawCalls": 849
         },
         "archives": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "atelier": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "gallery": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "key": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "cassette": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "prism": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "hammer": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "wake": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "tree": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "heart": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "oracle": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "orrery": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "gate": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         },
         "rotunda": {
-          "triangles": 461950,
-          "vertices": 915298,
-          "drawCalls": 835
+          "triangles": 467290,
+          "vertices": 925941,
+          "drawCalls": 847
         }
       },
       "bytes": {
         "source": 5790,
-        "standalone": 933023
+        "standalone": 934977
       }
     },
     {

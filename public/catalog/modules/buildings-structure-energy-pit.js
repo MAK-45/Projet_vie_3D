@@ -1333,7 +1333,7 @@ var meta = studyMeta(
   "Puits profond \xE0 grille de fond, seize montants de protection et \xE9vents lumineux.",
   { hot: "Sous tension", cold: "Repos" },
   "state",
-  []
+  ["steam"]
 );
 function create(given = {}) {
   const { p, rng, box, complete, radial, drum, hoop, gem, brass: brass2 } = workshop(meta, given);
@@ -1349,7 +1349,24 @@ function create(given = {}) {
     gem(p.state === "hot" ? "cyan" : brass2, x * 2.35, 0.24, z * 2.35, rng.range(0.06, 0.14));
   });
   for (const y of [3, 3.49, 3.97]) hoop(brass2, 3.23, 0.1, 0.074, y, 0.19, 255, 16);
-  return complete();
+  if (p.state === "cold") return complete();
+  radial(16, (a, x, z, i) => {
+    for (let j = 0; j < 4; j++)
+      box(
+        "cyan",
+        [0.045, 0.04, 0.055],
+        [x * 2.35 + rng.range(-0.16, 0.16), 0.32 + j * 0.108, z * 2.35 + rng.range(-0.16, 0.16)],
+        0,
+        i % 4
+      );
+  });
+  return complete(4, (ms, t) => {
+    for (let i = 0; i < 4; i++) {
+      const phase = (t * 0.36 + i * 0.25) % 1;
+      const k = 1 - phase ** 5;
+      ms[i].makeScale(k, k, k).setPosition(0.08 * Math.sin(t + i), phase * 3.4, 0);
+    }
+  });
 }
 export {
   create,
