@@ -166,7 +166,7 @@ export class ChaseCamera {
       _probe.copy(this.pivot).addScaledVector(_offset, d);
       const x = _probe.x;
       const z = _probe.z;
-      world.collide(_probe, 0.35);
+      world.collide(_probe, 0.35, undefined, true);
       if (Math.abs(_probe.x - x) + Math.abs(_probe.z - z) > 1e-4) {
         reach = Math.max(MIN_DISTANCE * 0.6, d - this.distance / steps);
         break;

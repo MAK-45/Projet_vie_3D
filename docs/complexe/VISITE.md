@@ -1,12 +1,12 @@
 # Visiter les salles d’étude
 
-Dans l’Atelier, ouvrir **Mondes → Le Complexe**. Le réglage **Taille de la carte** choisit la pièce de départ. Le menu permet de changer de personnage ou de caméra. Sur ordinateur, les flèches ou ZQSD déplacent le personnage. Sur mobile, utiliser la manette ronde.
+Dans l’Atelier, ouvrir **Mondes → Le Complexe**. La visite commence dans le **Sas**. Approcher du pupitre contre le mur ouest et attendre que la vague de lumière déverrouille la porte nord. Traverser les Archives vers l’est, puis sortir de l’Atelier au nord pour rejoindre la Galerie. Le menu permet de changer de personnage ou de caméra. Sur ordinateur, les flèches ou ZQSD déplacent le personnage. Sur mobile, utiliser la manette ronde.
 
 Pour voir la séquence complète, entrer dans les salles 1, 2 et 3 au cours de la même promenade, puis rejoindre la salle 8. L’entrée dans chaque salle enregistre sa clef. Les trois objets apparaissent sur leurs pupitres à 1,4 seconde d’intervalle. L’Oracle s’éveille, puis les six stèles s’alignent, les rainures du cercle s’illuminent et la membrane de la Porte apparaît. Les portes de liaison s’ouvrent à l’approche. La Porte des Étoiles est franchissable sur son socle, sans transfert vers un autre monde.
 
-**Démonstrations directes** — Choisir la salle 8 au départ fournit les trois clefs. Choisir la salle 10 lance l’alignement et l’ouverture en 9,5 secondes. Changer de pièce dans le menu reconstruit le monde et réinitialise la progression. Pour la conserver, se déplacer par les couloirs.
+En isométrique et à la troisième personne, seule la zone où marche le personnage est construite. La graine, les clefs et la progression survivent au changement de zone. Relancer le monde réinitialise la promenade.
 
-| Salle | Réglage `size` | Accès |
+| Salle | Identifiant interne | Accès |
 |---|---|---|
 | 1 · Clef | `key` | Galerie, ouest |
 | 2 · Cassette | `cassette` | Galerie, ouest |
@@ -21,12 +21,13 @@ Pour voir la séquence complète, entrer dans les salles 1, 2 et 3 au cours de l
 
 ## Lancer et vérifier
 
-- Avec `npm run dev`, ouvrir `/explorer.html?world=worlds/interiors/ancient-complex&size=oracle&character=mannequin`.
+- Avec `npm run dev`, ouvrir `/explorer.html?world=worlds/interiors/ancient-complex&character=mannequin`.
 - `npm run artifact` génère le catalogue et la page prévue pour Claude. Pour embarquer aussi Three.js et générer la visite directe, lancer `node scripts/build-artifact.mjs --offline`. Les fichiers `visite-complexe.html` et `atelier-hors-ligne.html` sont dans `dist-artifact/`.
+- `node scripts/check-visit.mjs` simule la balade du Sas au retour, vérifie la libération des décors et la progression.
 - `node scripts/check-rooms.mjs` fait traverser les dix passages au mannequin et au blob, vérifie les deux rayons de collision, les cinq nouveaux escaliers, le déclenchement de la séquence et la montée au seuil.
 - Pour piloter la démonstration depuis la console de l’explorateur, utiliser `const story = window.explorer.world.story`. Les méthodes `story.collect(n)` et `story.insert(n)` prennent les numéros 1 à 3. Un verrou refuse une clef manquante ou déjà insérée. `story.align()` rejoue la Porte. L’horloge est celle du rendu, en secondes.
 
-## Mesures du lot 27
+## Mesures historiques du lot 27, avant le chargement pièce par pièce
 
 Chromium et SwiftShader, fenêtre tactile émulée de 390 × 844, mannequin, caméra isométrique, zoom 0,85. Valeurs les plus hautes sur trois images de contrôle par cadrage après deux images de mise en place. Les nombres incluent les passes de rendu. Ils varient selon le cadrage, les ombres et l’affichage simultané des pièces aux seuils. Ils ne mesurent pas la cadence sur téléphone physique.
 
@@ -52,4 +53,4 @@ Chromium et SwiftShader, fenêtre tactile émulée de 390 × 844, mannequin, cam
 
 - Les cinq liaisons de 12 m suivent les axes des portes de la Rotonde. La passerelle du Cœur est placée entre 5,82 et 6,87 m du centre pour laisser passer le blob entre l’escalier et la fosse. Elle couvre 300°. Le pont roulant de la nef a une portée de 16,4 m à 9,55 m, sous le berceau surbaissé.
 - Les mouvements utilisent des géométries fusionnées et des pivots rigides à 12 images par seconde. Les fruits sont regroupés par couronne. Le bassin simule un reflet par des orbites sombres. Les couleurs des pierres et certains accessoires d’étude sont simplifiés. La sortie de service du Cœur mène à un palier à 2 m. Des marches en caillebotis de 28 cm de profondeur laissent passer le blob. La vapeur de la fosse et celle de l’Automate sont dessinées par petits groupes de pixels.
-- Les clefs sont enregistrées à l’entrée des pièces et présentées au Triptyque. La prise en main par un personnage attend le moteur de scénario. Les démonstrations restent disponibles indépendamment.
+- Les clefs sont enregistrées à l’entrée des pièces et présentées au Triptyque. La prise en main par un personnage attend le moteur de scénario.

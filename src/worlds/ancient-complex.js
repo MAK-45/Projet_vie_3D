@@ -1,40 +1,7 @@
-import { wings, buildWing } from "./ancient-complex-wings.js";
+import { wings, wingPlan, buildWing } from "./ancient-complex-wings.js";
 import { buildStudy } from "./ancient-complex-studies.js";
-// Le Complexe (docs/complexe/) : le monde intérieur assemblé pièce par pièce, au fil des lots. Lot 5 : le Sas de
-// Scellement, fidèle à la bible (docs/complexe/PIECES.md, pièce 1), et le vestibule d'où l'on arrive. Lot 8 : les
-// Archives au nord du Sas (pièce 2, construite par `ancient-complex-archives.js`), avec leur mezzanine praticable.
-// Lot 11 : l'Atelier de l'Artisan à l'est des Archives (pièce 3, `ancient-complex-atelier.js`), par la porte de leur
-// mur est. Lot 12 : la circulation (pièce 4, `ancient-complex-gallery.js`) : de la baie nord de l'Atelier, le couloir
-// de liaison, la Grande Galerie de 48 m vers le nord, puis la Rotonde et les cinq couloirs radiaux des salles 6 à 10.
-//
-// Une pièce à la fois : une pièce ne se montre que quand on y est, ou près de la porte ouverte qui y mène ; derrière
-// un mur, le noir.
-//
-// - Le vestibule (6 × 4 m, 4 m sous plafond) : un bout de galerie de basalte aux glyphes éteints, une lampe portative
-//   laissée allumée. On y part, face à la Porte-Iris.
-// - Le Sas (10 × 6 × 5 m) : la Porte-Iris au centre du mur sud, la porte standard au centre du mur nord (vers les
-//   Archives), quatre piliers d'angle, le bandeau de glyphes à 1,10 m.
-//   Sol en dalles de 2 m dont les diagonales forment des chevrons pointés vers la porte nord ; une allée usée de
-//   l'Iris à la porte. Pupitre de vérification contre le mur ouest (plaque gravée au-dessus), deux casiers à l'est
-//   sous le tuyau, deux bancs de part et d'autre de la porte nord, deux malles dans les coins sud, une file
-//   d'attente de poteaux à chaîne qui mène de l'Iris vers le pupitre.
-//
-// États (réglage `state`) :
-// - endormi : glyphes et rainures éteints, une lampe sur deux ;
-// - éveillé : tout allumé ;
-// - vérification : comme endormi au départ. L'Iris s'ouvre à l'approche puis se referme derrière soi et reste scellée.
-//   Devant le pupitre, les leviers basculent un à un, puis la lueur part du pupitre en vague : glyphes des murs,
-//   rainures du sol, lampes qui s'allument au passage, jusqu'à la porte nord qui se déverrouille. Revenir au vestibule
-//   rendort le Sas (on peut rejouer la scène). La balade automatique joue ce parcours.
-//
-// Praticable : sol à étages (`heightAt(x, z, y)` : le seuil de l'Iris est une marche de 0,20 m ; l'escalier à vis et la
-// mezzanine des Archives), obstacles en boîtes, portes qui s'ouvrent à l'approche ; on ne sort pas des pièces.
-//
-// 1 unité = 1 mètre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; grille de 2 m (murs sur les x
-// impairs et les z pairs, dalles au centre des cases).
-
 import * as THREE from "three";
-import { sharedUniforms, enableCutaway, enableReveal, rgb } from "../engine/toon-material.js";
+import { disposeObject, sharedUniforms, enableCutaway, enableReveal, rgb } from "../engine/toon-material.js";
 import { GLOWS, STONES } from "../assets/kit/palettes.js";
 import { createRng } from "../assets/kit/rng.js";
 import * as bronzeRailing from "../assets/buildings/structure/bronze-railing.js";
@@ -60,10 +27,11 @@ import { createDaylight } from "./kit/sky.js";
 import { BoxColliders, createHaloPool, InteriorKit, WalkSurfaces } from "./kit/interior.js";
 import { ARCHIVES, buildArchives } from "./ancient-complex-archives.js";
 import { ATELIER, buildAtelier } from "./ancient-complex-atelier.js";
-import { buildGallery, GALLERY, ROTUNDA } from "./ancient-complex-gallery.js";
+import { hallTour, CORRIDOR, buildGallery, GALLERY, ROTUNDA } from "./ancient-complex-gallery.js";
 
-/** Pièces que le réglage `room` sait montrer (les suivantes s'ajoutent au fil des lots). */
 export const COMPLEX_ROOMS = {
+  vestibule: { label: "Vestibule" },
+  corridor: { label: "Couloir de liaison" },
   sas: { label: "Le Sas", meters: 10 },
   archives: { label: "Les Archives", meters: 18 },
   atelier: { label: "L'Atelier", meters: 12 },
@@ -108,31 +76,21 @@ const LEVER_STEP = 0.22; // s entre deux leviers
 const WAVE_SPEED = 3.4; // m/s
 const WAVE_REACH = 13; // m : tout le Sas est allumé
 
-/**
- * Crée le Complexe.
- * @param {object} [options]
- * @param {number} [options.seed] usure et variantes des dalles, niche du mur ouest, leviers, lampe éteinte, malles
- * @param {keyof typeof COMPLEX_ROOMS} [options.room] pièce où l'on commence (le Sas : dans le
- *   vestibule ; les Archives : à la porte du Sas ; l'Atelier : à la porte des Archives ; la Galerie : à son entrée sud ;
- *   la Rotonde : à sa porte sud ; ailleurs que dans le Sas, la vérification est déjà faite)
- * @param {"check"|"awake"|"asleep"} [options.state] état du Sas
- * @param {boolean} [options.diorama] sans lumière (fiche et vignette de l'asset)
- */
-export function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama = false } = {}) {
-  seed = THREE.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
-  if (!(room in COMPLEX_ROOMS)) room = "sas";
-  if (!(state in SAS_STATES)) state = "check";
+const cutObject = (object) => {
+  object.traverse((child) => {
+    if (!child.isMesh || !child.material.uniforms?.uRamp) return;
+    enableCutaway(child.material, WALL_CUT.rule, WALL_CUT.height);
+    child.customDepthMaterial = child.material.userData.depthMaterial;
+  });
+};
+
+function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, refresh }) {
+  const R = ROOMS,
+    rooms = [{ id, ...R[id] }],
+    vestibule = id === "vestibule";
   const rng = createRng(seed * 7919 + 501);
-  const rooms = ["sas", "vestibule"].map((id) => ({ id, ...ROOMS[id] }));
-  const allRooms = [...rooms, { id: "archives", ...ROOMS.archives }, { id: "atelier", ...ROOMS.atelier }];
-  const R = Object.fromEntries(allRooms.map((r) => [r.id, r]));
   const kit = new InteriorKit();
-  const colliders = new BoxColliders();
-  const walk = new WalkSurfaces({ stepUp: STEP_UP });
   const group = new THREE.Group();
-  group.name = "Le Complexe";
-  const counts = { rooms: allRooms.length, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
-  const sources = []; // lampes : halo et poussière
   const objects = []; // objets posés seuls (portes, pupitre) : à libérer
 
   // La vague de la vérification : une sphère centrée sur le pupitre (rayon 0 : tout éteint).
@@ -140,9 +98,6 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   const GLYPH_OFF = GLOWS.amber.ramp[0];
   const GROOVE_OFF = STONES.blackBasalt.ink;
   const GROOVE_ON = "#7c3a16";
-
-  const roomAt = (x, z) => allRooms.find((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
-  const bounds = { minX: -16, maxX: 55, minZ: -122, maxZ: 11 };
 
   // Pose d'une copie avec, en option, une emprise au sol : largeur × profondeur dans le repère de l'objet, décalée
   // de `oz` vers son +z (meubles muraux : l'origine est au mur).
@@ -152,7 +107,8 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     return index;
   };
   const addBox = (x, z, rotY, [w, d, oz = 0]) => {
-    const c = Math.cos(rotY), s = Math.sin(rotY);
+    const c = Math.cos(rotY),
+      s = Math.sin(rotY);
     const swap = Math.abs(s) > 0.5;
     colliders.add(x + s * oz, z + c * oz, (swap ? d : w) / 2, (swap ? w : d) / 2);
   };
@@ -175,21 +131,53 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   // des chevrons. L'allée du milieu est usée. Le vestibule : rainures sombres, dalles usées et fissurées.
   const SLAB = { castShadow: false };
   const grooveReveal = { mesh: "groove", uniform: reveal, off: GROOVE_OFF };
-  kit.model("slab", glyphFloorSlab, { variant: "intact", groove: "amber", seed: seed + 1 }, { ...SLAB, reveal: grooveReveal });
-  kit.model("slab-worn", glyphFloorSlab, { variant: "worn", groove: "amber", seed: seed + 2 }, { ...SLAB, reveal: grooveReveal });
-  kit.model("slab-cracked", glyphFloorSlab, { variant: "cracked", groove: "amber", seed: seed + 3 }, { ...SLAB, reveal: grooveReveal });
-  kit.model("slab-trapdoor", glyphFloorSlab, { variant: "trapdoor", groove: "amber", seed: seed + 4 }, { ...SLAB, reveal: grooveReveal });
-  // Allumées, les rainures restent à peine plus claires que la pierre (« émissive très faible », bible SAS-01) : un
-  // ton d'ambre sourd, sinon le sol entier devient un quadrillage orange.
-  for (const key of ["slab", "slab-worn", "slab-cracked", "slab-trapdoor"]) {
-    kit.models.get(key).prototype.traverse((child) => {
-      if (child.isMesh && child.name === "groove") child.material.uniforms.uRamp.value.forEach((c) => c.copy(rgb(GROOVE_ON)));
-    });
+
+  if (!vestibule) {
+    kit.model(
+      "slab",
+      glyphFloorSlab,
+      { variant: "intact", groove: "amber", seed: seed + 1 },
+      { ...SLAB, reveal: grooveReveal },
+    );
+    kit.model(
+      "slab-worn",
+      glyphFloorSlab,
+      { variant: "worn", groove: "amber", seed: seed + 2 },
+      { ...SLAB, reveal: grooveReveal },
+    );
+    kit.model(
+      "slab-cracked",
+      glyphFloorSlab,
+      { variant: "cracked", groove: "amber", seed: seed + 3 },
+      { ...SLAB, reveal: grooveReveal },
+    );
+    kit.model(
+      "slab-trapdoor",
+      glyphFloorSlab,
+      { variant: "trapdoor", groove: "amber", seed: seed + 4 },
+      { ...SLAB, reveal: grooveReveal },
+    );
+    // Allumées, les rainures restent à peine plus claires que la pierre (« émissive très faible », bible SAS-01) : un
+    // ton d'ambre sourd, sinon le sol entier devient un quadrillage orange.
+    for (const key of ["slab", "slab-worn", "slab-cracked", "slab-trapdoor"]) {
+      kit.models.get(key).prototype.traverse((child) => {
+        if (child.isMesh && child.name === "groove")
+          child.material.uniforms.uRamp.value.forEach((c) => c.copy(rgb(GROOVE_ON)));
+      });
+    }
+  } else {
+    kit.model("slab-out", glyphFloorSlab, { variant: "worn", groove: "dark", seed: seed + 5 }, SLAB);
+    kit.model("slab-out-cracked", glyphFloorSlab, { variant: "cracked", groove: "dark", seed: seed + 6 }, SLAB);
   }
-  kit.model("slab-out", glyphFloorSlab, { variant: "worn", groove: "dark", seed: seed + 5 }, SLAB);
-  kit.model("slab-out-cracked", glyphFloorSlab, { variant: "cracked", groove: "dark", seed: seed + 6 }, SLAB);
   // Une trappe et une fissure, hors de l'allée et des meubles, selon la graine.
-  const spots = [[-2, 1], [2, 1], [-2, 5], [2, 5], [-4, 3], [4, 1]];
+  const spots = [
+    [-2, 1],
+    [2, 1],
+    [-2, 5],
+    [2, 5],
+    [-4, 3],
+    [4, 1],
+  ];
   const trap = spots[rng.int(0, 3)];
   const crack = spots[(spots.indexOf(trap) + 1 + rng.int(0, 3)) % spots.length];
   for (const r of rooms) {
@@ -203,7 +191,14 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
           // Diagonale (1, 1) à 0 ou π, (1, −1) à ±π/2 : celle qui pointe le mieux vers la porte.
           const toward = Math.abs(-x - z) >= Math.abs(-x + z) ? 0 : HALF_PI;
           turn = toward + flip;
-          key = x === 0 ? "slab-worn" : trap[0] === x && trap[1] === z ? "slab-trapdoor" : crack[0] === x && crack[1] === z ? "slab-cracked" : "slab";
+          key =
+            x === 0
+              ? "slab-worn"
+              : trap[0] === x && trap[1] === z
+                ? "slab-trapdoor"
+                : crack[0] === x && crack[1] === z
+                  ? "slab-cracked"
+                  : "slab";
         } else {
           turn = rng.int(0, 3) * HALF_PI;
           key = roll < 0.35 ? "slab-out-cracked" : "slab-out";
@@ -233,14 +228,6 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   }
   const wallTurn = (axis, inward) => (axis === "x" ? (inward > 0 ? 0 : Math.PI) : inward > 0 ? HALF_PI : -HALF_PI);
   const wallXZ = (axis, line, c) => (axis === "x" ? [c, line] : [line, c]);
-  const cutObject = (object) => {
-    object.traverse((child) => {
-      if (!child.isMesh || !child.material.uniforms?.uRamp) return;
-      enableCutaway(child.material, WALL_CUT.rule, WALL_CUT.height);
-      child.customDepthMaterial = child.material.userData.depthMaterial;
-    });
-  };
-
   // La Porte-Iris (6 m de mur, face décorée vers le Sas) et la porte nord (glyphes du chambranle dans la vague).
   const doors = [];
   const addDoor = ({ axis, line, at, width, object, role }) => {
@@ -258,21 +245,33 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     // Emprise : les jambages toujours, la baie tant que la porte bloque.
     for (const s of [-1, 1]) colliders.add(x + (s * (width / 2 + open / 2)) / 2, z, (width / 2 - open / 2) / 2, 0.3);
     colliders.add(x, z, open / 2, 0.3, () => door.blocking);
-    const entry = { object, door, x, z, role, opening: false };
+    const entry = { door, x, z, role };
     doors.push(entry);
     counts.doors += 1;
     return entry;
   };
   const iris = addDoor({
-    axis: "x", line: 6, at: 0, width: 6, role: "iris",
+    axis: "x",
+    line: 6,
+    at: 0,
+    width: 6,
+    role: "iris",
     object: irisDoor.create({ seed: seed * 31 + 11, height: R.sas.h, state: "closed" }),
   });
-  const northObject = complexDoor.create({ seed: seed * 31 + 12, model: "standard", height: R.sas.h, state: "closed", glyphs: "lit" });
-  northObject.traverse((child) => {
-    if (child.isMesh && child.name === "glow") enableReveal(child.material, reveal, GLYPH_OFF);
-  });
-  const north = addDoor({ axis: "x", line: 0, at: 0, width: 2, role: "north", object: northObject });
 
+  if (!vestibule) {
+    const northObject = complexDoor.create({
+      seed: seed * 31 + 12,
+      model: "standard",
+      height: R.sas.h,
+      state: "closed",
+      glyphs: "lit",
+    });
+    northObject.traverse((child) => {
+      if (child.isMesh && child.name === "glow") enableReveal(child.material, reveal, GLYPH_OFF);
+    });
+    addDoor({ axis: "x", line: 0, at: 0, width: 2, role: "north", object: northObject });
+  }
   // Seuil de l'Iris : une marche de 0,20 m (surface de marche), praticable sur la largeur de l'ouverture.
   const sill = iris.door.opening;
   const surfaces = [{ minX: -sill.width / 2, maxX: sill.width / 2, minZ: 5.66, maxZ: 6.34, top: sill.sill }];
@@ -282,11 +281,16 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   const nicheAt = rng.chance(0.5) ? 1 : 5;
   const wallModel = (h, variant, glyphs) => {
     const key = `wall-${h}-${variant}-${glyphs}`;
-    kit.model(key, glyphWall, { seed: seed * 13 + h * 7 + variant.length, variant, height: h, width: 2, glyphs }, {
-      cut: WALL_CUT,
-      castShadow: true,
-      reveal: glyphs === "lit" ? { mesh: "glyphs", uniform: reveal, off: GLYPH_OFF } : null,
-    });
+    kit.model(
+      key,
+      glyphWall,
+      { seed: seed * 13 + h * 7 + variant.length, variant, height: h, width: 2, glyphs },
+      {
+        cut: WALL_CUT,
+        castShadow: true,
+        reveal: glyphs === "lit" ? { mesh: "glyphs", uniform: reveal, off: GLYPH_OFF } : null,
+      },
+    );
     return key;
   };
   for (const piece of pieces.values()) {
@@ -302,7 +306,12 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   // Piliers d'angle carrés (ils cachent la jonction des murs) ; ceux du vestibule à sa hauteur.
   const corners = new Map();
   for (const r of rooms) {
-    for (const [x, z] of [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]]) {
+    for (const [x, z] of [
+      [r.x0, r.z0],
+      [r.x1, r.z0],
+      [r.x0, r.z1],
+      [r.x1, r.z1],
+    ]) {
       const key = `${x},${z}`;
       corners.set(key, Math.max(corners.get(key) ?? 0, r.h));
     }
@@ -310,31 +319,79 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   for (const [key, h] of corners) {
     const [x, z] = key.split(",").map(Number);
     const model = `pillar-${h}`;
-    kit.model(model, glyphColumn, { seed: seed + h, shape: "square", height: h, diameter: 0.9 }, { cut: CORNER_CUT, castShadow: true });
+    kit.model(
+      model,
+      glyphColumn,
+      { seed: seed + h, shape: "square", height: h, diameter: 0.9 },
+      { cut: CORNER_CUT, castShadow: true },
+    );
     put(model, x, z, 0, [0.9, 0.9]);
   }
 
+  const base = {
+    group,
+    surfaces,
+    stats: () => kit.stats(),
+    dispose() {
+      kit.dispose();
+      objects.forEach((o) => disposeObject(o));
+    },
+  };
+  if (vestibule) {
+    kit.model("hand-lamp", handLamp, { seed: seed + 44, pose: "standing", state: "lit" }, SLAB);
+    // Vestibule : la lampe portative, laissée allumée près de l'Iris.
+    put("hand-lamp", 1.85, 7.0, -0.6);
+    sources.push({ position: new THREE.Vector3(1.85, 0.55, 7.0), color: AMBER, radius: 2.6, strength: 0.75, dust: 6 });
+    counts.furniture += 1;
+
+    kit.build();
+    group.add(kit.group);
+    return {
+      ...base,
+      hooks: new Set(),
+      update(target, dt) {
+        animateDoor(iris.door, Math.hypot(target.x, target.z - 6) < 2.4, dt);
+        kit.update();
+      },
+    };
+  }
   // --- Mobilier du Sas ---------------------------------------------------------------------------------------------
   const sas = R.sas;
   kit.model("bench", stoneBench, { seed: seed + 21, model: "sas" });
   kit.model("locker", equipmentLocker, { seed: seed + 24, model: "locker" }, { cut: HIDE_ON_WALL });
-  kit.model("grate", ventGrate, { seed: seed + 31, model: "wall", height: 0.5, light: "standby" }, { cut: HIDE_ON_WALL });
+  kit.model(
+    "grate",
+    ventGrate,
+    { seed: seed + 31, model: "wall", height: 0.5, light: "standby" },
+    { cut: HIDE_ON_WALL },
+  );
   kit.model("plaque", glyphPlaque, { seed: seed + 32, model: "inscription", height: 2.15 }, { cut: HIDE_ON_WALL });
-  kit.model("plaque-archives", glyphPlaque, { seed: seed + 33, model: "direction", room: 1, arrow: "none", height: 2.05 }, { cut: HIDE_ON_WALL });
+  kit.model(
+    "plaque-archives",
+    glyphPlaque,
+    { seed: seed + 33, model: "direction", room: 1, arrow: "none", height: 2.05 },
+    { cut: HIDE_ON_WALL },
+  );
   kit.model("pipe", copperPipe, { seed: seed + 35, piece: "straight", height: 3.4 }, { cut: HIDE_ON_WALL });
   kit.model("valve", wheelValve, { seed: seed + 37, height: 1.3 }, { cut: HIDE_ON_WALL });
-  kit.model("cable", braidedCable, { seed: seed + 40, layout: "floor", gauge: "study", length: 2 },SLAB);
-  kit.model("trunk-open", travelTrunk, { seed: seed + 42, state: "open", content: rng.chance(0.6) ? "cassettes" : "tools" });
+  kit.model("cable", braidedCable, { seed: seed + 40, layout: "floor", gauge: "study", length: 2 }, SLAB);
+  kit.model("trunk-open", travelTrunk, {
+    seed: seed + 42,
+    state: "open",
+    content: rng.chance(0.6) ? "cassettes" : "tools",
+  });
   kit.model("trunk-closed", travelTrunk, { seed: seed + 43, state: "closed", size: "large" });
-  kit.model("hand-lamp", handLamp, { seed: seed + 44, pose: "standing", state: "lit" }, SLAB);
   const posts = kit.model("posts", bronzeRailing, { seed: seed + 45, kind: "chain", segments: 2, span: 1.1 });
   // Emprise d'une rambarde : une boîte fine par segment (tracés tournés d'un quart de tour au plus).
   const railing = (x, z, rotY) => {
     put("posts", x, z, rotY);
-    const c = Math.cos(rotY), s = Math.sin(rotY);
+    const c = Math.cos(rotY),
+      s = Math.sin(rotY);
     for (const [x1, z1, x2, z2] of posts.userData.blocking) {
-      const ax = x + x1 * c + z1 * s, az = z - x1 * s + z1 * c;
-      const bx = x + x2 * c + z2 * s, bz = z - x2 * s + z2 * c;
+      const ax = x + x1 * c + z1 * s,
+        az = z - x1 * s + z1 * c;
+      const bx = x + x2 * c + z2 * s,
+        bz = z - x2 * s + z2 * c;
       colliders.add((ax + bx) / 2, (az + bz) / 2, Math.abs(bx - ax) / 2 + 0.08, Math.abs(bz - az) / 2 + 0.08);
     }
     counts.furniture += 1;
@@ -350,7 +407,6 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   addBox(DESK.x, DESK.z, HALF_PI, [1.0, 0.55]);
   counts.furniture += 1;
   const desk = deskObject.userData.desk;
-  const restLevers = desk.levers.slice();
   wallItem("plaque", sas, "w", 3, 0.01);
   wallItem("grate", sas, "w", nicheAt === 1 ? 5 : 1, 0);
   put("cable", sas.x0 + 0.5, nicheAt === 1 ? 1.3 : 4.7, HALF_PI);
@@ -369,11 +425,6 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
   // La file d'attente : deux lignes de poteaux qui mènent de l'Iris vers le milieu du Sas, puis le pupitre.
   railing(-1.6, 4.15, HALF_PI);
   railing(1.6, 4.15, HALF_PI);
-  // Vestibule : la lampe portative, laissée allumée près de l'Iris.
-  put("hand-lamp", 1.85, 7.0, -0.6);
-  sources.push({ position: new THREE.Vector3(1.85, 0.55, 7.0), color: AMBER, radius: 2.6, strength: 0.75, dust: 6 });
-  counts.furniture += 1;
-
   // --- Lampes ------------------------------------------------------------------------------------------------------
   // Chaque lampe est posée deux fois, allumée et éteinte : une seule des deux copies se voit (elle s'allume au
   // passage de la vague). Deux suspendues au milieu du Sas, une applique au-dessus des casiers, une à l'ouest.
@@ -395,9 +446,23 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     if (kind === "hanging") hooks.add(`${x},${z}`);
     _v.copy(proto.userData.lightPoint ?? new THREE.Vector3(0, 2.5, 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
     // Suspendue : la source est un peu sous l'ampoule, pour que la flaque de lumière tombe sur le sol.
-    const source = { position: new THREE.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z), color: AMBER, radius: spec.radius, strength: 0.62, on: lit };
+    const source = {
+      position: new THREE.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z),
+      color: AMBER,
+      radius: spec.radius,
+      strength: 0.62,
+      on: lit,
+    };
     sources.push(source);
-    lamps.push({ onKey, offKey, on, off, source, rest: lit, distance: source.position.distanceTo(_v.set(reveal.value.x, reveal.value.y, reveal.value.z)) });
+    lamps.push({
+      onKey,
+      offKey,
+      on,
+      off,
+      source,
+      rest: lit,
+      distance: source.position.distanceTo(_v.set(reveal.value.x, reveal.value.y, reveal.value.z)),
+    });
     counts.lamps += 1;
   };
   // Endormi : une des deux suspendues (selon la graine) reste allumée.
@@ -421,105 +486,8 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     kit.setVisible(l.offKey, l.off, !l.source.on);
   }
 
-  // --- Les Archives (pièce 2), au nord : leur propre jeu de modèles, montré quand on y est. -------------------------
-  const archives = buildArchives({ seed, state, colliders, walk, sources, counts, cutObject });
-  group.add(archives.group);
-  // La porte de l'Atelier, au mur est des Archives : elle s'ouvre comme les autres.
-  // Elle se voit des deux côtés : sortie du groupe des Archives, montrée avec l'une ou l'autre pièce.
-  const east = { door: archives.east, x: ARCHIVES.x1, z: -7, role: "east", opening: false };
-  doors.push(east);
-  group.add(archives.eastObject);
-
-  // --- L'Atelier (pièce 3), à l'est des Archives. -------------------------------------------------------------------
-  const atelier = buildAtelier({ seed, state, colliders, sources, counts, cutObject });
-  group.add(atelier.group);
-
-  // --- La Grande Galerie et la Rotonde (pièce 4), au nord de l'Atelier. ----------------------------------------------
-  const gallery = buildGallery({ seed, state, colliders, sources, counts, cutObject });
-  const studies = ["key", "cassette"].map((id, i) => buildStudy({ id, z: -30 - i * 12, seed: seed + i * 41, state, colliders, counts, sources, cutObject }));
-  for (const study of studies) group.add(study.group, study.ceiling);
-  const studyAt = (x, z) => studies.find(s => x <= 18.7 && x >= 10 && Math.abs(z - s.z) < (s.id === "key" ? 4.3 : 3.3));
-  const story = createStudySequence(room);
-  const extensions = wings.map((spec, i) => buildWing(spec, i, { seed, story, counts, gallery, walk, cutObject, sources }));
-  const allStudies = [...studies, ...extensions];
-  for (const wing of extensions) group.add(wing.group, wing.ceiling);
-  const wingAt = (x, z) => extensions.find((e) => e.contains(x, z));
-  counts.rooms += 5 + extensions.length;
-  group.add(gallery.corridorGroup, gallery.galleryGroup, gallery.rotundaGroup, gallery.corridorCeiling, gallery.ceiling, gallery.rotundaCeiling);
-
-  // --- Plafond : voûtes à caissons sur chaque case, vues seulement à la 3e personne, sans ombre portée. ---------------
-  const makeCeiling = (list, hookSet, key) => {
-    const ceilingKit = new InteriorKit();
-    ceilingKit.model("vault", cofferedVault, { seed: seed + 80 + key, display: "ceiling", hook: "none" }, { castShadow: false });
-    ceilingKit.model("vault-hook", cofferedVault, { seed: seed + 81 + key, display: "ceiling", hook: "hook" }, { castShadow: false });
-    for (const r of list) {
-      for (let x = r.x0 + 1; x < r.x1; x += 2) {
-        for (let z = r.z0 + 1; z < r.z1; z += 2) ceilingKit.place(hookSet.has(`${x},${z}`) ? "vault-hook" : "vault", x, z, 0, r.h);
-      }
-    }
-    ceilingKit.build();
-    ceilingKit.group.visible = false;
-    group.add(ceilingKit.group);
-    return ceilingKit;
-  };
-  const ceiling = makeCeiling(rooms, hooks, 0);
-  const archivesCeiling = makeCeiling([R.archives], archives.hooks, 10);
-  const atelierCeiling = makeCeiling([R.atelier], atelier.hooks, 20);
-
-  // Une pièce à la fois : ce qui appartient au Sas (et au vestibule), aux Archives, à l'Atelier.
-  const zones = {
-    sas: { parts: [kit.group, deskObject, iris.object], ceiling: ceiling.group, visible: true },
-    archives: { parts: [archives.group], ceiling: archivesCeiling.group, visible: true },
-    atelier: { parts: [atelier.group], ceiling: atelierCeiling.group, visible: true },
-    corridor: { parts: [gallery.corridorGroup], ceiling: gallery.corridorCeiling, visible: true },
-    gallery: { parts: [gallery.galleryGroup], ceiling: gallery.ceiling, visible: true },
-    rotunda: { parts: [gallery.rotundaGroup], ceiling: gallery.rotundaCeiling, visible: true },
-  };
-  for (const s of allStudies) zones[s.id] = { parts: [s.group], ceiling: s.ceiling, visible: true };
-  let thirdPerson = false;
-  const showZones = (on) => {
-    for (const [id, zone] of Object.entries(zones)) {
-      zone.visible = Boolean(on[id]);
-      for (const part of zone.parts) part.visible = zone.visible;
-      zone.ceiling.visible = zone.visible && thirdPerson;
-    }
-    for (const [i, s] of studies.entries()) {
-      // La porte appartient aux deux pièces. Le doublage intérieur suffit en coupe.
-      const door = gallery.gates[i].door;
-      const parent = on.gallery ? gallery.galleryGroup : s.group;
-      if (door.parent !== parent) parent.add(door);
-      s.east.visible = !on.gallery;
-    }
-    for (const wing of extensions) {
-      const hall = wing.ray ? gallery.rotundaGroup : gallery.galleryGroup;
-      const parent = hall.visible || !wing.group.visible ? hall : wing.group;
-      if (wing.entry.parent !== parent) parent.attach(wing.entry);
-    }
-    archives.eastObject.visible = on.archives || on.atelier;
-  };
-  showZones({ [room]: true, corridor: room === "gallery", gallery: room === "gallery" || room === "rotunda" });
-  let southShown = true;
-  let westShown = true;
-
-  // --- Lumière : lumière de service venue d'en haut, halos des lampes, poussière dans leur cône ---------------------
-  let daylight = null;
-  let halos = null;
-  let dust = null;
-  if (!diorama) {
-    daylight = createDaylight({ azimuth: THREE.MathUtils.degToRad(160), elevation: THREE.MathUtils.degToRad(62) });
-    daylight.setSun(THREE.MathUtils.degToRad(160), THREE.MathUtils.degToRad(62));
-    group.add(daylight.light, daylight.light.target);
-    halos = createHaloPool(sources);
-    dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
-    group.add(dust.mesh);
-  }
-
   // --- Vérification ------------------------------------------------------------------------------------------------
   const checking = state === "check";
-  // Départ dans les Archives ou l'Atelier : la vérification du Sas est déjà faite (on en vient).
-  const startRoom = room;
-  if (startRoom !== "sas" && checking) reveal.value.w = WAVE_REACH;
-  const sequence = { phase: checking && startRoom === "sas" ? "idle" : "done", start: 0, lever: 0, radius: reveal.value.w };
   // Leviers vérifiés : alternés, un sur deux abaissé (l'inverse de la graine là où elle les avait laissés).
   const verifiedLevers = desk.levers.map((_, i) => i % 2 === 0);
   const setLamp = (l, lit) => {
@@ -527,20 +495,14 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     l.source.on = lit;
     kit.setVisible(l.onKey, l.on, lit);
     kit.setVisible(l.offKey, l.off, !lit);
-    halos?.refresh();
-    dust?.refresh();
-  };
-  const sleep = () => {
-    sequence.phase = "sleeping";
-    sequence.start = time;
-  };
 
+    refresh();
+  };
+  if (checking && sequence.phase === "done") verifiedLevers.forEach((v, i) => desk.setLever(i, v));
   let time = 0;
-  const _focus = new THREE.Vector3();
-  const inside = (p) => p.z < R.sas.z1 - 1.4; // bien entré : l'Iris peut se refermer derrière
   const near = (p, x, z, d) => Math.hypot(p.x - x, p.z - z) < d;
 
-  const updateSequence = (target, dt) => {
+  const updateSequence = (target) => {
     const s = sequence;
     if (s.phase === "idle" && near(target, OPERATOR.x, OPERATOR.z, OPERATOR.radius)) {
       s.phase = "levers";
@@ -562,83 +524,198 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
       s.radius = Math.min(WAVE_REACH, (time - s.start) * WAVE_SPEED);
       if (s.radius >= WAVE_REACH) s.phase = "done";
     }
-    if (s.phase === "sleeping") {
-      // Retour au vestibule : le Sas se rendort (vague inverse, plus rapide) pour qu'on puisse rejouer la scène.
-      s.radius = Math.max(0, s.radius - 2 * WAVE_SPEED * dt);
-      if (s.radius <= 0) {
-        s.phase = "idle";
-        desk.levers.forEach((_, i) => desk.setLever(i, restLevers[i]));
-      }
-    }
-    if (checking && s.phase === "done" && !inside(target) && target.z > R.vestibule.z0 + 1.2) sleep();
     reveal.value.w = s.radius;
-    // Les lampes s'allument quand la vague les atteint ; en se rendormant, seule la lampe de veille reste.
     for (const l of lamps) setLamp(l, l.rest || s.radius > l.distance);
   };
 
   const unlocked = () => !checking || sequence.phase === "done";
-  const updateDoors = (target) => {
-    for (const d of doors) {
-      const distance = Math.hypot(target.x - d.x, target.z - d.z);
-      // L'Iris : scellée derrière soi tant que la vérification n'est pas faite.
-      const locked = d.role === "iris" ? checking && inside(target) && !unlocked() : !unlocked();
-      if (distance < 2.4 && !locked && !d.opening) {
-        d.door.open();
-        d.opening = true;
-      } else if ((distance > 3.6 || locked) && d.opening) {
-        d.door.close();
-        d.opening = false;
+
+  return {
+    ...base,
+    hooks,
+    update(target, dt, elapsed) {
+      time = elapsed;
+      updateSequence(target);
+      for (const d of doors) {
+        const allowed = unlocked() || (d.role === "iris" && target.z > 4.6);
+        animateDoor(d.door, allowed && Math.hypot(target.x - d.x, target.z - d.z) < 2.4, dt);
+      }
+      kit.update();
+    },
+  };
+}
+function animateDoor(door, near, dt) {
+  if (door.openness !== Number(near))
+    door.setOpen(THREE.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt * (door.opening.width > 2 ? 1 : 4), 0, 1));
+}
+const extensions = wings.map(wingPlan);
+const studies = [
+  { id: "key", z: -30, x0: 10.4, half: 4 },
+  { id: "cassette", z: -42, x0: 11.4, half: 3 },
+];
+const rects = Object.entries({ ...ROOMS, corridor: CORRIDOR, gallery: GALLERY });
+// Le plan reste disponible même quand aucun des décors voisins n'existe.
+function zoneAt(x, z) {
+  for (const [id, r] of rects) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return id;
+  for (const study of studies)
+    if (x >= study.x0 && x < 18.7 && Math.abs(z - study.z) < study.half && (x <= 18.4 || Math.abs(z - study.z) < 0.7))
+      return study.id;
+  if (Math.hypot(x - 21, z + 75) <= 7 || (z < -68 && z > -69 && Math.abs(x - 21) < 1.4)) return "rotunda";
+  for (const e of extensions) if (e.contains(x, z)) return e.ray && e.localZ(x, z) > e.d ? "link-" + e.id : e.id;
+  return null;
+}
+function makeCeiling(seed, r, hookSet, key) {
+  const ceilingKit = new InteriorKit();
+  ceilingKit.model(
+    "vault",
+    cofferedVault,
+    { seed: seed + 80 + key, display: "ceiling", hook: "none" },
+    { castShadow: false },
+  );
+  ceilingKit.model(
+    "vault-hook",
+    cofferedVault,
+    { seed: seed + 81 + key, display: "ceiling", hook: "hook" },
+    { castShadow: false },
+  );
+  for (let x = r.x0 + 1; x < r.x1; x += 2) {
+    for (let z = r.z0 + 1; z < r.z1; z += 2)
+      ceilingKit.place(hookSet.has(`${x},${z}`) ? "vault-hook" : "vault", x, z, 0, r.h);
+  }
+  ceilingKit.build();
+  ceilingKit.group.visible = false;
+  return ceilingKit;
+}
+
+function buildZone(context) {
+  const { id, seed, counts, colliders } = context;
+  const r = ROOMS[id];
+  const study = studies.find((s) => s.id === id);
+  if (!r && !study) {
+    const wing = extensions.find((e) => e.id === id || "link-" + e.id === id);
+    if (wing) return buildWing(wing, { ...context, link: id !== wing.id });
+    return { ...buildGallery(context), h: { corridor: CORRIDOR, gallery: GALLERY, rotunda: ROTUNDA }[id].h };
+  }
+  const entry = id === "sas" || id === "vestibule";
+  const part = entry
+    ? buildEntrance(context)
+    : study
+      ? buildStudy({ ...context, z: study.z, seed: seed + (id === "key" ? 0 : 41) })
+      : id === "archives"
+        ? buildArchives(context)
+        : buildAtelier(context);
+  const roof = r && makeCeiling(seed, r, part.hooks, id === "archives" ? 10 : id === "atelier" ? 20 : 0);
+  const gates = [];
+  let back;
+  if (!entry) {
+    const x = study ? 18.7 : id === "archives" ? 0 : 15,
+      z = study ? study.z : id === "archives" ? 0 : -7;
+    back = complexDoor.create({
+      model: study ? "study" : "standard",
+      number: id === "key" ? 1 : 2,
+      seed,
+      height: study ? 4 : id === "archives" ? 5 : 7,
+      state: "closed",
+    });
+    back.position.set(x, 0, z);
+    back.rotation.y = study ? HALF_PI : id === "archives" ? 0 : -HALF_PI;
+    cutObject(back);
+    part.group.add(back);
+    counts.doors++;
+    const door = back.userData.door;
+    colliders.add(x, z, id === "archives" ? 1 : 0.3, id === "archives" ? 0.3 : 1, () => door.blocking);
+    gates.push({ door, x, z });
+    if (!study) {
+      const opening = door.opening.width / 2;
+      for (const sign of [-1, 1]) {
+        const offset = (sign * (1 + opening)) / 2,
+          half = (1 - opening) / 2;
+        if (id === "archives") colliders.add(x + offset, z, half, 0.3);
+        else colliders.add(x, z + offset, 0.3, half);
       }
     }
+    if (part.eastObject) gates.push({ door: part.east, x: 15, z: -7 });
+  }
+  return {
+    ...part,
+    ceiling: roof ? roof.group : part.ceiling,
+    h: r?.h ?? part.h,
+    update(target, dt, time) {
+      if (entry) part.update(target, dt, time);
+      else {
+        for (const g of gates) animateDoor(g.door, Math.hypot(target.x - g.x, target.z - g.z) < 2.4, dt);
+        part.update(time);
+      }
+    },
+    dispose() {
+      if (back) disposeObject(back);
+      roof?.dispose();
+      part.dispose();
+    },
   };
+}
 
-  // --- Où l'on peut marcher : les pièces, et la baie de l'Iris quand elle est ouverte. -----------------------------
-  const passage = { minX: -sill.width / 2 + 0.25, maxX: sill.width / 2 - 0.25, minZ: 5.4, maxZ: 6.6 };
-  const northPassage = { minX: -0.5, maxX: 0.5, minZ: -0.7, maxZ: 0.7 };
-  const eastPassage = { minX: ARCHIVES.x1 - 0.7, maxX: ARCHIVES.x1 + 0.7, minZ: -7.5, maxZ: -6.5 };
-  const inRect = (x, z, b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
-  const walkable = (x, z) =>
-    Boolean(roomAt(x, z)) || (!iris.door.blocking && inRect(x, z, passage)) || (!north.door.blocking && inRect(x, z, northPassage)) ||
-    (!east.door.blocking && inRect(x, z, eastPassage)) || gallery.walkable(x, z) || !!wingAt(x,z);
+export function createAncientComplex({ seed = 1, state = "check", diorama = false } = {}) {
+  seed = THREE.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
+  if (!(state in SAS_STATES)) state = "check";
+  const group = new THREE.Group();
+  const bounds = { minX: -16, maxX: 55, minZ: -122, maxZ: 11 };
 
-  // Balade automatique : le parcours de la scène. Une étape gardée (`gate`) attend à `wait` que sa porte s'ouvre
-  // (ou que la vérification soit faite) ; l'explorateur y fait halte, puis redemande.
-  // (Une étape `pass` est atteinte à 0,6 m et sans halte ; une halte, à 1,5 m : la balade s'y arrête 2,5 s.)
+  const story = createStudySequence();
+  const sequence = {
+    phase: state === "check" ? "idle" : "done",
+    start: 0,
+    lever: 0,
+    radius: state === "awake" ? WAVE_REACH : 0,
+  };
+  const first = new THREE.Vector3(0, 0, 4.2);
+  const last = first.clone();
+  const focus = new THREE.Vector3();
+  // Le plan, les étapes et la progression survivent au démontage de la pièce.
+  let current,
+    time = 0,
+    thirdPerson = false,
+    daylight = null;
+  if (!diorama) {
+    daylight = createDaylight({ azimuth: THREE.MathUtils.degToRad(160), elevation: THREE.MathUtils.degToRad(62) });
+    daylight.setSun(THREE.MathUtils.degToRad(160), THREE.MathUtils.degToRad(62));
+    group.add(daylight.light, daylight.light.target);
+  }
+  const unlocked = () => sequence.phase === "done";
   const route = [
-    { x: 0.4, z: 8.7 },
-    { x: 0, z: 7.6, pass: true },
-    { x: 0, z: 4.6, pass: true, gate: () => !iris.door.blocking, wait: [0, 7.7] },
     { x: 0, z: 2.0, pass: true },
     { x: -3.3, z: 2.6, pass: true },
     { x: -3.35, z: 2.6 }, // devant le pupitre : la vérification commence
     { x: -0.3, z: 1.8, pass: true, gate: () => unlocked(), wait: [-3.35, 2.6] },
     { x: 0, z: 1.7 }, // devant la porte nord, qui s'ouvre
-    { x: 0, z: 0.3, pass: true, gate: () => !north.door.blocking, wait: [0, 1.7] },
-    ...archivesTour(),
-    { x: 0, z: -0.3, pass: true, gate: () => !north.door.blocking, wait: [0, -1.6] },
-    { x: 0, z: 2.0, pass: true },
-    { x: 0, z: 4.8, pass: true },
-    { x: 0, z: 7.4, pass: true, gate: () => !iris.door.blocking, wait: [0, 4.6] },
-  ];
-  const startStep = startRoom === "sas" ? null : startRoom;
-  let routeIndex = startStep ? Math.max(0, route.findIndex((step) => step[startStep])) : 0;
 
+    { x: 0, z: -1.6, pass: true },
+  ];
+  let routeIndex = 0,
+    planned = false;
   // Le tour des Archives : le catalogue, l'escalier à vis (on entre sous le palier, puis on monte marche à marche),
   // la mezzanine d'un bout à l'autre, la descente, les tables et les échelles, le retour à la porte du Sas.
-  function archivesTour() {
+  function archivesTour(archives) {
     const st = archives.stair;
     const at = archives.stairAt;
-    const c = Math.cos(at.rotY), sn = Math.sin(at.rotY);
+    const c = Math.cos(at.rotY),
+      sn = Math.sin(at.rotY);
     // Point du repère de l'escalier (rayon, angle de montée depuis +z, sens « left ») vers le monde.
     const point = (radius, t, extra = {}) => {
-      const lx = Math.sin(t) * radius, lz = Math.cos(t) * radius;
+      const lx = Math.sin(t) * radius,
+        lz = Math.cos(t) * radius;
       return { x: at.x + c * lx + sn * lz, z: at.z - sn * lx + c * lz, pass: true, ...extra };
     };
     const step = st.treads[1].a0 - st.treads[0].a0;
     const enter = st.landing.a0 - 2 * step; // sous les dernières marches, assez haut pour passer dessous
     // Dans l'escalier, une étape par marche, atteinte à 0,25 m : la balade suit l'hélice sans couper vers le noyau.
     const tight = { reach: 0.25 };
-    const below = [point(1.75, enter), point(0.66, enter, tight), point(0.66, st.landing.a0 + 0.2, tight), point(0.66, st.landing.a1 - 0.15, tight)];
+    const below = [
+      point(1.75, enter),
+      point(0.66, enter, tight),
+      point(0.66, st.landing.a0 + 0.2, tight),
+      point(0.66, st.landing.a1 - 0.15, tight),
+    ];
     const up = st.treads.map((tr) => point(0.66, (tr.a0 + tr.a1) / 2, tight));
     const landing = [point(0.66, 0, tight), point(1.6, 0, tight)];
     const m = archives.mezzanine;
@@ -683,7 +760,7 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
     ];
     return [
       ...toDoor,
-      { x: 16.0, z: -7.0, pass: true, gate: () => !east.door.blocking, wait: [14.2, -7.0], atelier: true },
+      { x: 16.0, z: -7.0, pass: true, wait: [14.2, -7.0], atelier: true },
       { x: 19.4, z: -7.6 }, // face au four et à l'enclume
       { x: 20.2, z: -6.3, pass: true },
       { x: 22.6, z: -6.2 }, // devant le portique : la caisse monte et descend
@@ -699,7 +776,7 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
       { x: 19.6, z: -3.6, pass: true },
       { x: 19.3, z: -5.8, pass: true },
       { x: 16.0, z: -7.0, pass: true },
-      { x: 13.4, z: -6.9, pass: true, gate: () => !east.door.blocking, wait: [15.8, -7.0] },
+      { x: 13.4, z: -6.9, pass: true, wait: [15.8, -7.0] },
       ...toDoor.slice(0, -1).reverse(),
       { x: 3.6, z: -5.0, pass: true },
     ];
@@ -707,263 +784,223 @@ export function createAncientComplex({ seed = 1, room = "sas", state = "check", 
 
   // Par la baie nord de l'Atelier : le couloir, la Galerie, la Rotonde, puis retour devant le tour.
   function galleryTour() {
-    const steps = gallery.tour();
-    const rot = steps.findIndex((step) => step.z < GALLERY.z0 - 1);
-    steps[rot].rotunda = true;
+    const steps = hallTour();
+
     // Les détours sont insérés avant leur point d’ancrage, du dernier au premier.
     for (const e of extensions.slice().reverse()) {
       const start = e.ray ? { x: ROTUNDA.x, z: ROTUNDA.z } : { x: 21, z: e.z };
       const i = steps.findIndex((p) => p.z <= start.z);
-      const stop = { x: e.spawn.x, z: e.spawn.z, [e.id]: true };
+      const stop = { x: e.spawn.x, z: e.spawn.z };
       steps.splice(i, 0, start, stop, start);
     }
     return steps;
   }
 
-  const SPAWNS = {
-    key: new THREE.Vector3(17, 0, -30),
-    cassette: new THREE.Vector3(17, 0, -42),
-    sas: new THREE.Vector3(0, 0, 8.6),
-    archives: new THREE.Vector3(0, 0, -1.6),
-    atelier: new THREE.Vector3(17.6, 0, -7.0),
-    gallery: new THREE.Vector3(21, 0, -21),
-    rotunda: new THREE.Vector3(21, 0, -70.5),
-  };
-  const startWing = extensions.find((e) => e.id === startRoom);
-  const first = startWing?.spawn ?? SPAWNS[startRoom];
-  const CENTERS = {
-    key: new THREE.Vector3(14.4, 0, -30),
-    cassette: new THREE.Vector3(14.9, 0, -42),
-    sas: new THREE.Vector3(0, 0, 5),
-    archives: new THREE.Vector3(6, 0, -6),
-    atelier: new THREE.Vector3(21, 0, -7),
-    gallery: new THREE.Vector3(21, 0, -26),
-    rotunda: new THREE.Vector3(ROTUNDA.x, 0, ROTUNDA.z),
-  };
-
+  function enter(id, player) {
+    if (!id || current?.id === id) return;
+    last.copy(player);
+    release();
+    const colliders = new BoxColliders(),
+      walk = new WalkSurfaces({ stepUp: STEP_UP }),
+      sources = [];
+    const counts = { rooms: 1, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
+    let halos, dust;
+    const part = buildZone({
+      id,
+      seed,
+      state,
+      story,
+      counts,
+      colliders,
+      walk,
+      sources,
+      sequence,
+      cutObject,
+      refresh() {
+        halos?.refresh();
+        dust?.refresh();
+      },
+    });
+    const root = new THREE.Group();
+    root.name = id;
+    root.add(part.group, part.ceiling);
+    group.add(root);
+    part.ceiling.visible = thirdPerson;
+    if (!diorama && sources.length) {
+      halos = createHaloPool(sources);
+      dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
+      root.add(dust.mesh);
+    }
+    current = { id, root, part, counts, colliders, walk, dust, halos };
+    if (id === "archives" && !planned) {
+      route.push(...archivesTour(part), { x: 0, z: 2, pass: true }, { x: 0, z: 4.2, pass: true });
+      planned = true;
+    }
+    story.visit(id);
+    part.update(player, 1, time);
+  }
+  function release() {
+    if (!current) return;
+    group.remove(current.root);
+    current.halos?.dispose();
+    current.dust?.dispose();
+    current.part.dispose();
+    story.detach();
+    current = null;
+  }
+  enter("sas", first);
   return {
     group,
     seed,
-    room,
     state,
-    size: room,
-    meters: COMPLEX_ROOMS[room].meters,
     bounds,
-    center: startWing?.point(0, 0) ?? CENTERS[startRoom],
     story,
+    sequence,
     spawn: first,
-    counts,
-    rooms,
+    spawnHeading: Math.PI,
     interior: true,
-    /** Face au nord au départ (la Porte-Iris, les Archives, la Galerie, la Rotonde) ; dans l'Atelier, face à l'est. */
-    spawnHeading: startWing ? startWing.heading : studyAt(first.x, first.z) ? -HALF_PI : startRoom === "atelier" ? HALF_PI : Math.PI,
+    center: new THREE.Vector3(0, 0, 3),
+    meters: 10,
+    get room() {
+      return current.id;
+    },
+    get counts() {
+      return current.counts;
+    },
     /** On ne recule pas jusqu'à voir le vide autour des pièces, ni ne se couche au ras du sol. */
     viewLimits: { minZoom: 0.8, minElevation: THREE.MathUtils.degToRad(22) },
     /** Brume : un voile sombre tramé au fond de la pièce (isométrique : compté depuis le point regardé). */
     fog: { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
-    /** État de la vérification (lecture, captures). */
-    sequence,
 
-    /**
-     * Hauteur du sol sous (x, z) : la plus haute surface de marche qu'on atteint d'un pas depuis la hauteur `y`
-     * (le seuil de l'Iris : 0,20 m) ; sans `y`, depuis le sol.
-     */
     heightAt(x, z, y = 0) {
       let h = 0;
-      for (const s of surfaces) {
-        if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && s.top <= y + STEP_UP) h = Math.max(h, s.top);
-      }
-      return walk.heightAt(x, z, y, h);
+      for (const s of current.part.surfaces ?? []) if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ) h = s.top;
+      return current.walk.heightAt(x, z, y, h);
     },
-
-    /** Hauteur du plafond (la caméra à la 3e personne reste dessous). */
     ceilingAt(x, z) {
-      return wingAt(x, z)?.clearance(x, z) ?? studyAt(x, z)?.h ?? roomAt(x, z)?.h ?? gallery.ceilingAt(x, z) ?? Math.min(R.sas.h, R.vestibule.h);
+      return current.part.clearance?.(x, z) ?? current.part.h;
     },
-
-    /** Vue à la 3e personne : le plafond se ferme au-dessus de la tête. */
     setThirdPerson(value) {
       thirdPerson = value;
-      for (const zone of Object.values(zones)) zone.ceiling.visible = value && zone.visible;
+      current.part.ceiling.visible = value;
     },
-
-    /**
-     * Murs, piliers, meubles, portes fermées, garde-corps et marches selon l'étage (`y` : hauteur des pieds) ; pas de
-     * chute par-dessus un bord ; et on ne sort pas des pièces.
-     */
-    collide(position, radius, y) {
+    collide(p, radius, y, probe = false) {
+      // La caméra sonde plusieurs points par image, sans changer de salle.
+      if (probe) {
+        current.walk.forget(p);
+        current.colliders.collide(p, radius, 0);
+        current.walk.collide(p, radius, 0, (x, z, h) => this.heightAt(x, z, h));
+        if (zoneAt(p.x, p.z) !== current.id) {
+          p.x = last.x;
+          p.z = last.z;
+        }
+        return;
+      }
       if (y === undefined) {
-        walk.forget(position); // posé ailleurs (départ) : pas de pas d'avant
+        enter(zoneAt(p.x, p.z), p);
+        current.walk.forget(p);
         y = 0;
       }
-      colliders.collide(position, radius, y);
-      walk.collide(position, radius, y, (x, z, yy) => this.heightAt(x, z, yy));
-      if (walkable(position.x, position.z)) return;
-      let best = null, bestDistance = Infinity;
-      for (const r of allRooms) {
-        const x = THREE.MathUtils.clamp(position.x, r.x0 + 0.35, r.x1 - 0.35);
-        const z = THREE.MathUtils.clamp(position.z, r.z0 + 0.35, r.z1 - 0.35);
-        const d = Math.hypot(x - position.x, z - position.z);
-        if (d < bestDistance) [best, bestDistance] = [[x, z], d];
-      }
-      const near = gallery.nearest(position.x, position.z);
-      if (near[2] < bestDistance) best = near;
-      position.x = best[0];
-      position.z = best[1];
-    },
-
-    strollTarget() {
-      for (let guard = 0; guard < route.length; guard++) {
-        const step = route[routeIndex];
-        if (step.gate && !step.gate()) return { x: step.wait[0], z: step.wait[1] };
-        routeIndex = (routeIndex + 1) % route.length;
-        return { x: step.x, z: step.z, pass: Boolean(step.pass), reach: step.reach };
-      }
-      return { x: first.x, z: first.z };
-    },
-
-    setMood() {},
-
-    update({ camera, target, dt, viewRadius, shadows }) {
-      time += dt;
-      updateSequence(target, dt);
-      updateDoors(target);
-      archives.update(time);
-      atelier.update(time);
-      gallery.update(target, dt);
-      const study = studyAt(target.x, target.z);
-      for (const s of studies) if (s.group.visible) s.update(time);
-      kit.update();
-      // Une pièce à la fois : celle où l'on est, et la voisine quand on est près d'une porte ouverte qui y mène.
-      const g = gallery.where(target.x, target.z);
-      const wing = wingAt(target.x, target.z);
-      for (const e of extensions) e.update(target, dt);
-      story.visit(wing?.id ?? study?.id);
-      const inNorth = !!wing || !!study || g.corridor || g.gallery || g.rotunda; // au nord de la baie de l'Atelier
-      const inAtelier = target.x > ARCHIVES.x1 && !inNorth;
-      const northSide = target.z < R.sas.z0;
-      const inArchives = northSide && !inAtelier && !inNorth;
-      const nearNorth = !north.door.blocking && Math.hypot(target.x - north.x, target.z - north.z) < (thirdPerson ? 3 : 1.15);
-      const nearEast = !east.door.blocking && Math.hypot(target.x - east.x, target.z - east.z) < (thirdPerson ? 3 : 1.15);
-      const on = {
-        sas: (!northSide && !inAtelier) || nearNorth,
-        archives: inArchives || nearNorth || nearEast,
-        atelier: inAtelier || nearEast || (g.corridor && target.z > -16),
-        // De la baie nord de l'Atelier, on voit le couloir ; la Galerie, du couloir et près de la porte sud de la
-        // Rotonde (toujours ouverte) ; la Rotonde, du bout de la Galerie.
-        corridor:
-          g.corridor || (g.gallery && target.z > -32) || (inAtelier && target.z < -8.4 && Math.abs(target.x - ROTUNDA.x) < 3.5),
-        key: study?.id === "key" || (thirdPerson && g.gallery && Math.abs(target.z + 30) < 1.8 && target.x < 21.3),
-        cassette: study?.id === "cassette" || (thirdPerson && g.gallery && Math.abs(target.z + 42) < 1.8 && target.x < 21.3),
-        gallery:
-          (!!study && thirdPerson && target.x > 16.2) || g.corridor || g.gallery || (g.rotunda && target.z > ROTUNDA.z + 3.5),
-        rotunda: g.rotunda || (g.gallery && target.z < -60),
-      };
-      for (const e of extensions) {
-        const near = e.near(target.x, target.z);
-        on[e.id] = wing === e || (near && thirdPerson);
-        if (near && wing === e && (thirdPerson || (!e.ray && Math.abs(target.x - 21) < 3.05)))
-          on[e.ray ? "rotunda" : "gallery"] = true;
-      }
-      if (Object.keys(zones).some((id) => zones[id].visible !== on[id])) showZones(on);
-      // En coupe, éviter d’envoyer au GPU les cinq rangées de tiroirs et le mur
-      // sud si leur groupe entier est déjà masqué par la règle de coupe.
-      const cut = sharedUniforms.uCutAway.value;
-      const options = sharedUniforms.uCutOptions.value;
-      const southVisible = northSide && !(options.x && cut.w > 0.3 && cut.y + options.y < ARCHIVES.z1 - 1.1);
-      if (southVisible !== southShown) archives.setSouthWall((southShown = southVisible));
-      if (inAtelier !== westShown) atelier.setWestWall((westShown = inAtelier));
-      // Les lampes allumées sont celles près du point regardé : devant la caméra en 3e personne.
-      if (ceiling.group.visible && camera) {
-        camera.getWorldDirection(_focus);
-        _focus.y = 0;
-        _focus.normalize().multiplyScalar(4).add(target);
+      current.colliders.collide(p, radius, y);
+      current.walk.collide(p, radius, y, (x, z, h) => this.heightAt(x, z, h));
+      const next = zoneAt(p.x, p.z);
+      if (!next) {
+        p.x = last.x;
+        p.z = last.z;
       } else {
-        _focus.copy(target);
+        last.copy(p);
+        enter(next, p);
       }
-      halos?.update(_focus, time, camera);
-      dust?.update(_focus, camera);
+    },
+    strollTarget() {
+      if (routeIndex >= route.length) routeIndex = 0;
+      const step = route[routeIndex];
+      if (step.gate && !step.gate()) return { x: step.wait[0], z: step.wait[1] };
+      routeIndex++;
+      return step;
+    },
+    setMood() {},
+    update({ camera, target, player = target, dt = 0, viewRadius = 15, shadows }) {
+      time += dt;
+      enter(zoneAt(player.x, player.z), player);
+      current.part.update(player, dt, time);
+      story.update();
+      if (thirdPerson && camera) {
+        camera.getWorldDirection(focus);
+        focus.y = 0;
+        focus.normalize().multiplyScalar(4).add(target);
+      } else focus.copy(target);
+      current.halos?.update(focus, time, camera);
+      current.dust?.update(focus, camera);
       if (shadows && daylight) daylight.update(target, Math.min(viewRadius + 6, 30));
     },
-
     stats() {
-      const parts = [kit.stats(), archives.stats(), atelier.stats(), gallery.stats(), ...allStudies.map(s => s.stats())];
-      const sum = (k) => parts.reduce((t, p) => t + p[k], 0);
-      return { meshes: sum("meshes"), triangles: sum("triangles"), models: sum("models"), fraction: 1 };
+      return { ...current.part.stats(), fraction: 1 };
     },
-
     dispose() {
-      halos?.dispose();
-      dust?.dispose();
+      release();
       daylight?.dispose();
-      kit.dispose();
-      ceiling.dispose();
-      archives.dispose();
-      archivesCeiling.dispose();
-      atelier.dispose();
-      atelierCeiling.dispose();
-      gallery.dispose();
-      for (const s of allStudies) s.dispose();
-      for (const object of objects) {
-        object.traverse((child) => {
-          child.geometry?.dispose();
-          child.material?.userData?.depthMaterial?.dispose();
-          child.material?.dispose?.();
-        });
-      }
       group.clear();
     },
   };
 }
 
-// Horloge du matériau toon, commune à la visite et aux maquettes.
-function createStudySequence(room) {
-  const roomDemo = room === "oracle";
+// Seuls les temps et les clefs sont conservés. Les références aux objets 3D sont retirées à chaque sortie.
+function createStudySequence() {
   const keys = new Set(),
-    inserted = new Set();
+    inserted = new Set(),
+    times = new Map();
   const now = () => sharedUniforms.uTime.value;
-  let opening = Infinity,
-    previous;
+  let wake = Infinity,
+    alignment = Infinity;
   return {
-    locks: [],
-    steles: [],
     keys,
     inserted,
+    locks: [],
+    steles: [],
+    detach() {
+      this.locks = [];
+      this.steles = [];
+      this.gate = this.circle = this.tower = null;
+    },
     get opened() {
-      return now() >= opening;
+      return now() >= alignment + 9.5;
     },
     collect(n) {
       if ([1, 2, 3].includes(n)) keys.add(n);
     },
     insert(n, t = now()) {
       if (!keys.has(n) || inserted.has(n)) return false;
-      const slot = this.locks[n - 1];
-      slot.lock.insert(n, t);
-      slot.at = t;
       inserted.add(n);
+      times.set(n, t);
       if (inserted.size === 3) {
-        this.tower.awaken(t + 1.1);
-        this.align(t + 7.1);
+        wake = t + 1.1;
+        alignment = t + 7.1;
       }
       return true;
     },
     align(t = now()) {
+      alignment = t;
       this.steles.forEach((s, i) => s.align(t + 0.5 * i));
-      this.circle.align(t + 3.5);
-      this.gate.open(t + 6.5);
-      opening = t + 9.5;
+      this.circle?.align(t + 3.5);
+      this.gate?.open(t + 6.5);
+    },
+    update() {
+      for (const slot of this.locks) slot.key.visible = now() >= slot.at;
     },
     visit(id) {
-      for (const slot of this.locks) slot.key.visible = now() >= slot.at;
-      if (previous === id) return;
-      previous = id;
-      const n = ["key", "cassette", "prism"].indexOf(id) + 1;
-      if (n) this.collect(n);
-      if (id === "oracle" && inserted.size < 3) {
-        if (roomDemo) for (let i = 1; i <= 3; i++) this.collect(i);
-        for (let i = 1; i <= 3; i++) this.insert(i, now() + (i - 1) * 1.4);
+      this.collect(["key", "cassette", "prism"].indexOf(id) + 1);
+      if (id === "oracle") {
+        for (let n = 1; n <= 3; n++) this.insert(n, now() + (n - 1) * 1.4);
+        for (const [n, t] of times) {
+          const slot = this.locks[n - 1];
+          slot.lock.insert(n, t);
+          slot.at = t;
+        }
+        if (Number.isFinite(wake)) this.tower.awaken(wake);
       }
-      if (id === "gate" && room === "gate" && opening === Infinity) this.align();
+      if (id === "gate" && Number.isFinite(alignment)) this.align(alignment);
+      this.update();
     },
   };
 }

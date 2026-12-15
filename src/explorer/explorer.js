@@ -118,7 +118,7 @@ const PAGES = [
             <input type="number" min="0" max="9999" step="1" inputmode="numeric" data-ref="seed" /></label>
           <button type="button" class="x-button" data-ref="reroll">Au hasard</button>
         </div>
-        ${choice("size", "Taille de la carte", profile.sizes)}
+        ${profile.sizes ? choice("size", "Taille de la carte", profile.sizes) : ""}
         <p class="x-note" data-ref="note"></p>`)}
       ${(profile.choices ?? []).map(([name, label, options, note]) => group(label, `${choice(name, label, options)}${note ? `<p class="x-note">${note}</p>` : ""}`)).join("")}
       ${profile.amounts.length ? group("Décor", `
@@ -574,7 +574,8 @@ export class Explorer {
     const clamp = THREE.MathUtils.clamp;
     s.seed = clamp(Math.round(Number(s.seed)) || 0, 0, 9999);
     const d = this.defaults;
-    if (!(s.size in this.profile.sizes)) s.size = d.size;
+    if (!this.profile.sizes) delete s.size;
+    else if (!(s.size in this.profile.sizes)) s.size = d.size;
     if (!(s.moment in MOMENTS)) s.moment = d.moment;
     if (!(s.weather in WEATHERS)) s.weather = d.weather;
     if (this.profile.interior) s.weather = "clear";
@@ -766,6 +767,7 @@ export class Explorer {
 
   _frame() {
     const { iso, chase, input, walker, world, look, view, pixel, atmosphere } = this;
+    const previousRoom = world.room;
     const third = this.settings.camera === "third";
     this._timer.update();
     const dt = Math.min(this._timer.getDelta(), 0.1);
@@ -864,12 +866,13 @@ export class Explorer {
     const shadows = this._frameIndex++ % 2 === 0;
     world.setThirdPerson?.(third);
     world.update({
-      camera, target: look, dt, viewArea: view.area, viewRadius: view.radius, shadows, reach, shadowCenter,
+      camera, player: walker.position, target: look, dt, viewArea: view.area, viewRadius: view.radius, shadows, reach, shadowCenter,
       shadowReach: third ? THIRD_SHADOW_REACH : Infinity,
       around: third ? THIRD_AROUND : 0,
       lod: third ? THIRD_LOD : null,
       groundReach: third ? THIRD_GROUND_REACH : Infinity, // monde sans bord : tout autour est prêt, la vue peut se retourner
     });
+    if (previousRoom !== world.room) this._describe();
     pixel.renderer.shadowMap.needsUpdate = shadows;
     if (!interior) this.life.update(dt, elapsed, walker.position, view.radius);
 

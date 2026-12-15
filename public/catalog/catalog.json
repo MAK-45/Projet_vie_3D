@@ -25589,12 +25589,12 @@
       "biomes": [
         "interior"
       ],
-      "version": 7,
+      "version": 8,
       "added": "2026-11-18",
       "units": "1 unité = 1 mètre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas de z = 0 à 6, le vestibule de z = 6 à 10, les Archives de z = −12 à 0 (x de −3 à 15), mezzanine à 3,4 m ; l'Atelier de x = 15 à 27 (z de −12 à −2) ; le couloir et la Galerie de z = −12 à −68 (x de 19 à 23), la Rotonde centrée en (21, −75)",
       "footprint": {
-        "radius": 126,
-        "height": 15
+        "radius": 6,
+        "height": 5
       },
       "animated": [
         "door",
@@ -25611,46 +25611,6 @@
           "max": 9999,
           "label": "Graine",
           "description": "Usure et variantes des dalles (trappe, fissure), place de la niche, leviers, lampe de veille, contenu de la malle."
-        },
-        "room": {
-          "type": "enum",
-          "default": "sas",
-          "values": [
-            "sas",
-            "archives",
-            "atelier",
-            "key",
-            "cassette",
-            "prism",
-            "hammer",
-            "wake",
-            "tree",
-            "heart",
-            "oracle",
-            "orrery",
-            "gate",
-            "gallery",
-            "rotunda"
-          ],
-          "labels": {
-            "sas": "Le Sas",
-            "archives": "Les Archives",
-            "atelier": "L'Atelier",
-            "key": "Salle 1 · La Clef",
-            "cassette": "Salle 2 · La Cassette",
-            "prism": "Salle 3 · Le Prisme",
-            "hammer": "Salle 4 · Le Marteau",
-            "wake": "Salle 5 · L’Éveil",
-            "tree": "Salle 6 · L’Arbre de Mémoire",
-            "heart": "Salle 7 · Le Cœur",
-            "oracle": "Salle 8 · L’Oracle",
-            "orrery": "Salle 9 · L’Orrery",
-            "gate": "Salle 10 · La Porte des Étoiles",
-            "gallery": "La Grande Galerie",
-            "rotunda": "La Rotonde"
-          },
-          "label": "Pièce",
-          "description": "La pièce montrée (et celle où l'on commence la visite) : le Sas, les Archives, l'Atelier, la Grande Galerie la Rotonde et les dix salles d’étude."
         },
         "state": {
           "type": "enum",
@@ -25689,104 +25649,6 @@
           "name": "Le Sas : endormi",
           "params": {
             "state": "asleep"
-          }
-        },
-        {
-          "id": "archives",
-          "name": "Les Archives",
-          "params": {
-            "room": "archives"
-          }
-        },
-        {
-          "id": "atelier",
-          "name": "L'Atelier",
-          "params": {
-            "room": "atelier"
-          }
-        },
-        {
-          "id": "gallery",
-          "name": "La Grande Galerie",
-          "params": {
-            "room": "gallery"
-          }
-        },
-        {
-          "id": "key",
-          "name": "La Clef-Disque",
-          "params": {
-            "room": "key"
-          }
-        },
-        {
-          "id": "cassette",
-          "name": "La Cassette-Maître",
-          "params": {
-            "room": "cassette"
-          }
-        },
-        {
-          "id": "prism",
-          "name": "Salle 3 · Le Prisme",
-          "params": {
-            "room": "prism"
-          }
-        },
-        {
-          "id": "hammer",
-          "name": "Salle 4 · Le Marteau",
-          "params": {
-            "room": "hammer"
-          }
-        },
-        {
-          "id": "wake",
-          "name": "Salle 5 · L’Éveil",
-          "params": {
-            "room": "wake"
-          }
-        },
-        {
-          "id": "tree",
-          "name": "Salle 6 · L’Arbre de Mémoire",
-          "params": {
-            "room": "tree"
-          }
-        },
-        {
-          "id": "heart",
-          "name": "Salle 7 · Le Cœur",
-          "params": {
-            "room": "heart"
-          }
-        },
-        {
-          "id": "oracle",
-          "name": "Salle 8 · L’Oracle",
-          "params": {
-            "room": "oracle"
-          }
-        },
-        {
-          "id": "orrery",
-          "name": "Salle 9 · L’Orrery",
-          "params": {
-            "room": "orrery"
-          }
-        },
-        {
-          "id": "gate",
-          "name": "Salle 10 · La Porte des Étoiles",
-          "params": {
-            "room": "gate"
-          }
-        },
-        {
-          "id": "rotunda",
-          "name": "La Rotonde",
-          "params": {
-            "room": "rotunda"
           }
         }
       ],
@@ -25916,281 +25778,29 @@
       ],
       "stats": {
         "default": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
+          "triangles": 27526,
+          "vertices": 50650,
+          "drawCalls": 61
         },
         "check": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
+          "triangles": 27526,
+          "vertices": 50650,
+          "drawCalls": 61
         },
         "awake": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
+          "triangles": 27526,
+          "vertices": 50650,
+          "drawCalls": 61
         },
         "asleep": {
-          "triangles": 467970,
-          "vertices": 927264,
-          "drawCalls": 849
-        },
-        "archives": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "atelier": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "gallery": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "key": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "cassette": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "prism": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "hammer": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "wake": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "tree": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "heart": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "oracle": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "orrery": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "gate": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
-        },
-        "rotunda": {
-          "triangles": 467290,
-          "vertices": 925941,
-          "drawCalls": 847
+          "triangles": 27526,
+          "vertices": 50650,
+          "drawCalls": 61
         }
       },
       "bytes": {
-        "source": 5790,
-        "standalone": 934977
-      }
-    },
-    {
-      "id": "worlds/interiors/complex-test",
-      "name": "Complexe (essai)",
-      "nameEn": "Ancient complex (test)",
-      "category": "worlds",
-      "subcategory": "interiors",
-      "description": "Monde d'essai du Complexe : les assets déjà dessinés (dalles, murs, piliers, portes, Porte-Iris, lampes, tuyaux, câbles, bancs, casiers, pupitres, grilles, plaques, malles, rambardes) assemblés en quatre pièces praticables — le Sas, les Archives à colonnade, l'Atelier et sa tranchée sous caillebotis, un tronçon de la Grande Galerie. Vue en coupe (les murs entre le personnage et la caméra disparaissent), portes qui s'ouvrent à l'approche, lampes qui éclairent le noir.",
-      "tags": [
-        "monde",
-        "carte",
-        "intérieur",
-        "le complexe",
-        "complexe",
-        "ancien-tech",
-        "essai",
-        "sas",
-        "archives",
-        "atelier",
-        "galerie",
-        "vue en coupe",
-        "à explorer",
-        "assemblage",
-        "world",
-        "map",
-        "interior",
-        "ancient complex",
-        "ancient-tech",
-        "test",
-        "airlock",
-        "workshop",
-        "gallery",
-        "cutaway",
-        "explorable",
-        "composition",
-        "procedural"
-      ],
-      "biomes": [
-        "interior"
-      ],
-      "version": 3,
-      "added": "2026-11-18",
-      "units": "1 unité = 1 mètre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas est au sud (z de 0 à 6)",
-      "footprint": {
-        "radius": 36,
-        "height": 7
-      },
-      "animated": [
-        "door",
-        "glow"
-      ],
-      "pedestal": false,
-      "composite": true,
-      "experience": "explorer",
-      "params": {
-        "seed": {
-          "type": "int",
-          "default": 1,
-          "min": 0,
-          "max": 9999,
-          "label": "Graine",
-          "description": "Variantes des dalles (usées, fissurées, tachées), des murs (niches, conduits), des lampes faibles."
-        },
-        "size": {
-          "type": "enum",
-          "default": "full",
-          "values": [
-            "sas",
-            "wing",
-            "full"
-          ],
-          "labels": {
-            "sas": "Le Sas",
-            "wing": "Sas et Archives",
-            "full": "Les quatre pièces"
-          },
-          "label": "Pièces",
-          "description": "Le Sas seul, le Sas et les Archives, ou les quatre pièces (Sas, Archives, Atelier, Galerie)."
-        },
-        "furniture": {
-          "type": "number",
-          "default": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.5,
-          "label": "Mobilier",
-          "description": "0 = pièces nues, 1 = meublées, 2 = encombrées."
-        },
-        "lamps": {
-          "type": "number",
-          "default": 1,
-          "min": 0,
-          "max": 2,
-          "step": 0.5,
-          "label": "Lampes",
-          "description": "0 = aucune (le noir), 1 = éclairage du plan, 2 = plus d'appliques."
-        }
-      },
-      "variants": [
-        {
-          "id": "sas",
-          "name": "Le Sas",
-          "params": {
-            "size": "sas"
-          }
-        },
-        {
-          "id": "wing",
-          "name": "Sas et Archives",
-          "params": {
-            "size": "wing"
-          }
-        },
-        {
-          "id": "full",
-          "name": "Les quatre pièces",
-          "params": {
-            "size": "full"
-          }
-        }
-      ],
-      "slug": "worlds-interiors-complex-test",
-      "path": "src/assets/worlds/interiors/complex-test.js",
-      "module": "public/catalog/modules/worlds-interiors-complex-test.js",
-      "dependencies": [
-        "src/engine/toon-material.js",
-        "src/assets/kit/palettes.js",
-        "src/assets/kit/rng.js",
-        "src/assets/kit/geometry.js",
-        "src/assets/kit/complex-parts.js",
-        "src/assets/kit/params.js",
-        "src/assets/kit/variation.js",
-        "src/assets/buildings/structure/bronze-railing.js",
-        "src/assets/props/tools/hand-lamp.js",
-        "src/assets/buildings/structure/iris-door.js",
-        "src/assets/furniture/storage/travel-trunk.js",
-        "src/assets/props/machines/braided-cable.js",
-        "src/assets/buildings/structure/coffered-vault.js",
-        "src/assets/buildings/structure/complex-door.js",
-        "src/assets/props/machines/copper-pipe.js",
-        "src/assets/furniture/storage/equipment-locker.js",
-        "src/assets/furniture/lighting/filament-chandelier.js",
-        "src/assets/furniture/lighting/filament-lamp.js",
-        "src/assets/buildings/structure/glyph-column.js",
-        "src/assets/buildings/structure/glyph-floor-slab.js",
-        "src/assets/props/decor/glyph-plaque.js",
-        "src/assets/buildings/structure/glyph-wall.js",
-        "src/assets/props/machines/lever-desk.js",
-        "src/assets/furniture/seating/stone-bench.js",
-        "src/assets/buildings/structure/vent-grate.js",
-        "src/assets/props/machines/wheel-valve.js",
-        "src/assets/nature/sky/cloud.js",
-        "src/worlds/kit/sky.js",
-        "src/worlds/kit/interior.js",
-        "src/worlds/complex-test.js"
-      ],
-      "stats": {
-        "default": {
-          "triangles": 62608,
-          "vertices": 114592,
-          "drawCalls": 135
-        },
-        "sas": {
-          "triangles": 25832,
-          "vertices": 46602,
-          "drawCalls": 53
-        },
-        "wing": {
-          "triangles": 39252,
-          "vertices": 71837,
-          "drawCalls": 89
-        },
-        "full": {
-          "triangles": 62608,
-          "vertices": 114592,
-          "drawCalls": 135
-        }
-      },
-      "bytes": {
-        "source": 3537,
-        "standalone": 306031
+        "source": 4382,
+        "standalone": 928100
       }
     }
   ]

@@ -87,11 +87,9 @@ if (offline) {
         import { Explorer } from "./src/explorer/explorer.js";
         const explorer = new Explorer(document.querySelector("#explorer"), {
           world: "worlds/interiors/ancient-complex",
-          settings: { size: "gate", state: "awake" },
           remember: false
         });
         explorer.setImmersive(true);
-        explorer.setView({ x: 21, z: -103, azimuth: 18, elevation: 31, zoom: 0.85 });
         window.explorer = explorer;
       `,
     },

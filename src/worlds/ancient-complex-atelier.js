@@ -137,7 +137,10 @@ export function buildAtelier({ seed, state, colliders, sources, counts, cutObjec
   for (let c = r.z0 + 1; c < r.z1; c += 2) {
     put("wall", r.x1, c, -HALF_PI);
     colliders.add(r.x1, c, 0.3, 1);
-    if (c !== -7) put("wall-west", r.x0 + 0.02, c, HALF_PI);
+    if (c !== -7) {
+      put("wall-west", r.x0 + 0.02, c, HALF_PI);
+      colliders.add(r.x0, c, 0.3, 1);
+    }
     counts.walls += 2;
   }
   // Piliers d'angle : à l'ouest, ceux des Archives (7 m), redoublés pour l'Atelier ; à l'est, à sa hauteur.

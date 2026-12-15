@@ -198,6 +198,7 @@ html.pv3d-immersive body {
   background: transparent;
 }
 .x-tabs {
+  flex-shrink: 0;
   display: flex;
   overflow-x: auto;
   scrollbar-width: none;
@@ -320,6 +321,13 @@ html.pv3d-immersive body {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+}
+.x-choice[data-choice="state"] {
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+}
+.x-choice[data-choice="state"] button {
+  padding: 0 3px;
+  white-space: normal;
 }
 .x-choice[data-choice="character"] {
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));

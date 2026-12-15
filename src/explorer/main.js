@@ -1,4 +1,4 @@
-// Page de développement de l'explorateur (explorer.html) : un monde en plein écran (?world=worlds/interiors/complex-test
+// Page de développement de l'explorateur (explorer.html) : un monde en plein écran (?world=worlds/interiors/ancient-complex
 // pour le Complexe ; la prairie d'été par défaut). Dans l'Atelier,
 // l'explorateur est monté par la fiche de l'asset « Prairie d'été » (src/gallery/main.js).
 // L'URL accepte ?seed=1&size=small|medium|large|endless&moment=day|dusk|night|cycle&weather=clear|rain|variable

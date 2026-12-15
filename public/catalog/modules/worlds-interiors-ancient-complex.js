@@ -1,4 +1,4 @@
-// Projet Vie 3D — Le Complexe (worlds/interiors/ancient-complex), version 7
+// Projet Vie 3D — Le Complexe (worlds/interiors/ancient-complex), version 8
 // Module autonome : seule dépendance, three@0.186.0 (import "three" et, pour les assets importés, "three/addons/...").
 // Exports : meta, create(params) → THREE.Group, tick(secondes), setWind(force), dispose(objet).
 var __defProp = Object.defineProperty;
@@ -10232,24 +10232,20 @@ var STUDY_DOORS = [
   { bay: 3, side: "e", room: 4 },
   { bay: 8, side: "e", room: 5 }
 ];
-var WINDOWS = [{ bay: 4, side: "e" }, { bay: 9, side: "e" }];
+var WINDOWS = [
+  { bay: 4, side: "e" },
+  { bay: 9, side: "e" }
+];
 var LAMP_AT = { door: 1.45, plain: 0.6 };
 var ROT_WALL = 7.3;
 var ROT_H = 7;
 var DOOR_R = ROT_WALL * Math.cos(Math.asin(2 / ROT_WALL));
-function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
+function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: cutObject2 }) {
   const rng = createRng(seed * 6007 + 313);
   const asleep = state === "asleep";
   const glyphs = asleep ? "dim" : "lit";
-  const corridor = new InteriorKit();
-  const gallery = new InteriorKit();
-  const rotunda = new InteriorKit();
-  const corridorGroup = new THREE31.Group();
-  corridorGroup.name = "Couloir de liaison";
-  const galleryGroup = new THREE31.Group();
-  galleryGroup.name = "Galerie";
-  const rotundaGroup = new THREE31.Group();
-  rotundaGroup.name = "Rotonde";
+  const kit = new InteriorKit(), ceiling = new InteriorKit(), group = new THREE31.Group(), gates = [];
+  group.name = { gallery: GALLERY, rotunda: ROTUNDA, corridor: CORRIDOR }[id].name;
   const objects = [];
   const turnY = new THREE31.Vector3(0, 1, 0);
   const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE31.Vector3(x, y, z));
@@ -10265,261 +10261,263 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
     const w = side(s);
     return worldPoint(local, w.x, bayZ(k), w.rotY);
   };
+  const WALL4 = { cut: WALL_CUT };
   const SLAB = { castShadow: false };
-  for (const k of [corridor, gallery]) {
-    k.model("slab", glyph_floor_slab_exports, { variant: "intact", groove: "dark", seed: seed + 301 }, SLAB);
-    k.model("slab-worn", glyph_floor_slab_exports, { variant: "worn", groove: "dark", seed: seed + 302 }, SLAB);
-    k.model("slab-cracked", glyph_floor_slab_exports, { variant: "cracked", groove: "dark", seed: seed + 303 }, SLAB);
-  }
-  for (let z = CORRIDOR.z1 - 1; z > GALLERY.z0; z -= 2) {
-    for (const x of [AXIS - 1, AXIS + 1]) {
-      const roll = rng.next();
-      (z > CORRIDOR.z0 ? corridor : gallery).place(roll < 0.1 ? "slab-cracked" : roll < 0.45 ? "slab-worn" : "slab", x, z, rng.int(0, 3) * HALF_PI, -0.2);
-      counts.slabs += 1;
+  if (id !== "rotunda") {
+    kit.model("slab", glyph_floor_slab_exports, { variant: "intact", groove: "dark", seed: seed + 301 }, SLAB);
+    kit.model("slab-worn", glyph_floor_slab_exports, { variant: "worn", groove: "dark", seed: seed + 302 }, SLAB);
+    kit.model("slab-cracked", glyph_floor_slab_exports, { variant: "cracked", groove: "dark", seed: seed + 303 }, SLAB);
+    const area = id === "gallery" ? GALLERY : CORRIDOR;
+    for (let z = area.z1 - 1; z > area.z0; z -= 2) {
+      for (const x of [AXIS - 1, AXIS + 1]) {
+        const roll = rng.next();
+        kit.place(
+          roll < 0.1 ? "slab-cracked" : roll < 0.45 ? "slab-worn" : "slab",
+          x,
+          z,
+          rng.int(0, 3) * HALF_PI,
+          -0.2
+        );
+        counts.slabs += 1;
+      }
     }
   }
-  rotunda.model("rosette", rotunda_floor_exports, { seed: seed + 311, model: "rosette", radius: ROTUNDA.radius, doors: 6, wear: "worn", glyphs }, SLAB);
-  rotunda.place("rosette", ROTUNDA.x, ROTUNDA.z, 0, -0.25);
-  const WALL4 = { cut: WALL_CUT };
-  corridor.model("link-w", gallery_bay_exports, { seed: seed + 321, model: "link", part: "wall", rib: "start", grime: "stained" }, WALL4);
-  corridor.model("link-e", gallery_bay_exports, { seed: seed + 322, model: "link", part: "wall", rib: "end", grime: "dusty" }, WALL4);
-  for (const z of [-14, -18]) {
-    corridor.place("link-w", CORRIDOR.x0, z, HALF_PI);
-    corridor.place("link-e", CORRIDOR.x1, z, -HALF_PI);
-    counts.walls += 2;
-  }
-  for (const s of ["w", "e"]) {
-    const w = side(s);
-    gallery.model(`wall-${s}-dusty`, gallery_bay_exports, { seed: seed + 331 + w.sign, part: "wall", rib: w.rib, grime: "dusty", glyphs }, WALL4);
-    gallery.model(`wall-${s}-stained`, gallery_bay_exports, { seed: seed + 341 + w.sign, part: "wall", rib: w.rib, grime: "stained", glyphs }, WALL4);
-    gallery.model(`wall-${s}-bay`, gallery_bay_exports, { seed: seed + 351 + w.sign, part: "wall", rib: w.rib, grime: "clean", opening: "door", glyphs }, WALL4);
-  }
-  const openings = new Set([...STUDY_DOORS, ...WINDOWS].map((d) => `${d.side}${d.bay}`));
-  for (let k = 0; k < BAYS; k++) {
+  if (id === "corridor") {
+    kit.model(
+      "link-w",
+      gallery_bay_exports,
+      { seed: seed + 321, model: "link", part: "wall", rib: "start", grime: "stained" },
+      WALL4
+    );
+    kit.model(
+      "link-e",
+      gallery_bay_exports,
+      { seed: seed + 322, model: "link", part: "wall", rib: "end", grime: "dusty" },
+      WALL4
+    );
+    for (const z of [-14, -18]) {
+      for (const x of [CORRIDOR.x0, CORRIDOR.x1]) box3(x, z, 0.3, 2);
+      kit.place("link-w", CORRIDOR.x0, z, HALF_PI);
+      kit.place("link-e", CORRIDOR.x1, z, -HALF_PI);
+      counts.walls += 2;
+    }
+    ceiling.model("vault-link", gallery_bay_exports, { seed: seed + 472, model: "link", part: "vault" }, { castShadow: false });
+    for (const z of [-14, -18]) ceiling.place("vault-link", AXIS, z, HALF_PI);
+  } else if (id === "gallery") {
     for (const s of ["w", "e"]) {
       const w = side(s);
-      const key = openings.has(`${s}${k}`) ? `wall-${s}-bay` : rng.chance(0.6) ? `wall-${s}-dusty` : `wall-${s}-stained`;
-      gallery.place(key, w.x, bayZ(k), w.rotY);
-      counts.walls += 1;
+      kit.model(
+        `wall-${s}-dusty`,
+        gallery_bay_exports,
+        { seed: seed + 331 + w.sign, part: "wall", rib: w.rib, grime: "dusty", glyphs },
+        WALL4
+      );
+      kit.model(
+        `wall-${s}-stained`,
+        gallery_bay_exports,
+        { seed: seed + 341 + w.sign, part: "wall", rib: w.rib, grime: "stained", glyphs },
+        WALL4
+      );
+      kit.model(
+        `wall-${s}-bay`,
+        gallery_bay_exports,
+        { seed: seed + 351 + w.sign, part: "wall", rib: w.rib, grime: "clean", opening: "door", glyphs },
+        WALL4
+      );
     }
-  }
-  gallery.model("end", glyph_wall_exports, { seed: seed + 361, variant: "plain", height: 4, width: 1, glyphs }, WALL4);
-  for (const x of [GALLERY.x0 + 0.3, GALLERY.x1 - 0.3]) gallery.place("end", x, GALLERY.z1 - 0.02, Math.PI);
-  const gates = [];
-  for (const d of STUDY_DOORS) {
-    const w = side(d.side);
-    const door = create5({ seed: seed * 17 + d.room * 31, model: "study", number: d.room, height: 4, state: "closed", glyphs });
-    door.position.set(w.x, 0, bayZ(d.bay));
-    door.rotation.y = w.rotY;
-    cutObject(door);
-    galleryGroup.add(door);
-    {
-      const gate = door.userData.door;
-      gates.push({ gate, door, z: bayZ(d.bay) });
-      colliders.add(w.x, bayZ(d.bay), 0.3, 0.7, () => gate.blocking);
-    }
-    objects.push(door);
-    counts.doors += 1;
-    const plaqueKey = "plaque";
-    gallery.model(plaqueKey, glyph_plaque_exports, { seed: seed + 371, model: "direction", arrow: "none", height: 1.75 }, { cut: WALL_CUT });
-    const anchor = new THREE31.Vector3(-1.45, 0, 0.31);
-    const p = onWall(d.side, d.bay, anchor);
-    gallery.place(plaqueKey, p.x, p.z, w.rotY);
-  }
-  gallery.model("window", observation_window_exports, { seed: seed + 381, model: "standard", shutters: "closed", glyphs, height: 4 }, WALL4);
-  for (const win of WINDOWS) {
-    const w = side(win.side);
-    gallery.place("window", w.x, bayZ(win.bay), w.rotY);
-  }
-  const lampOn = gallery.model("lamp-on", filament_lamp_exports, { seed: seed + 391, mount: "wall", height: 2.6, state: "lit" }, { cut: WALL_CUT });
-  gallery.model("lamp-off", filament_lamp_exports, { seed: seed + 391, mount: "wall", height: 2.6, state: "off" }, { cut: WALL_CUT });
-  for (let k = 0; k < BAYS; k++) {
-    const s = k % 2 ? "e" : "w";
-    const w = side(s);
-    const p = onWall(s, k, new THREE31.Vector3(openings.has(`${s}${k}`) ? LAMP_AT.door : LAMP_AT.plain, 0, 0.3));
-    const lit5 = !asleep || k % 2 === 0;
-    gallery.place(lit5 ? "lamp-on" : "lamp-off", p.x, p.z, w.rotY);
-    const at = worldPoint(lampOn.userData.lightPoint ?? new THREE31.Vector3(0, 2.6, 0.2), p.x, p.z, w.rotY);
-    if (lit5) light(at.add(new THREE31.Vector3(0, -0.3, 0)), AMBER, 3.6, 0.6, 3);
-    counts.lamps += 1;
-  }
-  const desk = create64({ seed: seed + 401, model: "guard", lights: 0 });
-  desk.position.set(GALLERY.x0 + 0.95, 0, -23.2);
-  desk.rotation.y = HALF_PI;
-  galleryGroup.add(desk);
-  objects.push(desk);
-  box3(GALLERY.x0 + 0.95, -23.2, 0.3, 0.55);
-  gallery.model("bench", stone_bench_exports, { seed: seed + 411, model: "gallery" }, SMALL);
-  gallery.place("bench", GALLERY.x1 - 0.55, bayZ(6), -HALF_PI);
-  box3(GALLERY.x1 - 0.55, bayZ(6), 0.25, 0.65);
-  gallery.place("bench", GALLERY.x0 + 0.55, bayZ(10), HALF_PI);
-  box3(GALLERY.x0 + 0.55, bayZ(10), 0.25, 0.65);
-  gallery.model("cart", complex_cart_exports, { seed: seed + 421, model: "instruments", load: "half" }, SMALL);
-  gallery.place("cart", GALLERY.x1 - 0.85, -50.6, 0.08);
-  box3(GALLERY.x1 - 0.85, -50.6, 0.35, 0.65);
-  counts.furniture += 5;
-  rotunda.model("rot-wall", glyph_wall_exports, { seed: seed + 431, variant: "plain", height: ROT_H, width: 3.5, curve: ROT_WALL, glyphs }, WALL4);
-  const rotDoors = [];
-  for (let i = 0; i < 6; i++) {
-    const az = i / 6 * Math.PI * 2;
-    const gap = az + Math.PI / 6;
-    rotunda.place("rot-wall", ROTUNDA.x + Math.sin(gap) * ROT_WALL, ROTUNDA.z + Math.cos(gap) * ROT_WALL, gap + Math.PI);
-    counts.walls += 1;
-    const south = i === 0;
-    const door = create5({
-      seed: seed * 23 + i * 41,
-      model: south ? "double" : "link",
-      height: ROT_H,
-      state: south ? "open" : "closed",
-      glyphs
-    });
-    door.position.set(ROTUNDA.x + Math.sin(az) * DOOR_R, 0, ROTUNDA.z + Math.cos(az) * DOOR_R);
-    door.rotation.y = az + Math.PI;
-    cutObject(door);
-    rotundaGroup.add(door);
-    objects.push(door);
-    rotDoors.push(door);
-    counts.doors += 1;
-  }
-  rotunda.model("column", glyph_column_exports, { seed: seed + 441, shape: "fluted", height: ROT_H, diameter: 0.8, flutes: 12, glyphs }, { cut: VIEW_HIDE, castShadow: true });
-  for (let i = 0; i < 12; i++) {
-    const az = (15 + 30 * i) * Math.PI / 180;
-    const x = ROTUNDA.x + Math.sin(az) * 5.7, z = ROTUNDA.z + Math.cos(az) * 5.7;
-    rotunda.place("column", x, z, az);
-    box3(x, z, 0.42, 0.42);
-  }
-  rotunda.model("bench", stone_bench_exports, { seed: seed + 451, model: "gallery" }, SMALL);
-  for (const deg of [32, -32]) {
-    const az = deg * Math.PI / 180;
-    const x = ROTUNDA.x + Math.sin(az) * 6.45, z = ROTUNDA.z + Math.cos(az) * 6.45;
-    rotunda.place("bench", x, z, az + Math.PI);
-    box3(x, z, 0.5, 0.5);
-  }
-  counts.furniture += 14;
-  const chandelier = rotunda.model("chandelier", filament_chandelier_exports, { seed: seed + 461, model: "rotunda", height: 4.2, chain: ROT_H - 4.2, state: asleep ? "dim" : "lit" }, { cut: VIEW_HIDE });
-  rotunda.place("chandelier", ROTUNDA.x, ROTUNDA.z, 0);
-  const lp = chandelier.userData.lightPoint ?? new THREE31.Vector3(0, 4.2, 0);
-  light(new THREE31.Vector3(ROTUNDA.x + lp.x, lp.y - 1.2, ROTUNDA.z + lp.z), AMBER, asleep ? 4 : 7, asleep ? 0.45 : 0.75, 10);
-  counts.lamps += 1;
-  corridor.build();
-  corridorGroup.add(corridor.group);
-  gallery.build();
-  galleryGroup.add(gallery.group);
-  rotunda.build();
-  rotundaGroup.add(rotunda.group);
-  const ceiling = new InteriorKit();
-  ceiling.model("vault", gallery_bay_exports, { seed: seed + 471, part: "vault" }, { castShadow: false });
-  for (let k = 0; k < BAYS; k++) ceiling.place("vault", AXIS, bayZ(k), HALF_PI);
-  ceiling.build();
-  ceiling.group.visible = false;
-  const corridorCeiling = new InteriorKit();
-  corridorCeiling.model("vault-link", gallery_bay_exports, { seed: seed + 472, model: "link", part: "vault" }, { castShadow: false });
-  for (const z of [-14, -18]) corridorCeiling.place("vault-link", AXIS, z, HALF_PI);
-  corridorCeiling.build();
-  corridorCeiling.group.visible = false;
-  const rotundaCeiling = new InteriorKit();
-  rotundaCeiling.model("cupola", vault_shell_exports, { seed: seed + 481, shape: "dome", radius: ROT_WALL - 0.3, rise: 2.5, ribs: 12, view: "full", glyphs }, { castShadow: false });
-  rotundaCeiling.place("cupola", ROTUNDA.x, ROTUNDA.z, 0, ROT_H);
-  rotundaCeiling.build();
-  rotundaCeiling.group.visible = false;
-  const rects = [
-    { minX: CORRIDOR.x0 + 0.3, maxX: CORRIDOR.x1 - 0.3, minZ: CORRIDOR.z0 - 0.3, maxZ: CORRIDOR.z1 + 0.6 },
-    { minX: GALLERY.x0 + 0.3, maxX: GALLERY.x1 - 0.3, minZ: GALLERY.z0, maxZ: GALLERY.z1 },
-    { minX: AXIS - 1.4, maxX: AXIS + 1.4, minZ: ROTUNDA.z + DOOR_R - 0.8, maxZ: GALLERY.z0 + 0.2 }
-  ];
-  const firstGates = gates.slice(0, 2);
-  for (const [i, gate] of firstGates.entries()) {
-    const half2 = i === 0 ? 4 : 3;
-    rects.push(
-      { minX: 10.4 + i, maxX: 18.4, minZ: gate.z - half2, maxZ: gate.z + half2 },
-      { minX: 18.3, maxX: 19.1, minZ: gate.z - 0.7, maxZ: gate.z + 0.7 }
-    );
-  }
-  const disc = ROTUNDA.radius - 0.35;
-  const inRect = (x, z, b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
-  const walkable = (x, z) => rects.some((b) => inRect(x, z, b)) || Math.hypot(x - ROTUNDA.x, z - ROTUNDA.z) < disc;
-  const nearest = (x, z) => {
-    let best = null;
-    const consider = (px, pz) => {
-      const d2 = Math.hypot(px - x, pz - z);
-      if (!best || d2 < best[2]) best = [px, pz, d2];
-    };
-    for (const b of rects) consider(THREE31.MathUtils.clamp(x, b.minX + 0.05, b.maxX - 0.05), THREE31.MathUtils.clamp(z, b.minZ + 0.05, b.maxZ - 0.05));
-    const dx = x - ROTUNDA.x, dz = z - ROTUNDA.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const r = Math.min(d, disc - 0.05);
-    consider(ROTUNDA.x + dx / d * r, ROTUNDA.z + dz / d * r);
-    return best;
-  };
-  const where = (x, z) => ({
-    corridor: x > CORRIDOR.x0 && x < CORRIDOR.x1 && z > CORRIDOR.z0 && z < CORRIDOR.z1,
-    gallery: x > GALLERY.x0 && x < GALLERY.x1 && z > GALLERY.z0 && z <= GALLERY.z1,
-    rotunda: Math.hypot(x - ROTUNDA.x, z - ROTUNDA.z) < ROTUNDA.radius + 0.6
-  });
-  const ceilingAt = (x, z) => {
-    const w = where(x, z);
-    return w.rotunda ? ROTUNDA.h : w.gallery ? GALLERY.h : w.corridor ? CORRIDOR.h : null;
-  };
-  const tour = () => [
-    { x: AXIS, z: -10.6, pass: true },
-    { x: AXIS, z: -13.5, pass: true, gallery: true },
-    { x: AXIS, z: -22.5, pass: true },
-    ...[2, 5].flatMap((bay, i) => [
-      { x: 20.4, z: bayZ(bay) },
-      { x: 17, z: bayZ(bay), [i ? "cassette" : "key"]: true },
-      { x: 20.4, z: bayZ(bay) }
-    ]),
-    { x: AXIS, z: -46, pass: true },
-    { x: 21.4, z: bayZ(8) },
-    // entre les portes des salles 3 et 5
-    { x: AXIS, z: -66, pass: true },
-    { x: AXIS, z: -70.5, pass: true },
-    { x: AXIS, z: ROTUNDA.z },
-    // sous le lustre
-    { x: 23.4, z: -77.6, pass: true },
-    { x: AXIS, z: ROTUNDA.z - 5.4 },
-    // devant la porte de la salle 10
-    { x: 18.6, z: -77.6, pass: true },
-    { x: AXIS, z: -70.5, pass: true },
-    { x: AXIS, z: -40, pass: true },
-    { x: AXIS, z: -14, pass: true },
-    { x: AXIS, z: -10.6, pass: true }
-  ];
-  return {
-    corridorGroup,
-    corridorCeiling: corridorCeiling.group,
-    galleryGroup,
-    rotundaGroup,
-    ceiling: ceiling.group,
-    rotundaCeiling: rotundaCeiling.group,
-    gates,
-    rotDoors,
-    walkable,
-    nearest,
-    where,
-    ceilingAt,
-    tour,
-    update(target, dt) {
-      for (const { gate, z } of firstGates) {
-        const near = Math.abs(target.x - GALLERY.x0) < 2.45 && Math.abs(target.z - z) < 1.6;
-        if (gate.openness !== Number(near)) gate.setOpen(THREE31.MathUtils.clamp(gate.openness + (near ? 1 : -1) * dt * 4, 0, 1));
+    const openings = new Set([...STUDY_DOORS, ...WINDOWS].map((d) => `${d.side}${d.bay}`));
+    for (let k = 0; k < BAYS; k++) {
+      for (const s of ["w", "e"]) {
+        const w = side(s);
+        const key = openings.has(`${s}${k}`) ? `wall-${s}-bay` : rng.chance(0.6) ? `wall-${s}-dusty` : `wall-${s}-stained`;
+        kit.place(key, w.x, bayZ(k), w.rotY);
+        if (STUDY_DOORS.some((d) => d.side === s && d.bay === k)) {
+          for (const sign of [-1, 1]) box3(w.x, bayZ(k) + sign * 1.35, 0.3, 0.65);
+        } else box3(w.x, bayZ(k), 0.3, 2);
+        counts.walls += 1;
       }
-      corridor.update();
-      gallery.update();
-      rotunda.update();
-    },
-    stats: () => {
-      const parts = [corridor.stats(), gallery.stats(), rotunda.stats()];
-      const sum = (k) => parts.reduce((t, p) => t + p[k], 0);
-      return { meshes: sum("meshes"), triangles: sum("triangles"), models: sum("models") };
+    }
+    kit.model("end", glyph_wall_exports, { seed: seed + 361, variant: "plain", height: 4, width: 1, glyphs }, WALL4);
+    for (const x of [GALLERY.x0 + 0.3, GALLERY.x1 - 0.3]) kit.place("end", x, GALLERY.z1 - 0.02, Math.PI);
+    for (const d of STUDY_DOORS) {
+      const w = side(d.side);
+      const door = create5({
+        seed: seed * 17 + d.room * 31,
+        model: "study",
+        number: d.room,
+        height: 4,
+        state: "closed",
+        glyphs
+      });
+      door.position.set(w.x, 0, bayZ(d.bay));
+      door.rotation.y = w.rotY;
+      cutObject2(door);
+      group.add(door);
+      {
+        const gate = door.userData.door;
+        gates.push(door);
+        colliders.add(w.x, bayZ(d.bay), 0.3, 0.7, () => gate.blocking);
+      }
+      objects.push(door);
+      counts.doors += 1;
+      const plaqueKey = "plaque";
+      kit.model(
+        plaqueKey,
+        glyph_plaque_exports,
+        { seed: seed + 371, model: "direction", arrow: "none", height: 1.75 },
+        { cut: WALL_CUT }
+      );
+      const anchor = new THREE31.Vector3(-1.45, 0, 0.31);
+      const p = onWall(d.side, d.bay, anchor);
+      kit.place(plaqueKey, p.x, p.z, w.rotY);
+    }
+    kit.model(
+      "window",
+      observation_window_exports,
+      { seed: seed + 381, model: "standard", shutters: "closed", glyphs, height: 4 },
+      WALL4
+    );
+    for (const win of WINDOWS) {
+      const w = side(win.side);
+      kit.place("window", w.x, bayZ(win.bay), w.rotY);
+    }
+    const lampOn = kit.model(
+      "lamp-on",
+      filament_lamp_exports,
+      { seed: seed + 391, mount: "wall", height: 2.6, state: "lit" },
+      { cut: WALL_CUT }
+    );
+    kit.model(
+      "lamp-off",
+      filament_lamp_exports,
+      { seed: seed + 391, mount: "wall", height: 2.6, state: "off" },
+      { cut: WALL_CUT }
+    );
+    for (let k = 0; k < BAYS; k++) {
+      const s = k % 2 ? "e" : "w";
+      const w = side(s);
+      const p = onWall(s, k, new THREE31.Vector3(openings.has(`${s}${k}`) ? LAMP_AT.door : LAMP_AT.plain, 0, 0.3));
+      const lit5 = !asleep || k % 2 === 0;
+      kit.place(lit5 ? "lamp-on" : "lamp-off", p.x, p.z, w.rotY);
+      const at = worldPoint(lampOn.userData.lightPoint ?? new THREE31.Vector3(0, 2.6, 0.2), p.x, p.z, w.rotY);
+      if (lit5) light(at.add(new THREE31.Vector3(0, -0.3, 0)), AMBER, 3.6, 0.6, 3);
+      counts.lamps += 1;
+    }
+    const desk = create64({ seed: seed + 401, model: "guard", lights: 0 });
+    desk.position.set(GALLERY.x0 + 0.95, 0, -23.2);
+    desk.rotation.y = HALF_PI;
+    group.add(desk);
+    objects.push(desk);
+    box3(GALLERY.x0 + 0.95, -23.2, 0.3, 0.55);
+    kit.model("bench", stone_bench_exports, { seed: seed + 411, model: "gallery" }, SMALL);
+    kit.place("bench", GALLERY.x1 - 0.55, bayZ(6), -HALF_PI);
+    box3(GALLERY.x1 - 0.55, bayZ(6), 0.25, 0.65);
+    kit.place("bench", GALLERY.x0 + 0.55, bayZ(10), HALF_PI);
+    box3(GALLERY.x0 + 0.55, bayZ(10), 0.25, 0.65);
+    kit.model("cart", complex_cart_exports, { seed: seed + 421, model: "instruments", load: "half" }, SMALL);
+    kit.place("cart", GALLERY.x1 - 0.85, -50.6, 0.08);
+    box3(GALLERY.x1 - 0.85, -50.6, 0.35, 0.65);
+    counts.furniture += 5;
+    ceiling.model("vault", gallery_bay_exports, { seed: seed + 471, part: "vault" }, { castShadow: false });
+    for (let k = 0; k < BAYS; k++) ceiling.place("vault", AXIS, bayZ(k), HALF_PI);
+  } else {
+    kit.model(
+      "rosette",
+      rotunda_floor_exports,
+      { seed: seed + 311, model: "rosette", radius: ROTUNDA.radius, doors: 6, wear: "worn", glyphs },
+      SLAB
+    );
+    kit.place("rosette", ROTUNDA.x, ROTUNDA.z, 0, -0.25);
+    kit.model(
+      "rot-wall",
+      glyph_wall_exports,
+      { seed: seed + 431, variant: "plain", height: ROT_H, width: 3.5, curve: ROT_WALL, glyphs },
+      WALL4
+    );
+    for (let i = 0; i < 6; i++) {
+      const az = i / 6 * Math.PI * 2;
+      const gap = az + Math.PI / 6;
+      kit.place("rot-wall", ROTUNDA.x + Math.sin(gap) * ROT_WALL, ROTUNDA.z + Math.cos(gap) * ROT_WALL, gap + Math.PI);
+      counts.walls += 1;
+      const south = i === 0;
+      const door = create5({
+        seed: seed * 23 + i * 41,
+        model: south ? "double" : "link",
+        height: ROT_H,
+        state: south ? "open" : "closed",
+        glyphs
+      });
+      door.position.set(ROTUNDA.x + Math.sin(az) * DOOR_R, 0, ROTUNDA.z + Math.cos(az) * DOOR_R);
+      door.rotation.y = az + Math.PI;
+      cutObject2(door);
+      group.add(door);
+      objects.push(door);
+      if (!south) gates.push(door);
+      counts.doors += 1;
+    }
+    kit.model(
+      "column",
+      glyph_column_exports,
+      { seed: seed + 441, shape: "fluted", height: ROT_H, diameter: 0.8, flutes: 12, glyphs },
+      { cut: VIEW_HIDE, castShadow: true }
+    );
+    for (let i = 0; i < 12; i++) {
+      const az = (15 + 30 * i) * Math.PI / 180;
+      const x = ROTUNDA.x + Math.sin(az) * 5.7, z = ROTUNDA.z + Math.cos(az) * 5.7;
+      kit.place("column", x, z, az);
+      box3(x, z, 0.42, 0.42);
+    }
+    kit.model("bench", stone_bench_exports, { seed: seed + 451, model: "gallery" }, SMALL);
+    for (const deg of [32, -32]) {
+      const az = deg * Math.PI / 180;
+      const x = ROTUNDA.x + Math.sin(az) * 6.45, z = ROTUNDA.z + Math.cos(az) * 6.45;
+      kit.place("bench", x, z, az + Math.PI);
+      box3(x, z, 0.5, 0.5);
+    }
+    counts.furniture += 14;
+    const chandelier = kit.model(
+      "chandelier",
+      filament_chandelier_exports,
+      { seed: seed + 461, model: "rotunda", height: 4.2, chain: ROT_H - 4.2, state: asleep ? "dim" : "lit" },
+      { cut: VIEW_HIDE }
+    );
+    kit.place("chandelier", ROTUNDA.x, ROTUNDA.z, 0);
+    const lp = chandelier.userData.lightPoint ?? new THREE31.Vector3(0, 4.2, 0);
+    light(
+      new THREE31.Vector3(ROTUNDA.x + lp.x, lp.y - 1.2, ROTUNDA.z + lp.z),
+      AMBER,
+      asleep ? 4 : 7,
+      asleep ? 0.45 : 0.75,
+      10
+    );
+    counts.lamps += 1;
+    ceiling.model(
+      "cupola",
+      vault_shell_exports,
+      { seed: seed + 481, shape: "dome", radius: ROT_WALL - 0.3, rise: 2.5, ribs: 12, view: "full", glyphs },
+      { castShadow: false }
+    );
+    ceiling.place("cupola", ROTUNDA.x, ROTUNDA.z, 0, ROT_H);
+  }
+  kit.build();
+  group.add(kit.group);
+  ceiling.build();
+  return {
+    group,
+    ceiling: ceiling.group,
+    stats: () => kit.stats(),
+    update(target, dt) {
+      for (const obj of gates) {
+        const gate = obj.userData.door;
+        const near = Math.hypot(target.x - obj.position.x, target.z - obj.position.z) < 2.45;
+        if (gate.openness !== Number(near))
+          gate.setOpen(THREE31.MathUtils.clamp(gate.openness + (near ? 1 : -1) * dt * 4, 0, 1));
+      }
+      kit.update();
     },
     dispose() {
-      corridor.dispose();
-      corridorCeiling.dispose();
-      gallery.dispose();
-      rotunda.dispose();
+      kit.dispose();
       ceiling.dispose();
-      rotundaCeiling.dispose();
       for (const object of objects) {
         object.traverse((child) => {
           child.geometry?.dispose();
@@ -10527,12 +10525,35 @@ function buildGallery({ seed, state, colliders, sources, counts, cutObject }) {
           child.material?.dispose?.();
         });
       }
-      corridorGroup.clear();
-      galleryGroup.clear();
-      rotundaGroup.clear();
+      group.clear();
     }
   };
 }
+var hallTour = () => [
+  { x: AXIS, z: -10.6, pass: true },
+  { x: AXIS, z: -13.5, pass: true, gallery: true },
+  { x: AXIS, z: -22.5, pass: true },
+  ...[2, 5].flatMap((bay, i) => [
+    { x: 20.4, z: bayZ(bay) },
+    { x: 17, z: bayZ(bay), [i ? "cassette" : "key"]: true },
+    { x: 20.4, z: bayZ(bay) }
+  ]),
+  { x: AXIS, z: -46, pass: true },
+  { x: 21.4, z: bayZ(8) },
+  // entre les portes des salles 3 et 5
+  { x: AXIS, z: -66, pass: true },
+  { x: AXIS, z: -70.5, pass: true },
+  { x: AXIS, z: ROTUNDA.z },
+  // sous le lustre
+  { x: 23.4, z: -77.6, pass: true },
+  { x: AXIS, z: ROTUNDA.z - 5.4 },
+  // devant la porte de la salle 10
+  { x: 18.6, z: -77.6, pass: true },
+  { x: AXIS, z: -70.5, pass: true },
+  { x: AXIS, z: -40, pass: true },
+  { x: AXIS, z: -14, pass: true },
+  { x: AXIS, z: -10.6, pass: true }
+];
 
 // src/worlds/ancient-complex-wings.js
 var pi = Math.PI;
@@ -10547,13 +10568,58 @@ var wings = [
   { id: "orrery", label: "L\u2019Orrery", width: 16, depth: 16, h: 14, ray: 2, rise: 7 },
   { id: "gate", label: "La Porte des \xC9toiles", width: 18, depth: 26, h: 14, ray: 3, rise: 6 }
 ];
-function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, sources, story }) {
+function wingPlan(spec, index) {
   const { id, width, depth, ray, side, h, rise = 0 } = spec;
   const w = width / 2, d = depth / 2, round = ray && id !== "gate", wallH = h - rise;
   const yaw = ray ? pi + ray * pi / 3 : side * half, c = Math.cos(yaw), s = Math.sin(yaw);
   const x = ray ? ROTUNDA.x - s * (19 + d) : 21 - side * (2.6 + d), z = ray ? ROTUNDA.z - c * (19 + d) : spec.z;
   const point = (u, v, y = 0) => new THREE32.Vector3(x + c * u + s * v, y, z - s * u + c * v);
   const localX = (X, Z) => c * (X - x) - s * (Z - z), localZ = (X, Z) => s * (X - x) + c * (Z - z);
+  const end = d + (ray ? 12 : 0.3);
+  const inside = (u, v, r = 0) => id === "heart" && Math.abs(u) < 0.69 - r && v < -6 && v > -11.8 + r || (round ? Math.hypot(u, v) <= w - r : Math.abs(u) <= w - r && Math.abs(v) <= d - r) || Math.abs(u) < (ray ? 1.48 : 0.7) - r && v > d - 1 && v <= end + (ray ? 0.35 : 1e-3);
+  const contains = (X, Z) => inside(localX(X, Z), localZ(X, Z));
+  return {
+    ...spec,
+    index,
+    w,
+    d,
+    round,
+    wallH,
+    yaw,
+    x,
+    z,
+    point,
+    localX,
+    localZ,
+    end,
+    inside,
+    contains,
+    spawn: point(0, d - 1.5)
+  };
+}
+function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, story, link: link2 }) {
+  const {
+    id,
+    index,
+    width,
+    depth,
+    ray,
+    h,
+    rise = 0,
+    w,
+    d,
+    round,
+    wallH,
+    yaw,
+    x,
+    z,
+    point,
+    localX,
+    localZ,
+    end,
+    inside,
+    contains
+  } = spec;
   const origin = point(0, 0), group = new THREE32.Group(), decor = new THREE32.Group(), kit = new InteriorKit();
   group.name = spec.label;
   group.position.copy(origin);
@@ -10610,49 +10676,21 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
     }
   }
   const gap = ray ? 2 : 1;
-  if (round) {
-    put(rotunda_floor_exports, 0, 0, { model: id === "heart" || id === "oracle" ? "annular" : "rosette", radius: w }, 0, -0.25);
-    const radius = w + 0.27, start = Math.asin(2 / radius), serviceGap = id === "heart" ? Math.asin(1 / radius) : 0, span = 2 * (pi - start - serviceGap), n = 2 * Math.ceil(radius * span / 7.2);
-    kit.model(
-      "curve",
-      glyph_wall_exports,
-      { seed, width: span * radius / n + 0.05, height: wallH, curve: radius, glyphs: "dim" },
-      cuts
-    );
-    for (let j = 0; j < n; j++) {
-      const a = start + span * (j + 0.5) / n + (j >= n / 2 ? 2 * serviceGap : 0);
-      kit.place("curve", radius * Math.sin(a), radius * Math.cos(a), a + pi);
-      counts.walls++;
-    }
-  } else {
-    kit.model("floor", glyph_floor_slab_exports, { seed, groove: "dark" }, { castShadow: false });
-    const nx = Math.ceil(w), nz = Math.ceil(d), plain2 = [];
-    for (let i = 0; i < nx; i++)
-      for (let j = 0; j < nz; j++) {
-        const u = 2 * i + 1 - nx, v = 2 * j + 1 - nz;
-        if (id === "gate" && i !== 0 && i !== nx - 1 && i !== 4)
-          plain2.push(buildBlock([1.98, 0.2, 1.98], [u, -0.102, v]));
-        else kit.place("floor", u, v, 0, -0.2);
-        counts.slabs++;
-      }
-    if (plain2.length) stone(mergeGeometries(plain2));
-    wall(0, -d - 0.3, 0, width);
-    for (const sign of sides) {
-      wall(sign * (w + 0.3), 0, -sign * half, depth);
-      wall(sign * (w + gap) / 2, d + 0.3, pi, w - gap);
-    }
-  }
-  const ceiling = rise ? create3({ shape: round ? "dome" : "barrel", radius: w, length: depth, rise, view: "full", seed }) : new THREE32.Mesh(new THREE32.BoxGeometry(width, 0.12, depth), stoneMaterial(STONES.blackBasalt));
-  if (id === "gate") for (const part of ceiling.children) part.scale.y = rise / w;
+  let floor = () => 0;
+  const ceiling = new THREE32.Group();
   ceiling.position.copy(point(0, 0, wallH));
   ceiling.rotation.y = yaw;
-  const end = d + (ray ? 12 : 0.6), entry = ray ? gallery.rotDoors[ray] : gallery.gates[index + 2].door;
-  gates.push({ v: ray ? end : d + 0.3, door: entry.userData.door });
-  if (ray) {
-    const door = put(complex_door_exports, 0, d, { model: "double", height: wallH, state: "closed" }, pi);
-    cutObject(door);
-    gates.push({ v: d, door: door.userData.door });
+  function doorAt(v, model, height, angle) {
+    const door = put(complex_door_exports, 0, v, { model, height, number: index + 3, state: "closed" }, angle);
+    cutObject2(door);
+    gates.push({ v, door: door.userData.door });
     counts.doors++;
+  }
+  if (ray) doorAt(d, "double", wallH, pi);
+  else doorAt(end, "study", 4, 0);
+  if (link2) {
+    group.name = "Liaison \xB7 " + spec.label;
+    doorAt(end, "link", 7, 0);
     for (const sign of sides) wall(sign * 1.8, d + 6, -sign * half, 12, 5.5);
     stone(buildBlock([3.06, 0.22, 12.5], [0, -0.11, d + 6]));
     const roof = new THREE32.Mesh(
@@ -10665,269 +10703,310 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
       kit.place("linkLamp", 0, v);
       light(0, v, 4.4, "#ffa04a", 5, 0.54);
     }
-  }
-  kit.model(
-    "lamp",
-    filament_lamp_exports,
-    { seed, height: wallH - 0.85, chain: 0.62, state: id === "prism" ? "dim" : "lit" },
-    { castShadow: false }
-  );
-  each(
-    round ? 8 : 4,
-    (a, b, angle) => {
-      const u = (w - 1.6) * a, v = (d - 1.6) * b;
-      kit.place("lamp", u, v, angle);
-      counts.lamps++;
-      light(u, v, wallH - 1.2, "#ffb465", 5, id === "prism" ? 0.18 : 0.65);
-    },
-    pi / 4
-  );
-  if (ray) {
-    kit.model(
-      "pillar",
-      glyph_column_exports,
-      { seed, shape: "fluted", height: wallH, diameter: 0.6, flutes: 12, glyphs: "dim" },
-      { cut: { rule: "view", height: -1 } }
-    );
-    if (round)
-      each(
-        id === "tree" ? 8 : 12,
-        (a, b, angle) => kit.place("pillar", a * (w - 0.2), b * (w - 0.2), angle),
-        pi / (id === "tree" ? 8 : 12)
-      );
-    else for (const sign of sides) for (let i = 0; i < 6; i++) kit.place("pillar", sign * 8.78, i * 4.5 - 11.25, half);
-  } else if (id !== "wake") {
-    kit.model("panel", wall_panel_exports, { seed, model: id === "prism" ? "felt" : "wood" }, cuts);
-    for (const sign of sides)
-      for (let i = -1; i <= 1; i++) kit.place("panel", sign * (w - 0.08), 2 * i, -sign * half, 0.3);
-  }
-  const consoleAt = (u, v, model = "record", angle = 0) => {
-    put(recording_console_exports, u, v, { model }, angle);
-    block(u, v, 0.91, 0.44);
-  };
-  const ringAt = (model) => put(brass_floor_ring_exports, 0, 0, { model });
-  let floor = () => 0;
-  if (id === "prism") {
-    cutObject(put(heavy_curtain_exports, 0, d - 0.1, {}, pi));
-    const projector = put(arc_projector_exports, 0, 2.07, { model: "arc", beam: "lens", pitch: -5 }, pi);
-    projector.scale.setScalar(0.85);
-    block(0, 2.07, 0.41, 0.34);
-    put(optical_bench_exports, 0, -0.8);
-    block(0, -0.8, 0.25, 2.52);
-    put(phase_prism_exports, 0, -0.8, {}, 0, 1.1);
-    put(projection_screen_exports, 0, -3.96, { model: "analysis" });
-    block(0, -3.96, 1.16, 0.22);
-    put(chalk_board_exports, -3, -d + 0.15, {}, 0, 1);
-    consoleAt(2.6, -3.75);
-    mesh(beam([0, 1.25, 1.77], [0, 1.22, -0.8], 0.035), glow("#ffb050"));
-    for (let i = 0; i < 6; i++)
-      mesh(
-        beam([0, 1.22, -0.8], [(i - 2.5) * 0.29, 1.22, -3.88], 0.04),
-        glow(["#8ff5ee", "#52dbef", "#49b1fb", "#6181e0", "#8c69ef", "#c494fc"][i])
-      );
-    light(0, 0, 1.32, "#6beeff", 3, 0.94);
-  } else if (id === "hammer") {
-    ringAt("sound");
-    stone(buildBlock([1.2, 0.4, 1.2], [0, 0.2, 0]));
-    stone(buildBlock([0.6, 0.5, 0.6], [0, 0.65, 0]));
-    put(strike_arm_exports, 0, -0.78);
-    block(0, -0.4, 0.91, 0.98);
-    const hammer = put(resonant_hammer_exports, 0, 0, { state: "impact" });
-    const wave = mesh(ring({ radius: 1, height: 0.024, thickness: 0.025, segments: 36 }), glow("#6eefff"));
-    updates.push((t) => {
-      const a = 0.34 * Math.cos(pi * t), r = 0.3 + t % 2 * 2;
-      hammer.rotation.x = pi + a;
-      hammer.position.set(
-        0,
-        1.65 - 0.78 * Math.sin(a) + 0.067 * Math.cos(a),
-        -0.78 + 0.78 * Math.cos(a) + 0.11 * Math.sin(a)
-      );
-      wave.position.y = 0.025;
-      wave.scale.set(r, 1, r);
-      wave.visible = r < 3.15;
-    });
-    put(sand_table_exports, 2.55, -0.56);
-    block(2.55, -0.56, 1, 1);
-    put(honor_rack_exports, -3.82, 0, {}, half, 1.3);
-    consoleAt(0, -4.41);
-    for (const sign of sides) {
-      put(sensor_tripod_exports, sign * 1.88, 1.96, { model: "mic" }, pi);
-      block(sign * 1.88, 1.96, 0.32, 0.32);
-    }
-  } else if (id === "wake") {
-    put(isolation_cage_exports, 0, 0, { model: "bars", door: "open" }, pi);
-    block(0, 0, 2, 2, 3.55);
-    put(stone_bench_exports, 0, 0, { model: "maintenance" }, pi);
-    put(artisan_automaton_exports, 0, 0, {}, pi);
-    put(wake_harness_exports, 0, 0, {}, pi, 0.84);
-    put(hoist_gantry_exports, 0, 0, { model: "beam-hoist", railHeight: 5.7, load: "none" });
-    put(scaffold_exports, 2.93, 2.56, {}, half);
-    block(2.93, 2.56, 0.6, 1.2, 2.6);
-    consoleAt(-3, -0.4, "telemetry", half);
-    put(grating_walkway_exports, 0, -5.08, { height: 3, width: 1.8, length: 9.8, opening: "end" });
-    put(straight_stair_exports, 4.2, -1.94, { height: 3, width: 1.15, landing: 0 });
-    light(0, 1, 1.35, "#83ffff", 3, 0.65);
-  } else if (id === "tree" || id === "heart") {
-    const tree = id === "tree", r = tree ? 4.8 : 5.82;
-    for (const sign of sides)
+  } else {
+    if (round) {
       put(
-        grating_walkway_exports,
+        rotunda_floor_exports,
         0,
         0,
-        {
-          shape: "arc",
-          model: "ring",
-          radius: r,
-          width: tree ? 1 : 1.05,
-          height: 4,
-          angle: 150,
-          ends: "open",
-          opening: sign === 1 ? "middle" : "none"
-        },
-        pi + sign * 75 * pi / 180
+        { model: id === "heart" || id === "oracle" ? "annular" : "rosette", radius: w },
+        0,
+        -0.25
       );
-    const a = pi + 75 * pi / 180;
-    put(spiral_stair_exports, (r - 1.08) * Math.sin(a), (r - 1.08) * Math.cos(a), { height: 4, model: "grating" }, a);
-    if (tree) {
-      put(trial_dais_exports);
-      put(memory_tree_exports, 0, 0, {}, 0, 0.5);
-      ringAt("rail");
-      kit.model("pole", arc_projector_exports, { seed, model: "pole", beam: "lens" }, { castShadow: false });
-      each(
-        3,
-        (a2, b, angle) => {
-          kit.place("pole", 4.1 * a2, 4.1 * b, angle + pi);
-          block(4.1 * a2, 4.1 * b, 0.24, 0.24);
-        },
-        pi / 3
+      const radius = w + 0.27, start = Math.asin(2 / radius), serviceGap = id === "heart" ? Math.asin(1 / radius) : 0, span = 2 * (pi - start - serviceGap), n = 2 * Math.ceil(radius * span / 7.2);
+      kit.model(
+        "curve",
+        glyph_wall_exports,
+        { seed, width: span * radius / n + 0.05, height: wallH, curve: radius, glyphs: "dim" },
+        cuts
       );
-      put(observation_pod_exports, 3.5, 0, {}, -half);
-      block(3.5, 0, 0.55, 0.55);
-      consoleAt(1.63, -3.93);
-      floor = (u, v) => {
-        const r2 = Math.hypot(u, v);
-        return r2 < 1.46 ? 0.5 : r2 < 1.7 ? 0.25 : 0;
-      };
-      light(0, 0, 3.8, "#62eeff", 5, 0.8);
-    } else {
-      const emergency = put(complex_door_exports, 0, -7.2, { model: "emergency", height: wallH, state: "closed" });
-      gates.push({ v: -7.2, door: emergency.userData.door });
-      counts.doors++;
-      cutObject(emergency);
-      for (const sign of sides) wall(sign * 1.1, -9.6, -sign * half, 4.8, 5.5);
-      wall(0, -12.1, 0, 2.8, 5.5);
-      stone(buildBlock([1.66, 0.15, 4.9], [0, -0.075, -9.4]));
-      ceiling.add(
-        new THREE32.Mesh(buildBlock([2.6, 0.16, 4.9], [0, 5.5 - wallH, -9.4]), stoneMaterial(STONES.blackBasalt))
-      );
-      put(straight_stair_exports, 0, -9.83, { height: 2, width: 1.15, model: "grating", rails: "none", landing: 1.04 });
-      light(0, -10, 4.65, "#ff9730", 4, 0.58);
-      put(energy_pit_exports, 0, 0, {}, 0, -3);
-      put(the_heart_exports, 0, 0, {}, 0, 2.4);
-      kit.model("probe", sensor_tripod_exports, { seed, model: "probe", pitch: 0 }, { castShadow: false });
-      each(
-        6,
-        (a2, b, angle) => {
-          kit.place("probe", 6.33 * a2, 6.33 * b, angle + pi, 4);
-          mesh(beam([a2 * 1.1, 5.63, b * 1.1], [a2 * 5.87, 8.35, b * 5.87], 0.075), stoneMaterial(STONES.blackBasalt));
-        },
-        pi / 6
-      );
-      light(0, 0, 5, "#57d6ff", 7, 1.3);
-      consoleAt(0, -4.43, "control");
-      put(operator_chair_exports, 0, -3.82, {}, pi);
-      block(0, -3.82, 0.29, 0.29);
-      for (const sign of sides) {
-        put(cooling_tank_exports, sign * 3.48, -4.39);
-        block(sign * 3.48, -4.39, 0.7, 0.7, 3);
-        put(insulator_column_exports, sign * 3.6, 2.84);
-        block(sign * 3.6, 2.84, 0.23, 0.23);
-        put(wall_gauge_exports, sign * 1.44, -6.65, {}, -sign * 0.21, 1.28);
+      for (let j = 0; j < n; j++) {
+        const a = start + span * (j + 0.5) / n + (j >= n / 2 ? 2 * serviceGap : 0);
+        kit.place("curve", radius * Math.sin(a), radius * Math.cos(a), a + pi);
+        counts.walls++;
       }
-      cutObject(put(extractor_fan_exports, 6.6, 0, {}, -half, 1.7));
+    } else {
+      kit.model("floor", glyph_floor_slab_exports, { seed, groove: "dark" }, { castShadow: false });
+      const nx = Math.ceil(w), nz = Math.ceil(d), plain2 = [];
+      for (let i = 0; i < nx; i++)
+        for (let j = 0; j < nz; j++) {
+          const u = 2 * i + 1 - nx, v = 2 * j + 1 - nz;
+          if (id === "gate" && i !== 0 && i !== nx - 1 && i !== 4)
+            plain2.push(buildBlock([1.98, 0.2, 1.98], [u, -0.102, v]));
+          else kit.place("floor", u, v, 0, -0.2);
+          counts.slabs++;
+        }
+      if (plain2.length) stone(mergeGeometries(plain2));
+      wall(0, -d - 0.3, 0, width);
+      for (const sign of sides) {
+        wall(sign * (w + 0.3), 0, -sign * half, depth);
+        wall(sign * (w + gap) / 2, d + 0.3, pi, w - gap);
+      }
     }
-  } else if (id === "oracle") {
-    kit.model("horn", sensor_tripod_exports, { seed, model: "horn" }, { castShadow: false });
+    const roof = rise ? create3({ shape: round ? "dome" : "barrel", radius: w, length: depth, rise, view: "full", seed }) : new THREE32.Mesh(new THREE32.BoxGeometry(width, 0.12, depth), stoneMaterial(STONES.blackBasalt));
+    if (id === "gate") for (const part of roof.children) part.scale.y = rise / w;
+    ceiling.add(roof);
+    kit.model(
+      "lamp",
+      filament_lamp_exports,
+      { seed, height: wallH - 0.85, chain: 0.62, state: id === "prism" ? "dim" : "lit" },
+      { castShadow: false }
+    );
     each(
-      4,
+      round ? 8 : 4,
       (a, b, angle) => {
-        kit.place("horn", 4.57 * a, 4.57 * b, angle + pi);
-        block(4.57 * a, 4.57 * b, 0.32, 0.32);
+        const u = (w - 1.6) * a, v = (d - 1.6) * b;
+        kit.place("lamp", u, v, angle);
+        counts.lamps++;
+        light(u, v, wallH - 1.2, "#ffb465", 5, id === "prism" ? 0.18 : 0.65);
       },
       pi / 4
     );
-    put(circular_tiers_exports);
-    put(trial_dais_exports, 0, 0, { model: "oracle" });
-    put(processional_path_exports, 0, 6.5);
-    const tower = put(oracle_exports, 0, 0, { state: "sleep" }, 0, 0.6);
-    story.tower = tower.userData;
-    each(3, (a, b, angle, i) => {
-      const u = 2.2 * a, v = 2.2 * b;
-      const lock = put(lock_triptych_exports, u, v, { lock: String(i + 1), wait: true }, angle + pi, 0.6);
-      const key = put([key_disc_exports, master_cassette_exports, phase_prism_exports][i], u, v, {}, angle, 1.65);
-      key.visible = false;
-      story.locks.push({ lock: lock.userData, key, at: Infinity });
-      block(u, v, 0.36, 0.33);
-    });
-    for (const sign of sides) {
-      for (let i = 0; i < 4; i++) {
-        put(brazier_exports, sign * 1.52, 3.45 + i * 1.32);
-        block(sign * 1.52, 3.45 + i * 1.32, 0.23, 0.23);
-      }
-      put(resonance_bell_exports, sign * 4.6, -2);
-      block(sign * 4.6, -2, 0.44, 0.2);
-      cutObject(put(wall_panel_exports, sign * 9.67, 0, { model: "relief" }, -sign * half, 2));
+    if (ray) {
+      kit.model(
+        "pillar",
+        glyph_column_exports,
+        { seed, shape: "fluted", height: wallH, diameter: 0.6, flutes: 12, glyphs: "dim" },
+        { cut: { rule: "view", height: -1 } }
+      );
+      if (round)
+        each(
+          id === "tree" ? 8 : 12,
+          (a, b, angle) => kit.place("pillar", a * (w - 0.2), b * (w - 0.2), angle),
+          pi / (id === "tree" ? 8 : 12)
+        );
+      else
+        for (const sign of sides) for (let i = 0; i < 6; i++) kit.place("pillar", sign * 8.78, i * 4.5 - 11.25, half);
+    } else if (id !== "wake") {
+      kit.model("panel", wall_panel_exports, { seed, model: id === "prism" ? "felt" : "wood" }, cuts);
+      for (const sign of sides)
+        for (let i = -1; i <= 1; i++) kit.place("panel", sign * (w - 0.08), 2 * i, -sign * half, 0.3);
     }
-    floor = (u, v) => {
-      const r = Math.hypot(u, v);
-      return r < 2.54 ? 0.6 : r < 2.77 ? 0.4 : r < 3 ? 0.2 : Math.abs(u) < 1.2 && v > 3 ? 0.06 : 0;
+    const consoleAt = (u, v, model = "record", angle = 0) => {
+      put(recording_console_exports, u, v, { model }, angle);
+      block(u, v, 0.91, 0.44);
     };
-    light(0, 0, 5.8, "#6ce7ff", 5, 0.87);
-  } else if (id === "orrery") {
-    each(4, (a, b) => stone(beam([a * 0.32, 9.5, b * 0.32], [a * 0.85, 14, b * 0.85], 0.062)), pi / 4);
-    put(mirror_basin_exports);
-    put(dome_orrery_exports, 0, 0, {}, 0, 7.56);
-    ringAt("meridian");
-    put(zenith_telescope_exports, -5.65, 0);
-    block(-5.65, 0, 0.58, 0.42);
-    put(zenith_telescope_exports, 4, 3, { model: "theodolite" });
-    block(4, 3, 0.43, 0.43);
-    consoleAt(5.8, 0, "observation", -half);
-    put(winch_exports, 7.31, 0, {}, -half, 0.8);
-    put(observation_pod_exports, 6.7, 0, { model: "hanging" }, -half, 2);
-    light(0, 0, 9.5, "#ffc56c", 7, 1.45);
-  } else {
-    put(trial_dais_exports, 0, -10, { model: "gate" });
-    put(processional_path_exports, 0, -5.8, { model: "gate" });
-    story.gate = put(hex_star_gate_exports, 0, -10, { state: "sleep" }).userData;
-    put(measuring_frame_exports, 0, -9.22);
-    for (const sign of sides) block(sign * 3.8, -9.22, 0.28, 0.5, 7);
-    story.circle = put(alignment_circle_exports, 0, 1, { state: "sleep" }, 0, -0.145).userData;
-    each(
-      6,
-      (a, b, angle, i) => {
-        const u = a * 2.6, v = 1 + b * 2.6;
-        story.steles.push(put(coordinate_stele_exports, u, v, { seed: seed + i, state: "sleep" }, angle + pi).userData);
-        block(u, v, 0.25, 0.25);
-      },
-      pi / 6
-    );
-    put(control_cabin_exports, 6.86, 0, {}, -half);
-    put(straight_stair_exports, 7.95, 5.52, { height: 3.5, width: 1.1, landing: 0 });
-    put(recording_console_exports, 5.76, 0, { model: "observation" }, half, 3.5);
-    kit.model("wire", braided_cable_exports, { seed, layout: "floor", gauge: "study", length: 4 }, { castShadow: false });
-    for (let i = 0; i < 3; i++) {
-      kit.place("wire", 4.28 + i * 0.27, -7.41, half);
-      kit.place("wire", 4.28 + i * 0.27, -3.45, half);
+    const ringAt = (model) => put(brass_floor_ring_exports, 0, 0, { model });
+    if (id === "prism") {
+      cutObject2(put(heavy_curtain_exports, 0, d - 0.1, {}, pi));
+      const projector = put(arc_projector_exports, 0, 2.07, { model: "arc", beam: "lens", pitch: -5 }, pi);
+      projector.scale.setScalar(0.85);
+      block(0, 2.07, 0.41, 0.34);
+      put(optical_bench_exports, 0, -0.8);
+      block(0, -0.8, 0.25, 2.52);
+      put(phase_prism_exports, 0, -0.8, {}, 0, 1.1);
+      put(projection_screen_exports, 0, -3.96, { model: "analysis" });
+      block(0, -3.96, 1.16, 0.22);
+      put(chalk_board_exports, -3, -d + 0.15, {}, 0, 1);
+      consoleAt(2.6, -3.75);
+      mesh(beam([0, 1.25, 1.77], [0, 1.22, -0.8], 0.035), glow("#ffb050"));
+      for (let i = 0; i < 6; i++)
+        mesh(
+          beam([0, 1.22, -0.8], [(i - 2.5) * 0.29, 1.22, -3.88], 0.04),
+          glow(["#8ff5ee", "#52dbef", "#49b1fb", "#6181e0", "#8c69ef", "#c494fc"][i])
+        );
+      light(0, 0, 1.32, "#6beeff", 3, 0.94);
+    } else if (id === "hammer") {
+      ringAt("sound");
+      stone(buildBlock([1.2, 0.4, 1.2], [0, 0.2, 0]));
+      stone(buildBlock([0.6, 0.5, 0.6], [0, 0.65, 0]));
+      put(strike_arm_exports, 0, -0.78);
+      block(0, -0.4, 0.91, 0.98);
+      const hammer = put(resonant_hammer_exports, 0, 0, { state: "impact" });
+      const wave = mesh(ring({ radius: 1, height: 0.024, thickness: 0.025, segments: 36 }), glow("#6eefff"));
+      updates.push((t) => {
+        const a = 0.34 * Math.cos(pi * t), r = 0.3 + t % 2 * 2;
+        hammer.rotation.x = pi + a;
+        hammer.position.set(
+          0,
+          1.65 - 0.78 * Math.sin(a) + 0.067 * Math.cos(a),
+          -0.78 + 0.78 * Math.cos(a) + 0.11 * Math.sin(a)
+        );
+        wave.position.y = 0.025;
+        wave.scale.set(r, 1, r);
+        wave.visible = r < 3.15;
+      });
+      put(sand_table_exports, 2.55, -0.56);
+      block(2.55, -0.56, 1, 1);
+      put(honor_rack_exports, -3.82, 0, {}, half, 1.3);
+      consoleAt(0, -4.41);
+      for (const sign of sides) {
+        put(sensor_tripod_exports, sign * 1.88, 1.96, { model: "mic" }, pi);
+        block(sign * 1.88, 1.96, 0.32, 0.32);
+      }
+    } else if (id === "wake") {
+      put(isolation_cage_exports, 0, 0, { model: "bars", door: "open" }, pi);
+      block(0, 0, 2, 2, 3.55);
+      put(stone_bench_exports, 0, 0, { model: "maintenance" }, pi);
+      put(artisan_automaton_exports, 0, 0, {}, pi);
+      put(wake_harness_exports, 0, 0, {}, pi, 0.84);
+      put(hoist_gantry_exports, 0, 0, { model: "beam-hoist", railHeight: 5.7, load: "none" });
+      put(scaffold_exports, 2.93, 2.56, {}, half);
+      block(2.93, 2.56, 0.6, 1.2, 2.6);
+      consoleAt(-3, -0.4, "telemetry", half);
+      put(grating_walkway_exports, 0, -5.08, { height: 3, width: 1.8, length: 9.8, opening: "end" });
+      put(straight_stair_exports, 4.2, -1.94, { height: 3, width: 1.15, landing: 0 });
+      light(0, 1, 1.35, "#83ffff", 3, 0.65);
+    } else if (id === "tree" || id === "heart") {
+      const tree = id === "tree", r = tree ? 4.8 : 5.82;
+      for (const sign of sides)
+        put(
+          grating_walkway_exports,
+          0,
+          0,
+          {
+            shape: "arc",
+            model: "ring",
+            radius: r,
+            width: tree ? 1 : 1.05,
+            height: 4,
+            angle: 150,
+            ends: "open",
+            opening: sign === 1 ? "middle" : "none"
+          },
+          pi + sign * 75 * pi / 180
+        );
+      const a = pi + 75 * pi / 180;
+      put(spiral_stair_exports, (r - 1.08) * Math.sin(a), (r - 1.08) * Math.cos(a), { height: 4, model: "grating" }, a);
+      if (tree) {
+        put(trial_dais_exports);
+        put(memory_tree_exports, 0, 0, {}, 0, 0.5);
+        ringAt("rail");
+        kit.model("pole", arc_projector_exports, { seed, model: "pole", beam: "lens" }, { castShadow: false });
+        each(
+          3,
+          (a2, b, angle) => {
+            kit.place("pole", 4.1 * a2, 4.1 * b, angle + pi);
+            block(4.1 * a2, 4.1 * b, 0.24, 0.24);
+          },
+          pi / 3
+        );
+        put(observation_pod_exports, 3.5, 0, {}, -half);
+        block(3.5, 0, 0.55, 0.55);
+        consoleAt(1.63, -3.93);
+        floor = (u, v) => {
+          const r2 = Math.hypot(u, v);
+          return r2 < 1.46 ? 0.5 : r2 < 1.7 ? 0.25 : 0;
+        };
+        light(0, 0, 3.8, "#62eeff", 5, 0.8);
+      } else {
+        const emergency = put(complex_door_exports, 0, -7.2, { model: "emergency", height: wallH, state: "closed" });
+        gates.push({ v: -7.2, door: emergency.userData.door });
+        counts.doors++;
+        cutObject2(emergency);
+        for (const sign of sides) wall(sign * 1.1, -9.6, -sign * half, 4.8, 5.5);
+        wall(0, -12.1, 0, 2.8, 5.5);
+        stone(buildBlock([1.66, 0.15, 4.9], [0, -0.075, -9.4]));
+        ceiling.add(
+          new THREE32.Mesh(buildBlock([2.6, 0.16, 4.9], [0, 5.5 - wallH, -9.4]), stoneMaterial(STONES.blackBasalt))
+        );
+        put(straight_stair_exports, 0, -9.83, { height: 2, width: 1.15, model: "grating", rails: "none", landing: 1.04 });
+        light(0, -10, 4.65, "#ff9730", 4, 0.58);
+        put(energy_pit_exports, 0, 0, {}, 0, -3);
+        put(the_heart_exports, 0, 0, {}, 0, 2.4);
+        kit.model("probe", sensor_tripod_exports, { seed, model: "probe", pitch: 0 }, { castShadow: false });
+        each(
+          6,
+          (a2, b, angle) => {
+            kit.place("probe", 6.33 * a2, 6.33 * b, angle + pi, 4);
+            mesh(beam([a2 * 1.1, 5.63, b * 1.1], [a2 * 5.87, 8.35, b * 5.87], 0.075), stoneMaterial(STONES.blackBasalt));
+          },
+          pi / 6
+        );
+        light(0, 0, 5, "#57d6ff", 7, 1.3);
+        consoleAt(0, -4.43, "control");
+        put(operator_chair_exports, 0, -3.82, {}, pi);
+        block(0, -3.82, 0.29, 0.29);
+        for (const sign of sides) {
+          put(cooling_tank_exports, sign * 3.48, -4.39);
+          block(sign * 3.48, -4.39, 0.7, 0.7, 3);
+          put(insulator_column_exports, sign * 3.6, 2.84);
+          block(sign * 3.6, 2.84, 0.23, 0.23);
+          put(wall_gauge_exports, sign * 1.44, -6.65, {}, -sign * 0.21, 1.28);
+        }
+        cutObject2(put(extractor_fan_exports, 6.6, 0, {}, -half, 1.7));
+      }
+    } else if (id === "oracle") {
+      kit.model("horn", sensor_tripod_exports, { seed, model: "horn" }, { castShadow: false });
+      each(
+        4,
+        (a, b, angle) => {
+          kit.place("horn", 4.57 * a, 4.57 * b, angle + pi);
+          block(4.57 * a, 4.57 * b, 0.32, 0.32);
+        },
+        pi / 4
+      );
+      put(circular_tiers_exports);
+      put(trial_dais_exports, 0, 0, { model: "oracle" });
+      put(processional_path_exports, 0, 6.5);
+      const tower = put(oracle_exports, 0, 0, { state: "sleep" }, 0, 0.6);
+      story.tower = tower.userData;
+      each(3, (a, b, angle, i) => {
+        const u = 2.2 * a, v = 2.2 * b;
+        const lock = put(lock_triptych_exports, u, v, { lock: String(i + 1), wait: true }, angle + pi, 0.6);
+        const key = put([key_disc_exports, master_cassette_exports, phase_prism_exports][i], u, v, {}, angle, 1.65);
+        key.visible = false;
+        story.locks.push({ lock: lock.userData, key, at: Infinity });
+        block(u, v, 0.36, 0.33);
+      });
+      for (const sign of sides) {
+        for (let i = 0; i < 4; i++) {
+          put(brazier_exports, sign * 1.52, 3.45 + i * 1.32);
+          block(sign * 1.52, 3.45 + i * 1.32, 0.23, 0.23);
+        }
+        put(resonance_bell_exports, sign * 4.6, -2);
+        block(sign * 4.6, -2, 0.44, 0.2);
+        cutObject2(put(wall_panel_exports, sign * 9.67, 0, { model: "relief" }, -sign * half, 2));
+      }
+      floor = (u, v) => {
+        const r = Math.hypot(u, v);
+        return r < 2.54 ? 0.6 : r < 2.77 ? 0.4 : r < 3 ? 0.2 : Math.abs(u) < 1.2 && v > 3 ? 0.06 : 0;
+      };
+      light(0, 0, 5.8, "#6ce7ff", 5, 0.87);
+    } else if (id === "orrery") {
+      each(4, (a, b) => stone(beam([a * 0.32, 9.5, b * 0.32], [a * 0.85, 14, b * 0.85], 0.062)), pi / 4);
+      put(mirror_basin_exports);
+      put(dome_orrery_exports, 0, 0, {}, 0, 7.56);
+      ringAt("meridian");
+      put(zenith_telescope_exports, -5.65, 0);
+      block(-5.65, 0, 0.58, 0.42);
+      put(zenith_telescope_exports, 4, 3, { model: "theodolite" });
+      block(4, 3, 0.43, 0.43);
+      consoleAt(5.8, 0, "observation", -half);
+      put(winch_exports, 7.31, 0, {}, -half, 0.8);
+      put(observation_pod_exports, 6.7, 0, { model: "hanging" }, -half, 2);
+      light(0, 0, 9.5, "#ffc56c", 7, 1.45);
+    } else {
+      put(trial_dais_exports, 0, -10, { model: "gate" });
+      put(processional_path_exports, 0, -5.8, { model: "gate" });
+      story.gate = put(hex_star_gate_exports, 0, -10, { state: "sleep" }).userData;
+      put(measuring_frame_exports, 0, -9.22);
+      for (const sign of sides) block(sign * 3.8, -9.22, 0.28, 0.5, 7);
+      story.circle = put(alignment_circle_exports, 0, 1, { state: "sleep" }, 0, -0.145).userData;
+      each(
+        6,
+        (a, b, angle, i) => {
+          const u = a * 2.6, v = 1 + b * 2.6;
+          story.steles.push(put(coordinate_stele_exports, u, v, { seed: seed + i, state: "sleep" }, angle + pi).userData);
+          block(u, v, 0.25, 0.25);
+        },
+        pi / 6
+      );
+      put(control_cabin_exports, 6.86, 0, {}, -half);
+      put(straight_stair_exports, 7.95, 5.52, { height: 3.5, width: 1.1, landing: 0 });
+      put(recording_console_exports, 5.76, 0, { model: "observation" }, half, 3.5);
+      kit.model("wire", braided_cable_exports, { seed, layout: "floor", gauge: "study", length: 4 }, { castShadow: false });
+      for (let i = 0; i < 3; i++) {
+        kit.place("wire", 4.28 + i * 0.27, -7.41, half);
+        kit.place("wire", 4.28 + i * 0.27, -3.45, half);
+      }
+      put(hoist_gantry_exports, 0, -3, { model: "crane", span: 16.4, railHeight: 9.55, load: "none" });
+      floor = (u, v, y) => u > 4.9 && u < 8.86 && Math.abs(v) < 3.05 && y > 3 ? 3.5 : Math.abs(u) <= 3.5 && Math.abs(v + 10) <= 1.2 ? 0.9 : Math.abs(u) < 1.5 && v >= -8.8 && v <= -2.8 ? (-2.8 - v) * 0.15 : 0;
+      light(0, -9, 3, "#63d6ff", 7, 1.1);
     }
-    put(hoist_gantry_exports, 0, -3, { model: "crane", span: 16.4, railHeight: 9.55, load: "none" });
-    floor = (u, v, y) => u > 4.9 && u < 8.86 && Math.abs(v) < 3.05 && y > 3 ? 3.5 : Math.abs(u) <= 3.5 && Math.abs(v + 10) <= 1.2 ? 0.9 : Math.abs(u) < 1.5 && v >= -8.8 && v <= -2.8 ? (-2.8 - v) * 0.15 : 0;
-    light(0, -9, 3, "#63d6ff", 7, 1.1);
   }
   kit.build();
   group.updateMatrixWorld(true);
-  const inside = (u, v, r = 0) => id === "heart" && Math.abs(u) < 0.69 - r && v < -6 && v > -11.8 + r || (round ? Math.hypot(u, v) <= w - r : Math.abs(u) <= w - r && Math.abs(v) <= d - r) || Math.abs(u) < (ray ? 1.48 : 0.7) - r && v > d - 1 && v < end + 0.65;
-  const contains = (X, Z) => inside(localX(X, Z), localZ(X, Z));
   const innerRadius = { heart: 3.23, tree: 0.62, oracle: 1.5, orrery: 3 }[id] || -1;
   walk.add(
     {
@@ -10968,15 +11047,6 @@ function buildWing(spec, index, { seed, gallery, counts, walk, cutObject, source
     clearance(X, Z) {
       const v = localZ(X, Z);
       return ray && v > d || id === "heart" && v < -7 ? 5.5 : h;
-    },
-    entry,
-    ray,
-    point,
-    spawn: point(0, d - 1.5),
-    heading: yaw + pi,
-    end,
-    near(X, Z) {
-      return Math.abs(localX(X, Z)) < 1.75 && Math.abs(localZ(X, Z) - end) < 2.35;
     },
     update(target, dt) {
       const u = localX(target.x, target.z), v = localZ(target.x, target.z);
@@ -13138,7 +13208,7 @@ function create74(given = {}) {
 }
 
 // src/worlds/ancient-complex-studies.js
-function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject }) {
+function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject: cutObject2 }) {
   const key = id === "key", w = key ? 8 : 7, d = key ? 8 : 6, h = key ? 4.5 : 4, x = 18.4 - w / 2;
   const group = new THREE42.Group(), kit = new InteriorKit(), decor = new THREE42.Group();
   group.add(kit.group, decor);
@@ -13153,7 +13223,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject 
     });
     panel.rotation.y = -half2;
     panel.position.set(18.7, 0, z + s * (d / 4 + 0.5));
-    cutObject(panel);
+    cutObject2(panel);
     east.add(panel);
   }
   const block = (u, v, a, b) => colliders.add(x + u, z + v, a, b);
@@ -13215,7 +13285,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject 
   place(recording_console_exports, 0, -d / 2 + 0.5);
   block(0, -d / 2 + 0.5, 0.74, 0.38);
   const board = place(chalk_board_exports, key ? -3.93 : 1.75, key ? 0 : -2.93, {}, key ? half2 : 0, 1.05);
-  cutObject(board);
+  cutObject2(board);
   let update = () => {
   };
   if (key) {
@@ -13251,7 +13321,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject 
     const cassette = place(master_cassette_exports, 0.057, 0.44, { model: "reader" }, half2, 1.075);
     cassette.rotateX(25 * Math.PI / 180);
     const screen = place(projection_screen_exports, -3.42, 0, {}, half2, 0.9);
-    cutObject(screen);
+    cutObject2(screen);
     const lamp = place(arc_projector_exports, 0.58, -0.34, { model: "lantern", pitch: 10 }, -half2, 0.07);
     lamp.userData.projector.aim(0.085, 0.15);
     lamp.children.at(-1).scale.z = 1.5;
@@ -13264,7 +13334,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject 
     curtain.rotation.y = -half2;
     curtain.geometry.translate(-18.26, 0, -z).rotateY(half2);
     curtain.position.set(18.26, 0, z);
-    cutObject(curtain);
+    cutObject2(curtain);
     decor.add(curtain);
     light(-2.85, 0, 1.75, "#ffaf45", 3, 0.37);
     light(0, 0.44, 1.3, "#69e7ff", 1.9, 0.75);
@@ -17425,7 +17495,7 @@ var MEZZANINE = { top: 3.4, width: 1.2 };
 var STAIR = { x: -1.4, z: -8.75 };
 var CATALOGUE = { x: 6, z: -5.4 };
 var EAST_DOOR_Z = -7;
-function buildArchives({ seed, state, colliders, walk, sources, counts, cutObject }) {
+function buildArchives({ seed, state, colliders, walk, sources, counts, cutObject: cutObject2 }) {
   const rng = createRng(seed * 7919 + 777);
   const r = ARCHIVES;
   const kit = new InteriorKit();
@@ -17496,7 +17566,7 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
   for (const [x, z] of [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]]) put("pillar", x, z, 0, [0.9, 0.9]);
   const eastObject = create5({ seed: seed * 31 + 21, model: "standard", height: r.h, state: "closed", glyphs: "dim" });
   alone(eastObject, r.x1, EAST_DOOR_Z, -HALF_PI2);
-  cutObject(eastObject);
+  cutObject2(eastObject);
   const eastOpen = eastObject.userData.door.opening.width;
   for (const s of [-1, 1]) colliders.add(r.x1, EAST_DOOR_Z + s * (1 + eastOpen / 2) / 2, 0.3, (1 - eastOpen / 2) / 2);
   colliders.add(r.x1, EAST_DOOR_Z, 0.3, eastOpen / 2, () => eastObject.userData.door.blocking);
@@ -19936,7 +20006,7 @@ var WEST_H = 7;
 var BEAM_Y = 5;
 var BEAMS_Z = [-10.75, -8.25, -5.75, -3.25];
 var NORTH_BAY = 21;
-function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
+function buildAtelier({ seed, state, colliders, sources, counts, cutObject: cutObject2 }) {
   const rng = createRng(seed * 4241 + 919);
   const r = ATELIER;
   const kit = new InteriorKit();
@@ -19991,7 +20061,10 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   for (let c = r.z0 + 1; c < r.z1; c += 2) {
     put("wall", r.x1, c, -HALF_PI3);
     colliders.add(r.x1, c, 0.3, 1);
-    if (c !== -7) put("wall-west", r.x0 + 0.02, c, HALF_PI3);
+    if (c !== -7) {
+      put("wall-west", r.x0 + 0.02, c, HALF_PI3);
+      colliders.add(r.x0, c, 0.3, 1);
+    }
     counts.walls += 2;
   }
   kit.model("pillar-west", glyph_column_exports, { seed: seed + 911, shape: "square", height: WEST_H, diameter: 0.92, glyphs: "dim" }, { cut: CORNER_CUT2, castShadow: true });
@@ -20004,7 +20077,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject }) {
   bay.position.set(NORTH_BAY, 0, r.z0);
   group.add(bay);
   objects.push(bay);
-  cutObject(bay);
+  cutObject2(bay);
   const bayOpen = bay.userData.door.opening.width;
   for (const s of [-1, 1]) colliders.add(NORTH_BAY + s * (2 + bayOpen / 2) / 2, r.z0, (2 - bayOpen / 2) / 2, 0.3);
   counts.doors += 1;
@@ -20141,6 +20214,8 @@ function mergeRuns(groups) {
 
 // src/worlds/ancient-complex.js
 var COMPLEX_ROOMS = {
+  vestibule: { label: "Vestibule" },
+  corridor: { label: "Couloir de liaison" },
   sas: { label: "Le Sas", meters: 10 },
   archives: { label: "Les Archives", meters: 18 },
   atelier: { label: "L'Atelier", meters: 12 },
@@ -20175,28 +20250,23 @@ var OPERATOR = { x: -3.45, z: 3, radius: 1 };
 var LEVER_STEP = 0.22;
 var WAVE_SPEED = 3.4;
 var WAVE_REACH = 13;
-function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama = false } = {}) {
-  seed = THREE73.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
-  if (!(room in COMPLEX_ROOMS)) room = "sas";
-  if (!(state in SAS_STATES)) state = "check";
+var cutObject = (object) => {
+  object.traverse((child) => {
+    if (!child.isMesh || !child.material.uniforms?.uRamp) return;
+    enableCutaway(child.material, WALL_CUT4.rule, WALL_CUT4.height);
+    child.customDepthMaterial = child.material.userData.depthMaterial;
+  });
+};
+function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, refresh }) {
+  const R3 = ROOMS, rooms = [{ id, ...R3[id] }], vestibule = id === "vestibule";
   const rng = createRng(seed * 7919 + 501);
-  const rooms = ["sas", "vestibule"].map((id) => ({ id, ...ROOMS[id] }));
-  const allRooms = [...rooms, { id: "archives", ...ROOMS.archives }, { id: "atelier", ...ROOMS.atelier }];
-  const R3 = Object.fromEntries(allRooms.map((r) => [r.id, r]));
   const kit = new InteriorKit();
-  const colliders = new BoxColliders();
-  const walk = new WalkSurfaces({ stepUp: STEP_UP });
   const group = new THREE73.Group();
-  group.name = "Le Complexe";
-  const counts = { rooms: allRooms.length, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
-  const sources = [];
   const objects = [];
   const reveal = { value: new THREE73.Vector4(DESK.x, 1.1, DESK.z, state === "awake" ? WAVE_REACH : 0) };
   const GLYPH_OFF = GLOWS.amber.ramp[0];
   const GROOVE_OFF = STONES.blackBasalt.ink;
   const GROOVE_ON = "#7c3a16";
-  const roomAt = (x, z) => allRooms.find((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
-  const bounds2 = { minX: -16, maxX: 55, minZ: -122, maxZ: 11 };
   const put = (key, x, z, rotY = 0, box3 = null, y = 0) => {
     const index = kit.place(key, x, z, rotY, y);
     if (box3) addBox(x, z, rotY, box3);
@@ -20221,18 +20291,49 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   };
   const SLAB = { castShadow: false };
   const grooveReveal = { mesh: "groove", uniform: reveal, off: GROOVE_OFF };
-  kit.model("slab", glyph_floor_slab_exports, { variant: "intact", groove: "amber", seed: seed + 1 }, { ...SLAB, reveal: grooveReveal });
-  kit.model("slab-worn", glyph_floor_slab_exports, { variant: "worn", groove: "amber", seed: seed + 2 }, { ...SLAB, reveal: grooveReveal });
-  kit.model("slab-cracked", glyph_floor_slab_exports, { variant: "cracked", groove: "amber", seed: seed + 3 }, { ...SLAB, reveal: grooveReveal });
-  kit.model("slab-trapdoor", glyph_floor_slab_exports, { variant: "trapdoor", groove: "amber", seed: seed + 4 }, { ...SLAB, reveal: grooveReveal });
-  for (const key of ["slab", "slab-worn", "slab-cracked", "slab-trapdoor"]) {
-    kit.models.get(key).prototype.traverse((child) => {
-      if (child.isMesh && child.name === "groove") child.material.uniforms.uRamp.value.forEach((c) => c.copy(rgb(GROOVE_ON)));
-    });
+  if (!vestibule) {
+    kit.model(
+      "slab",
+      glyph_floor_slab_exports,
+      { variant: "intact", groove: "amber", seed: seed + 1 },
+      { ...SLAB, reveal: grooveReveal }
+    );
+    kit.model(
+      "slab-worn",
+      glyph_floor_slab_exports,
+      { variant: "worn", groove: "amber", seed: seed + 2 },
+      { ...SLAB, reveal: grooveReveal }
+    );
+    kit.model(
+      "slab-cracked",
+      glyph_floor_slab_exports,
+      { variant: "cracked", groove: "amber", seed: seed + 3 },
+      { ...SLAB, reveal: grooveReveal }
+    );
+    kit.model(
+      "slab-trapdoor",
+      glyph_floor_slab_exports,
+      { variant: "trapdoor", groove: "amber", seed: seed + 4 },
+      { ...SLAB, reveal: grooveReveal }
+    );
+    for (const key of ["slab", "slab-worn", "slab-cracked", "slab-trapdoor"]) {
+      kit.models.get(key).prototype.traverse((child) => {
+        if (child.isMesh && child.name === "groove")
+          child.material.uniforms.uRamp.value.forEach((c) => c.copy(rgb(GROOVE_ON)));
+      });
+    }
+  } else {
+    kit.model("slab-out", glyph_floor_slab_exports, { variant: "worn", groove: "dark", seed: seed + 5 }, SLAB);
+    kit.model("slab-out-cracked", glyph_floor_slab_exports, { variant: "cracked", groove: "dark", seed: seed + 6 }, SLAB);
   }
-  kit.model("slab-out", glyph_floor_slab_exports, { variant: "worn", groove: "dark", seed: seed + 5 }, SLAB);
-  kit.model("slab-out-cracked", glyph_floor_slab_exports, { variant: "cracked", groove: "dark", seed: seed + 6 }, SLAB);
-  const spots = [[-2, 1], [2, 1], [-2, 5], [2, 5], [-4, 3], [4, 1]];
+  const spots = [
+    [-2, 1],
+    [2, 1],
+    [-2, 5],
+    [2, 5],
+    [-4, 3],
+    [4, 1]
+  ];
   const trap = spots[rng.int(0, 3)];
   const crack = spots[(spots.indexOf(trap) + 1 + rng.int(0, 3)) % spots.length];
   for (const r of rooms) {
@@ -20272,21 +20373,14 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   }
   const wallTurn = (axis, inward) => axis === "x" ? inward > 0 ? 0 : Math.PI : inward > 0 ? HALF_PI4 : -HALF_PI4;
   const wallXZ = (axis, line, c) => axis === "x" ? [c, line] : [line, c];
-  const cutObject = (object) => {
-    object.traverse((child) => {
-      if (!child.isMesh || !child.material.uniforms?.uRamp) return;
-      enableCutaway(child.material, WALL_CUT4.rule, WALL_CUT4.height);
-      child.customDepthMaterial = child.material.userData.depthMaterial;
-    });
-  };
   const doors = [];
   const addDoor = ({ axis, line, at, width, object, role }) => {
     const centers = width === 6 ? [at - 2, at, at + 2] : [at];
-    const first2 = pieces.get(`${axis}:${line}:${centers[0]}`);
+    const first = pieces.get(`${axis}:${line}:${centers[0]}`);
     for (const c of centers) pieces.delete(`${axis}:${line}:${c}`);
     const [x, z] = wallXZ(axis, line, at);
     object.position.set(x, 0, z);
-    object.rotation.y = wallTurn(axis, first2.inward);
+    object.rotation.y = wallTurn(axis, first.inward);
     cutObject(object);
     group.add(object);
     objects.push(object);
@@ -20294,7 +20388,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     const open = door.opening.width;
     for (const s of [-1, 1]) colliders.add(x + s * (width / 2 + open / 2) / 2, z, (width / 2 - open / 2) / 2, 0.3);
     colliders.add(x, z, open / 2, 0.3, () => door.blocking);
-    const entry = { object, door, x, z, role, opening: false };
+    const entry = { door, x, z, role };
     doors.push(entry);
     counts.doors += 1;
     return entry;
@@ -20307,21 +20401,34 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     role: "iris",
     object: create76({ seed: seed * 31 + 11, height: R3.sas.h, state: "closed" })
   });
-  const northObject = create5({ seed: seed * 31 + 12, model: "standard", height: R3.sas.h, state: "closed", glyphs: "lit" });
-  northObject.traverse((child) => {
-    if (child.isMesh && child.name === "glow") enableReveal(child.material, reveal, GLYPH_OFF);
-  });
-  const north = addDoor({ axis: "x", line: 0, at: 0, width: 2, role: "north", object: northObject });
+  if (!vestibule) {
+    const northObject = create5({
+      seed: seed * 31 + 12,
+      model: "standard",
+      height: R3.sas.h,
+      state: "closed",
+      glyphs: "lit"
+    });
+    northObject.traverse((child) => {
+      if (child.isMesh && child.name === "glow") enableReveal(child.material, reveal, GLYPH_OFF);
+    });
+    addDoor({ axis: "x", line: 0, at: 0, width: 2, role: "north", object: northObject });
+  }
   const sill = iris.door.opening;
   const surfaces = [{ minX: -sill.width / 2, maxX: sill.width / 2, minZ: 5.66, maxZ: 6.34, top: sill.sill }];
   const nicheAt = rng.chance(0.5) ? 1 : 5;
   const wallModel = (h, variant, glyphs) => {
     const key = `wall-${h}-${variant}-${glyphs}`;
-    kit.model(key, glyph_wall_exports, { seed: seed * 13 + h * 7 + variant.length, variant, height: h, width: 2, glyphs }, {
-      cut: WALL_CUT4,
-      castShadow: true,
-      reveal: glyphs === "lit" ? { mesh: "glyphs", uniform: reveal, off: GLYPH_OFF } : null
-    });
+    kit.model(
+      key,
+      glyph_wall_exports,
+      { seed: seed * 13 + h * 7 + variant.length, variant, height: h, width: 2, glyphs },
+      {
+        cut: WALL_CUT4,
+        castShadow: true,
+        reveal: glyphs === "lit" ? { mesh: "glyphs", uniform: reveal, off: GLYPH_OFF } : null
+      }
+    );
     return key;
   };
   for (const piece of pieces.values()) {
@@ -20335,7 +20442,12 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   }
   const corners = /* @__PURE__ */ new Map();
   for (const r of rooms) {
-    for (const [x, z] of [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]]) {
+    for (const [x, z] of [
+      [r.x0, r.z0],
+      [r.x1, r.z0],
+      [r.x0, r.z1],
+      [r.x1, r.z1]
+    ]) {
       const key = `${x},${z}`;
       corners.set(key, Math.max(corners.get(key) ?? 0, r.h));
     }
@@ -20343,21 +20455,64 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   for (const [key, h] of corners) {
     const [x, z] = key.split(",").map(Number);
     const model = `pillar-${h}`;
-    kit.model(model, glyph_column_exports, { seed: seed + h, shape: "square", height: h, diameter: 0.9 }, { cut: CORNER_CUT3, castShadow: true });
+    kit.model(
+      model,
+      glyph_column_exports,
+      { seed: seed + h, shape: "square", height: h, diameter: 0.9 },
+      { cut: CORNER_CUT3, castShadow: true }
+    );
     put(model, x, z, 0, [0.9, 0.9]);
+  }
+  const base = {
+    group,
+    surfaces,
+    stats: () => kit.stats(),
+    dispose() {
+      kit.dispose();
+      objects.forEach((o) => disposeObject(o));
+    }
+  };
+  if (vestibule) {
+    kit.model("hand-lamp", hand_lamp_exports, { seed: seed + 44, pose: "standing", state: "lit" }, SLAB);
+    put("hand-lamp", 1.85, 7, -0.6);
+    sources.push({ position: new THREE73.Vector3(1.85, 0.55, 7), color: AMBER5, radius: 2.6, strength: 0.75, dust: 6 });
+    counts.furniture += 1;
+    kit.build();
+    group.add(kit.group);
+    return {
+      ...base,
+      hooks: /* @__PURE__ */ new Set(),
+      update(target, dt) {
+        animateDoor(iris.door, Math.hypot(target.x, target.z - 6) < 2.4, dt);
+        kit.update();
+      }
+    };
   }
   const sas = R3.sas;
   kit.model("bench", stone_bench_exports, { seed: seed + 21, model: "sas" });
   kit.model("locker", equipment_locker_exports, { seed: seed + 24, model: "locker" }, { cut: HIDE_ON_WALL });
-  kit.model("grate", vent_grate_exports, { seed: seed + 31, model: "wall", height: 0.5, light: "standby" }, { cut: HIDE_ON_WALL });
+  kit.model(
+    "grate",
+    vent_grate_exports,
+    { seed: seed + 31, model: "wall", height: 0.5, light: "standby" },
+    { cut: HIDE_ON_WALL }
+  );
   kit.model("plaque", glyph_plaque_exports, { seed: seed + 32, model: "inscription", height: 2.15 }, { cut: HIDE_ON_WALL });
-  kit.model("plaque-archives", glyph_plaque_exports, { seed: seed + 33, model: "direction", room: 1, arrow: "none", height: 2.05 }, { cut: HIDE_ON_WALL });
+  kit.model(
+    "plaque-archives",
+    glyph_plaque_exports,
+    { seed: seed + 33, model: "direction", room: 1, arrow: "none", height: 2.05 },
+    { cut: HIDE_ON_WALL }
+  );
   kit.model("pipe", copper_pipe_exports, { seed: seed + 35, piece: "straight", height: 3.4 }, { cut: HIDE_ON_WALL });
   kit.model("valve", wheel_valve_exports, { seed: seed + 37, height: 1.3 }, { cut: HIDE_ON_WALL });
   kit.model("cable", braided_cable_exports, { seed: seed + 40, layout: "floor", gauge: "study", length: 2 }, SLAB);
-  kit.model("trunk-open", travel_trunk_exports, { seed: seed + 42, state: "open", content: rng.chance(0.6) ? "cassettes" : "tools" });
+  kit.model("trunk-open", travel_trunk_exports, {
+    seed: seed + 42,
+    state: "open",
+    content: rng.chance(0.6) ? "cassettes" : "tools"
+  });
   kit.model("trunk-closed", travel_trunk_exports, { seed: seed + 43, state: "closed", size: "large" });
-  kit.model("hand-lamp", hand_lamp_exports, { seed: seed + 44, pose: "standing", state: "lit" }, SLAB);
   const posts = kit.model("posts", bronze_railing_exports, { seed: seed + 45, kind: "chain", segments: 2, span: 1.1 });
   const railing = (x, z, rotY) => {
     put("posts", x, z, rotY);
@@ -20377,7 +20532,6 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   addBox(DESK.x, DESK.z, HALF_PI4, [1, 0.55]);
   counts.furniture += 1;
   const desk = deskObject.userData.desk;
-  const restLevers = desk.levers.slice();
   wallItem("plaque", sas, "w", 3, 0.01);
   wallItem("grate", sas, "w", nicheAt === 1 ? 5 : 1, 0);
   put("cable", sas.x0 + 0.5, nicheAt === 1 ? 1.3 : 4.7, HALF_PI4);
@@ -20392,9 +20546,6 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
   counts.furniture += 2;
   railing(-1.6, 4.15, HALF_PI4);
   railing(1.6, 4.15, HALF_PI4);
-  put("hand-lamp", 1.85, 7, -0.6);
-  sources.push({ position: new THREE73.Vector3(1.85, 0.55, 7), color: AMBER5, radius: 2.6, strength: 0.75, dust: 6 });
-  counts.furniture += 1;
   const lampModels = {
     hanging: { asset: filament_lamp_exports, params: { height: 3, chain: 1.5 }, cut: VIEW_HIDE4, radius: 4.4, drop: 0.8 },
     wall: { asset: filament_lamp_exports, params: { mount: "wall", height: 2.6 }, cut: HIDE_ON_WALL, radius: 3.6, drop: 0 }
@@ -20412,9 +20563,23 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     const off = kit.place(offKey, x, z, turn);
     if (kind === "hanging") hooks.add(`${x},${z}`);
     _v.copy(proto.userData.lightPoint ?? new THREE73.Vector3(0, 2.5, 0)).applyAxisAngle(new THREE73.Vector3(0, 1, 0), turn);
-    const source = { position: new THREE73.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z), color: AMBER5, radius: spec.radius, strength: 0.62, on: lit5 };
+    const source = {
+      position: new THREE73.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z),
+      color: AMBER5,
+      radius: spec.radius,
+      strength: 0.62,
+      on: lit5
+    };
     sources.push(source);
-    lamps.push({ onKey, offKey, on, off, source, rest: lit5, distance: source.position.distanceTo(_v.set(reveal.value.x, reveal.value.y, reveal.value.z)) });
+    lamps.push({
+      onKey,
+      offKey,
+      on,
+      off,
+      source,
+      rest: lit5,
+      distance: source.position.distanceTo(_v.set(reveal.value.x, reveal.value.y, reveal.value.z))
+    });
     counts.lamps += 1;
   };
   const keep = rng.chance(0.5) ? -2 : 2;
@@ -20435,106 +20600,19 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     kit.setVisible(l.onKey, l.on, l.source.on);
     kit.setVisible(l.offKey, l.off, !l.source.on);
   }
-  const archives = buildArchives({ seed, state, colliders, walk, sources, counts, cutObject });
-  group.add(archives.group);
-  const east = { door: archives.east, x: ARCHIVES.x1, z: -7, role: "east", opening: false };
-  doors.push(east);
-  group.add(archives.eastObject);
-  const atelier = buildAtelier({ seed, state, colliders, sources, counts, cutObject });
-  group.add(atelier.group);
-  const gallery = buildGallery({ seed, state, colliders, sources, counts, cutObject });
-  const studies = ["key", "cassette"].map((id, i) => buildStudy({ id, z: -30 - i * 12, seed: seed + i * 41, state, colliders, counts, sources, cutObject }));
-  for (const study of studies) group.add(study.group, study.ceiling);
-  const studyAt = (x, z) => studies.find((s) => x <= 18.7 && x >= 10 && Math.abs(z - s.z) < (s.id === "key" ? 4.3 : 3.3));
-  const story = createStudySequence(room);
-  const extensions = wings.map((spec, i) => buildWing(spec, i, { seed, story, counts, gallery, walk, cutObject, sources }));
-  const allStudies = [...studies, ...extensions];
-  for (const wing of extensions) group.add(wing.group, wing.ceiling);
-  const wingAt = (x, z) => extensions.find((e) => e.contains(x, z));
-  counts.rooms += 5 + extensions.length;
-  group.add(gallery.corridorGroup, gallery.galleryGroup, gallery.rotundaGroup, gallery.corridorCeiling, gallery.ceiling, gallery.rotundaCeiling);
-  const makeCeiling = (list, hookSet, key) => {
-    const ceilingKit = new InteriorKit();
-    ceilingKit.model("vault", coffered_vault_exports, { seed: seed + 80 + key, display: "ceiling", hook: "none" }, { castShadow: false });
-    ceilingKit.model("vault-hook", coffered_vault_exports, { seed: seed + 81 + key, display: "ceiling", hook: "hook" }, { castShadow: false });
-    for (const r of list) {
-      for (let x = r.x0 + 1; x < r.x1; x += 2) {
-        for (let z = r.z0 + 1; z < r.z1; z += 2) ceilingKit.place(hookSet.has(`${x},${z}`) ? "vault-hook" : "vault", x, z, 0, r.h);
-      }
-    }
-    ceilingKit.build();
-    ceilingKit.group.visible = false;
-    group.add(ceilingKit.group);
-    return ceilingKit;
-  };
-  const ceiling = makeCeiling(rooms, hooks, 0);
-  const archivesCeiling = makeCeiling([R3.archives], archives.hooks, 10);
-  const atelierCeiling = makeCeiling([R3.atelier], atelier.hooks, 20);
-  const zones = {
-    sas: { parts: [kit.group, deskObject, iris.object], ceiling: ceiling.group, visible: true },
-    archives: { parts: [archives.group], ceiling: archivesCeiling.group, visible: true },
-    atelier: { parts: [atelier.group], ceiling: atelierCeiling.group, visible: true },
-    corridor: { parts: [gallery.corridorGroup], ceiling: gallery.corridorCeiling, visible: true },
-    gallery: { parts: [gallery.galleryGroup], ceiling: gallery.ceiling, visible: true },
-    rotunda: { parts: [gallery.rotundaGroup], ceiling: gallery.rotundaCeiling, visible: true }
-  };
-  for (const s of allStudies) zones[s.id] = { parts: [s.group], ceiling: s.ceiling, visible: true };
-  let thirdPerson = false;
-  const showZones = (on) => {
-    for (const [id, zone] of Object.entries(zones)) {
-      zone.visible = Boolean(on[id]);
-      for (const part of zone.parts) part.visible = zone.visible;
-      zone.ceiling.visible = zone.visible && thirdPerson;
-    }
-    for (const [i, s] of studies.entries()) {
-      const door = gallery.gates[i].door;
-      const parent = on.gallery ? gallery.galleryGroup : s.group;
-      if (door.parent !== parent) parent.add(door);
-      s.east.visible = !on.gallery;
-    }
-    for (const wing of extensions) {
-      const hall = wing.ray ? gallery.rotundaGroup : gallery.galleryGroup;
-      const parent = hall.visible || !wing.group.visible ? hall : wing.group;
-      if (wing.entry.parent !== parent) parent.attach(wing.entry);
-    }
-    archives.eastObject.visible = on.archives || on.atelier;
-  };
-  showZones({ [room]: true, corridor: room === "gallery", gallery: room === "gallery" || room === "rotunda" });
-  let southShown = true;
-  let westShown = true;
-  let daylight = null;
-  let halos = null;
-  let dust = null;
-  if (!diorama) {
-    daylight = createDaylight({ azimuth: THREE73.MathUtils.degToRad(160), elevation: THREE73.MathUtils.degToRad(62) });
-    daylight.setSun(THREE73.MathUtils.degToRad(160), THREE73.MathUtils.degToRad(62));
-    group.add(daylight.light, daylight.light.target);
-    halos = createHaloPool(sources);
-    dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
-    group.add(dust.mesh);
-  }
   const checking = state === "check";
-  const startRoom = room;
-  if (startRoom !== "sas" && checking) reveal.value.w = WAVE_REACH;
-  const sequence = { phase: checking && startRoom === "sas" ? "idle" : "done", start: 0, lever: 0, radius: reveal.value.w };
   const verifiedLevers = desk.levers.map((_, i) => i % 2 === 0);
   const setLamp = (l, lit5) => {
     if (l.source.on === lit5) return;
     l.source.on = lit5;
     kit.setVisible(l.onKey, l.on, lit5);
     kit.setVisible(l.offKey, l.off, !lit5);
-    halos?.refresh();
-    dust?.refresh();
+    refresh();
   };
-  const sleep = () => {
-    sequence.phase = "sleeping";
-    sequence.start = time;
-  };
+  if (checking && sequence.phase === "done") verifiedLevers.forEach((v, i) => desk.setLever(i, v));
   let time = 0;
-  const _focus = new THREE73.Vector3();
-  const inside = (p) => p.z < R3.sas.z1 - 1.4;
   const near = (p, x, z, d) => Math.hypot(p.x - x, p.z - z) < d;
-  const updateSequence = (target, dt) => {
+  const updateSequence = (target) => {
     const s = sequence;
     if (s.phase === "idle" && near(target, OPERATOR.x, OPERATOR.z, OPERATOR.radius)) {
       s.phase = "levers";
@@ -20555,40 +20633,147 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       s.radius = Math.min(WAVE_REACH, (time - s.start) * WAVE_SPEED);
       if (s.radius >= WAVE_REACH) s.phase = "done";
     }
-    if (s.phase === "sleeping") {
-      s.radius = Math.max(0, s.radius - 2 * WAVE_SPEED * dt);
-      if (s.radius <= 0) {
-        s.phase = "idle";
-        desk.levers.forEach((_, i) => desk.setLever(i, restLevers[i]));
-      }
-    }
-    if (checking && s.phase === "done" && !inside(target) && target.z > R3.vestibule.z0 + 1.2) sleep();
     reveal.value.w = s.radius;
     for (const l of lamps) setLamp(l, l.rest || s.radius > l.distance);
   };
   const unlocked = () => !checking || sequence.phase === "done";
-  const updateDoors = (target) => {
-    for (const d of doors) {
-      const distance = Math.hypot(target.x - d.x, target.z - d.z);
-      const locked = d.role === "iris" ? checking && inside(target) && !unlocked() : !unlocked();
-      if (distance < 2.4 && !locked && !d.opening) {
-        d.door.open();
-        d.opening = true;
-      } else if ((distance > 3.6 || locked) && d.opening) {
-        d.door.close();
-        d.opening = false;
+  return {
+    ...base,
+    hooks,
+    update(target, dt, elapsed) {
+      time = elapsed;
+      updateSequence(target);
+      for (const d of doors) {
+        const allowed = unlocked() || d.role === "iris" && target.z > 4.6;
+        animateDoor(d.door, allowed && Math.hypot(target.x - d.x, target.z - d.z) < 2.4, dt);
       }
+      kit.update();
     }
   };
-  const passage = { minX: -sill.width / 2 + 0.25, maxX: sill.width / 2 - 0.25, minZ: 5.4, maxZ: 6.6 };
-  const northPassage = { minX: -0.5, maxX: 0.5, minZ: -0.7, maxZ: 0.7 };
-  const eastPassage = { minX: ARCHIVES.x1 - 0.7, maxX: ARCHIVES.x1 + 0.7, minZ: -7.5, maxZ: -6.5 };
-  const inRect = (x, z, b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
-  const walkable = (x, z) => Boolean(roomAt(x, z)) || !iris.door.blocking && inRect(x, z, passage) || !north.door.blocking && inRect(x, z, northPassage) || !east.door.blocking && inRect(x, z, eastPassage) || gallery.walkable(x, z) || !!wingAt(x, z);
+}
+function animateDoor(door, near, dt) {
+  if (door.openness !== Number(near))
+    door.setOpen(THREE73.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt * (door.opening.width > 2 ? 1 : 4), 0, 1));
+}
+var extensions = wings.map(wingPlan);
+var studies = [
+  { id: "key", z: -30, x0: 10.4, half: 4 },
+  { id: "cassette", z: -42, x0: 11.4, half: 3 }
+];
+var rects = Object.entries({ ...ROOMS, corridor: CORRIDOR, gallery: GALLERY });
+function zoneAt(x, z) {
+  for (const [id, r] of rects) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return id;
+  for (const study of studies)
+    if (x >= study.x0 && x < 18.7 && Math.abs(z - study.z) < study.half && (x <= 18.4 || Math.abs(z - study.z) < 0.7))
+      return study.id;
+  if (Math.hypot(x - 21, z + 75) <= 7 || z < -68 && z > -69 && Math.abs(x - 21) < 1.4) return "rotunda";
+  for (const e of extensions) if (e.contains(x, z)) return e.ray && e.localZ(x, z) > e.d ? "link-" + e.id : e.id;
+  return null;
+}
+function makeCeiling(seed, r, hookSet, key) {
+  const ceilingKit = new InteriorKit();
+  ceilingKit.model(
+    "vault",
+    coffered_vault_exports,
+    { seed: seed + 80 + key, display: "ceiling", hook: "none" },
+    { castShadow: false }
+  );
+  ceilingKit.model(
+    "vault-hook",
+    coffered_vault_exports,
+    { seed: seed + 81 + key, display: "ceiling", hook: "hook" },
+    { castShadow: false }
+  );
+  for (let x = r.x0 + 1; x < r.x1; x += 2) {
+    for (let z = r.z0 + 1; z < r.z1; z += 2)
+      ceilingKit.place(hookSet.has(`${x},${z}`) ? "vault-hook" : "vault", x, z, 0, r.h);
+  }
+  ceilingKit.build();
+  ceilingKit.group.visible = false;
+  return ceilingKit;
+}
+function buildZone(context) {
+  const { id, seed, counts, colliders } = context;
+  const r = ROOMS[id];
+  const study = studies.find((s) => s.id === id);
+  if (!r && !study) {
+    const wing = extensions.find((e) => e.id === id || "link-" + e.id === id);
+    if (wing) return buildWing(wing, { ...context, link: id !== wing.id });
+    return { ...buildGallery(context), h: { corridor: CORRIDOR, gallery: GALLERY, rotunda: ROTUNDA }[id].h };
+  }
+  const entry = id === "sas" || id === "vestibule";
+  const part = entry ? buildEntrance(context) : study ? buildStudy({ ...context, z: study.z, seed: seed + (id === "key" ? 0 : 41) }) : id === "archives" ? buildArchives(context) : buildAtelier(context);
+  const roof = r && makeCeiling(seed, r, part.hooks, id === "archives" ? 10 : id === "atelier" ? 20 : 0);
+  const gates = [];
+  let back;
+  if (!entry) {
+    const x = study ? 18.7 : id === "archives" ? 0 : 15, z = study ? study.z : id === "archives" ? 0 : -7;
+    back = create5({
+      model: study ? "study" : "standard",
+      number: id === "key" ? 1 : 2,
+      seed,
+      height: study ? 4 : id === "archives" ? 5 : 7,
+      state: "closed"
+    });
+    back.position.set(x, 0, z);
+    back.rotation.y = study ? HALF_PI4 : id === "archives" ? 0 : -HALF_PI4;
+    cutObject(back);
+    part.group.add(back);
+    counts.doors++;
+    const door = back.userData.door;
+    colliders.add(x, z, id === "archives" ? 1 : 0.3, id === "archives" ? 0.3 : 1, () => door.blocking);
+    gates.push({ door, x, z });
+    if (!study) {
+      const opening = door.opening.width / 2;
+      for (const sign of [-1, 1]) {
+        const offset = sign * (1 + opening) / 2, half2 = (1 - opening) / 2;
+        if (id === "archives") colliders.add(x + offset, z, half2, 0.3);
+        else colliders.add(x, z + offset, 0.3, half2);
+      }
+    }
+    if (part.eastObject) gates.push({ door: part.east, x: 15, z: -7 });
+  }
+  return {
+    ...part,
+    ceiling: roof ? roof.group : part.ceiling,
+    h: r?.h ?? part.h,
+    update(target, dt, time) {
+      if (entry) part.update(target, dt, time);
+      else {
+        for (const g of gates) animateDoor(g.door, Math.hypot(target.x - g.x, target.z - g.z) < 2.4, dt);
+        part.update(time);
+      }
+    },
+    dispose() {
+      if (back) disposeObject(back);
+      roof?.dispose();
+      part.dispose();
+    }
+  };
+}
+function createAncientComplex({ seed = 1, state = "check", diorama = false } = {}) {
+  seed = THREE73.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
+  if (!(state in SAS_STATES)) state = "check";
+  const group = new THREE73.Group();
+  const bounds2 = { minX: -16, maxX: 55, minZ: -122, maxZ: 11 };
+  const story = createStudySequence();
+  const sequence = {
+    phase: state === "check" ? "idle" : "done",
+    start: 0,
+    lever: 0,
+    radius: state === "awake" ? WAVE_REACH : 0
+  };
+  const first = new THREE73.Vector3(0, 0, 4.2);
+  const last = first.clone();
+  const focus = new THREE73.Vector3();
+  let current, time = 0, thirdPerson = false, daylight = null;
+  if (!diorama) {
+    daylight = createDaylight({ azimuth: THREE73.MathUtils.degToRad(160), elevation: THREE73.MathUtils.degToRad(62) });
+    daylight.setSun(THREE73.MathUtils.degToRad(160), THREE73.MathUtils.degToRad(62));
+    group.add(daylight.light, daylight.light.target);
+  }
+  const unlocked = () => sequence.phase === "done";
   const route = [
-    { x: 0.4, z: 8.7 },
-    { x: 0, z: 7.6, pass: true },
-    { x: 0, z: 4.6, pass: true, gate: () => !iris.door.blocking, wait: [0, 7.7] },
     { x: 0, z: 2, pass: true },
     { x: -3.3, z: 2.6, pass: true },
     { x: -3.35, z: 2.6 },
@@ -20596,16 +20781,10 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     { x: -0.3, z: 1.8, pass: true, gate: () => unlocked(), wait: [-3.35, 2.6] },
     { x: 0, z: 1.7 },
     // devant la porte nord, qui s'ouvre
-    { x: 0, z: 0.3, pass: true, gate: () => !north.door.blocking, wait: [0, 1.7] },
-    ...archivesTour(),
-    { x: 0, z: -0.3, pass: true, gate: () => !north.door.blocking, wait: [0, -1.6] },
-    { x: 0, z: 2, pass: true },
-    { x: 0, z: 4.8, pass: true },
-    { x: 0, z: 7.4, pass: true, gate: () => !iris.door.blocking, wait: [0, 4.6] }
+    { x: 0, z: -1.6, pass: true }
   ];
-  const startStep = startRoom === "sas" ? null : startRoom;
-  let routeIndex = startStep ? Math.max(0, route.findIndex((step) => step[startStep])) : 0;
-  function archivesTour() {
+  let routeIndex = 0, planned = false;
+  function archivesTour(archives) {
     const st = archives.stair;
     const at = archives.stairAt;
     const c = Math.cos(at.rotY), sn = Math.sin(at.rotY);
@@ -20614,9 +20793,14 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       return { x: at.x + c * lx + sn * lz, z: at.z - sn * lx + c * lz, pass: true, ...extra };
     };
     const step = st.treads[1].a0 - st.treads[0].a0;
-    const enter = st.landing.a0 - 2 * step;
+    const enter2 = st.landing.a0 - 2 * step;
     const tight = { reach: 0.25 };
-    const below = [point(1.75, enter), point(0.66, enter, tight), point(0.66, st.landing.a0 + 0.2, tight), point(0.66, st.landing.a1 - 0.15, tight)];
+    const below = [
+      point(1.75, enter2),
+      point(0.66, enter2, tight),
+      point(0.66, st.landing.a0 + 0.2, tight),
+      point(0.66, st.landing.a1 - 0.15, tight)
+    ];
     const up = st.treads.map((tr) => point(0.66, (tr.a0 + tr.a1) / 2, tight));
     const landing = [point(0.66, 0, tight), point(1.6, 0, tight)];
     const m = archives.mezzanine;
@@ -20663,7 +20847,7 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
     ];
     return [
       ...toDoor,
-      { x: 16, z: -7, pass: true, gate: () => !east.door.blocking, wait: [14.2, -7], atelier: true },
+      { x: 16, z: -7, pass: true, wait: [14.2, -7], atelier: true },
       { x: 19.4, z: -7.6 },
       // face au four et à l'enclume
       { x: 20.2, z: -6.3, pass: true },
@@ -20685,248 +20869,218 @@ function createAncientComplex({ seed = 1, room = "sas", state = "check", diorama
       { x: 19.6, z: -3.6, pass: true },
       { x: 19.3, z: -5.8, pass: true },
       { x: 16, z: -7, pass: true },
-      { x: 13.4, z: -6.9, pass: true, gate: () => !east.door.blocking, wait: [15.8, -7] },
+      { x: 13.4, z: -6.9, pass: true, wait: [15.8, -7] },
       ...toDoor.slice(0, -1).reverse(),
       { x: 3.6, z: -5, pass: true }
     ];
   }
   function galleryTour() {
-    const steps = gallery.tour();
-    const rot = steps.findIndex((step) => step.z < GALLERY.z0 - 1);
-    steps[rot].rotunda = true;
+    const steps = hallTour();
     for (const e of extensions.slice().reverse()) {
       const start = e.ray ? { x: ROTUNDA.x, z: ROTUNDA.z } : { x: 21, z: e.z };
       const i = steps.findIndex((p) => p.z <= start.z);
-      const stop = { x: e.spawn.x, z: e.spawn.z, [e.id]: true };
+      const stop = { x: e.spawn.x, z: e.spawn.z };
       steps.splice(i, 0, start, stop, start);
     }
     return steps;
   }
-  const SPAWNS = {
-    key: new THREE73.Vector3(17, 0, -30),
-    cassette: new THREE73.Vector3(17, 0, -42),
-    sas: new THREE73.Vector3(0, 0, 8.6),
-    archives: new THREE73.Vector3(0, 0, -1.6),
-    atelier: new THREE73.Vector3(17.6, 0, -7),
-    gallery: new THREE73.Vector3(21, 0, -21),
-    rotunda: new THREE73.Vector3(21, 0, -70.5)
-  };
-  const startWing = extensions.find((e) => e.id === startRoom);
-  const first = startWing?.spawn ?? SPAWNS[startRoom];
-  const CENTERS = {
-    key: new THREE73.Vector3(14.4, 0, -30),
-    cassette: new THREE73.Vector3(14.9, 0, -42),
-    sas: new THREE73.Vector3(0, 0, 5),
-    archives: new THREE73.Vector3(6, 0, -6),
-    atelier: new THREE73.Vector3(21, 0, -7),
-    gallery: new THREE73.Vector3(21, 0, -26),
-    rotunda: new THREE73.Vector3(ROTUNDA.x, 0, ROTUNDA.z)
-  };
+  function enter(id, player) {
+    if (!id || current?.id === id) return;
+    last.copy(player);
+    release();
+    const colliders = new BoxColliders(), walk = new WalkSurfaces({ stepUp: STEP_UP }), sources = [];
+    const counts = { rooms: 1, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
+    let halos, dust;
+    const part = buildZone({
+      id,
+      seed,
+      state,
+      story,
+      counts,
+      colliders,
+      walk,
+      sources,
+      sequence,
+      cutObject,
+      refresh() {
+        halos?.refresh();
+        dust?.refresh();
+      }
+    });
+    const root = new THREE73.Group();
+    root.name = id;
+    root.add(part.group, part.ceiling);
+    group.add(root);
+    part.ceiling.visible = thirdPerson;
+    if (!diorama && sources.length) {
+      halos = createHaloPool(sources);
+      dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
+      root.add(dust.mesh);
+    }
+    current = { id, root, part, counts, colliders, walk, dust, halos };
+    if (id === "archives" && !planned) {
+      route.push(...archivesTour(part), { x: 0, z: 2, pass: true }, { x: 0, z: 4.2, pass: true });
+      planned = true;
+    }
+    story.visit(id);
+    part.update(player, 1, time);
+  }
+  function release() {
+    if (!current) return;
+    group.remove(current.root);
+    current.halos?.dispose();
+    current.dust?.dispose();
+    current.part.dispose();
+    story.detach();
+    current = null;
+  }
+  enter("sas", first);
   return {
     group,
     seed,
-    room,
     state,
-    size: room,
-    meters: COMPLEX_ROOMS[room].meters,
     bounds: bounds2,
-    center: startWing?.point(0, 0) ?? CENTERS[startRoom],
     story,
+    sequence,
     spawn: first,
-    counts,
-    rooms,
+    spawnHeading: Math.PI,
     interior: true,
-    /** Face au nord au départ (la Porte-Iris, les Archives, la Galerie, la Rotonde) ; dans l'Atelier, face à l'est. */
-    spawnHeading: startWing ? startWing.heading : studyAt(first.x, first.z) ? -HALF_PI4 : startRoom === "atelier" ? HALF_PI4 : Math.PI,
+    center: new THREE73.Vector3(0, 0, 3),
+    meters: 10,
+    get room() {
+      return current.id;
+    },
+    get counts() {
+      return current.counts;
+    },
     /** On ne recule pas jusqu'à voir le vide autour des pièces, ni ne se couche au ras du sol. */
     viewLimits: { minZoom: 0.8, minElevation: THREE73.MathUtils.degToRad(22) },
     /** Brume : un voile sombre tramé au fond de la pièce (isométrique : compté depuis le point regardé). */
     fog: { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
-    /** État de la vérification (lecture, captures). */
-    sequence,
-    /**
-     * Hauteur du sol sous (x, z) : la plus haute surface de marche qu'on atteint d'un pas depuis la hauteur `y`
-     * (le seuil de l'Iris : 0,20 m) ; sans `y`, depuis le sol.
-     */
     heightAt(x, z, y = 0) {
       let h = 0;
-      for (const s of surfaces) {
-        if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && s.top <= y + STEP_UP) h = Math.max(h, s.top);
-      }
-      return walk.heightAt(x, z, y, h);
+      for (const s of current.part.surfaces ?? []) if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ) h = s.top;
+      return current.walk.heightAt(x, z, y, h);
     },
-    /** Hauteur du plafond (la caméra à la 3e personne reste dessous). */
     ceilingAt(x, z) {
-      return wingAt(x, z)?.clearance(x, z) ?? studyAt(x, z)?.h ?? roomAt(x, z)?.h ?? gallery.ceilingAt(x, z) ?? Math.min(R3.sas.h, R3.vestibule.h);
+      return current.part.clearance?.(x, z) ?? current.part.h;
     },
-    /** Vue à la 3e personne : le plafond se ferme au-dessus de la tête. */
     setThirdPerson(value) {
       thirdPerson = value;
-      for (const zone of Object.values(zones)) zone.ceiling.visible = value && zone.visible;
+      current.part.ceiling.visible = value;
     },
-    /**
-     * Murs, piliers, meubles, portes fermées, garde-corps et marches selon l'étage (`y` : hauteur des pieds) ; pas de
-     * chute par-dessus un bord ; et on ne sort pas des pièces.
-     */
-    collide(position, radius, y) {
+    collide(p, radius, y, probe2 = false) {
+      if (probe2) {
+        current.walk.forget(p);
+        current.colliders.collide(p, radius, 0);
+        current.walk.collide(p, radius, 0, (x, z, h) => this.heightAt(x, z, h));
+        if (zoneAt(p.x, p.z) !== current.id) {
+          p.x = last.x;
+          p.z = last.z;
+        }
+        return;
+      }
       if (y === void 0) {
-        walk.forget(position);
+        enter(zoneAt(p.x, p.z), p);
+        current.walk.forget(p);
         y = 0;
       }
-      colliders.collide(position, radius, y);
-      walk.collide(position, radius, y, (x, z, yy) => this.heightAt(x, z, yy));
-      if (walkable(position.x, position.z)) return;
-      let best = null, bestDistance = Infinity;
-      for (const r of allRooms) {
-        const x = THREE73.MathUtils.clamp(position.x, r.x0 + 0.35, r.x1 - 0.35);
-        const z = THREE73.MathUtils.clamp(position.z, r.z0 + 0.35, r.z1 - 0.35);
-        const d = Math.hypot(x - position.x, z - position.z);
-        if (d < bestDistance) [best, bestDistance] = [[x, z], d];
+      current.colliders.collide(p, radius, y);
+      current.walk.collide(p, radius, y, (x, z, h) => this.heightAt(x, z, h));
+      const next = zoneAt(p.x, p.z);
+      if (!next) {
+        p.x = last.x;
+        p.z = last.z;
+      } else {
+        last.copy(p);
+        enter(next, p);
       }
-      const near2 = gallery.nearest(position.x, position.z);
-      if (near2[2] < bestDistance) best = near2;
-      position.x = best[0];
-      position.z = best[1];
     },
     strollTarget() {
-      for (let guard = 0; guard < route.length; guard++) {
-        const step = route[routeIndex];
-        if (step.gate && !step.gate()) return { x: step.wait[0], z: step.wait[1] };
-        routeIndex = (routeIndex + 1) % route.length;
-        return { x: step.x, z: step.z, pass: Boolean(step.pass), reach: step.reach };
-      }
-      return { x: first.x, z: first.z };
+      if (routeIndex >= route.length) routeIndex = 0;
+      const step = route[routeIndex];
+      if (step.gate && !step.gate()) return { x: step.wait[0], z: step.wait[1] };
+      routeIndex++;
+      return step;
     },
     setMood() {
     },
-    update({ camera, target, dt, viewRadius, shadows }) {
+    update({ camera, target, player = target, dt = 0, viewRadius = 15, shadows }) {
       time += dt;
-      updateSequence(target, dt);
-      updateDoors(target);
-      archives.update(time);
-      atelier.update(time);
-      gallery.update(target, dt);
-      const study = studyAt(target.x, target.z);
-      for (const s of studies) if (s.group.visible) s.update(time);
-      kit.update();
-      const g = gallery.where(target.x, target.z);
-      const wing = wingAt(target.x, target.z);
-      for (const e of extensions) e.update(target, dt);
-      story.visit(wing?.id ?? study?.id);
-      const inNorth = !!wing || !!study || g.corridor || g.gallery || g.rotunda;
-      const inAtelier = target.x > ARCHIVES.x1 && !inNorth;
-      const northSide = target.z < R3.sas.z0;
-      const inArchives = northSide && !inAtelier && !inNorth;
-      const nearNorth = !north.door.blocking && Math.hypot(target.x - north.x, target.z - north.z) < (thirdPerson ? 3 : 1.15);
-      const nearEast = !east.door.blocking && Math.hypot(target.x - east.x, target.z - east.z) < (thirdPerson ? 3 : 1.15);
-      const on = {
-        sas: !northSide && !inAtelier || nearNorth,
-        archives: inArchives || nearNorth || nearEast,
-        atelier: inAtelier || nearEast || g.corridor && target.z > -16,
-        // De la baie nord de l'Atelier, on voit le couloir ; la Galerie, du couloir et près de la porte sud de la
-        // Rotonde (toujours ouverte) ; la Rotonde, du bout de la Galerie.
-        corridor: g.corridor || g.gallery && target.z > -32 || inAtelier && target.z < -8.4 && Math.abs(target.x - ROTUNDA.x) < 3.5,
-        key: study?.id === "key" || thirdPerson && g.gallery && Math.abs(target.z + 30) < 1.8 && target.x < 21.3,
-        cassette: study?.id === "cassette" || thirdPerson && g.gallery && Math.abs(target.z + 42) < 1.8 && target.x < 21.3,
-        gallery: !!study && thirdPerson && target.x > 16.2 || g.corridor || g.gallery || g.rotunda && target.z > ROTUNDA.z + 3.5,
-        rotunda: g.rotunda || g.gallery && target.z < -60
-      };
-      for (const e of extensions) {
-        const near2 = e.near(target.x, target.z);
-        on[e.id] = wing === e || near2 && thirdPerson;
-        if (near2 && wing === e && (thirdPerson || !e.ray && Math.abs(target.x - 21) < 3.05))
-          on[e.ray ? "rotunda" : "gallery"] = true;
-      }
-      if (Object.keys(zones).some((id) => zones[id].visible !== on[id])) showZones(on);
-      const cut = sharedUniforms.uCutAway.value;
-      const options = sharedUniforms.uCutOptions.value;
-      const southVisible = northSide && !(options.x && cut.w > 0.3 && cut.y + options.y < ARCHIVES.z1 - 1.1);
-      if (southVisible !== southShown) archives.setSouthWall(southShown = southVisible);
-      if (inAtelier !== westShown) atelier.setWestWall(westShown = inAtelier);
-      if (ceiling.group.visible && camera) {
-        camera.getWorldDirection(_focus);
-        _focus.y = 0;
-        _focus.normalize().multiplyScalar(4).add(target);
-      } else {
-        _focus.copy(target);
-      }
-      halos?.update(_focus, time, camera);
-      dust?.update(_focus, camera);
+      enter(zoneAt(player.x, player.z), player);
+      current.part.update(player, dt, time);
+      story.update();
+      if (thirdPerson && camera) {
+        camera.getWorldDirection(focus);
+        focus.y = 0;
+        focus.normalize().multiplyScalar(4).add(target);
+      } else focus.copy(target);
+      current.halos?.update(focus, time, camera);
+      current.dust?.update(focus, camera);
       if (shadows && daylight) daylight.update(target, Math.min(viewRadius + 6, 30));
     },
     stats() {
-      const parts = [kit.stats(), archives.stats(), atelier.stats(), gallery.stats(), ...allStudies.map((s) => s.stats())];
-      const sum = (k) => parts.reduce((t, p) => t + p[k], 0);
-      return { meshes: sum("meshes"), triangles: sum("triangles"), models: sum("models"), fraction: 1 };
+      return { ...current.part.stats(), fraction: 1 };
     },
     dispose() {
-      halos?.dispose();
-      dust?.dispose();
+      release();
       daylight?.dispose();
-      kit.dispose();
-      ceiling.dispose();
-      archives.dispose();
-      archivesCeiling.dispose();
-      atelier.dispose();
-      atelierCeiling.dispose();
-      gallery.dispose();
-      for (const s of allStudies) s.dispose();
-      for (const object of objects) {
-        object.traverse((child) => {
-          child.geometry?.dispose();
-          child.material?.userData?.depthMaterial?.dispose();
-          child.material?.dispose?.();
-        });
-      }
       group.clear();
     }
   };
 }
-function createStudySequence(room) {
-  const roomDemo = room === "oracle";
-  const keys = /* @__PURE__ */ new Set(), inserted = /* @__PURE__ */ new Set();
+function createStudySequence() {
+  const keys = /* @__PURE__ */ new Set(), inserted = /* @__PURE__ */ new Set(), times = /* @__PURE__ */ new Map();
   const now = () => sharedUniforms.uTime.value;
-  let opening = Infinity, previous;
+  let wake = Infinity, alignment = Infinity;
   return {
-    locks: [],
-    steles: [],
     keys,
     inserted,
+    locks: [],
+    steles: [],
+    detach() {
+      this.locks = [];
+      this.steles = [];
+      this.gate = this.circle = this.tower = null;
+    },
     get opened() {
-      return now() >= opening;
+      return now() >= alignment + 9.5;
     },
     collect(n) {
       if ([1, 2, 3].includes(n)) keys.add(n);
     },
     insert(n, t = now()) {
       if (!keys.has(n) || inserted.has(n)) return false;
-      const slot = this.locks[n - 1];
-      slot.lock.insert(n, t);
-      slot.at = t;
       inserted.add(n);
+      times.set(n, t);
       if (inserted.size === 3) {
-        this.tower.awaken(t + 1.1);
-        this.align(t + 7.1);
+        wake = t + 1.1;
+        alignment = t + 7.1;
       }
       return true;
     },
     align(t = now()) {
+      alignment = t;
       this.steles.forEach((s, i) => s.align(t + 0.5 * i));
-      this.circle.align(t + 3.5);
-      this.gate.open(t + 6.5);
-      opening = t + 9.5;
+      this.circle?.align(t + 3.5);
+      this.gate?.open(t + 6.5);
+    },
+    update() {
+      for (const slot of this.locks) slot.key.visible = now() >= slot.at;
     },
     visit(id) {
-      for (const slot of this.locks) slot.key.visible = now() >= slot.at;
-      if (previous === id) return;
-      previous = id;
-      const n = ["key", "cassette", "prism"].indexOf(id) + 1;
-      if (n) this.collect(n);
-      if (id === "oracle" && inserted.size < 3) {
-        if (roomDemo) for (let i = 1; i <= 3; i++) this.collect(i);
-        for (let i = 1; i <= 3; i++) this.insert(i, now() + (i - 1) * 1.4);
+      this.collect(["key", "cassette", "prism"].indexOf(id) + 1);
+      if (id === "oracle") {
+        for (let n = 1; n <= 3; n++) this.insert(n, now() + (n - 1) * 1.4);
+        for (const [n, t] of times) {
+          const slot = this.locks[n - 1];
+          slot.lock.insert(n, t);
+          slot.at = t;
+        }
+        if (Number.isFinite(wake)) this.tower.awaken(wake);
       }
-      if (id === "gate" && room === "gate" && opening === Infinity) this.align();
+      if (id === "gate" && Number.isFinite(alignment)) this.align(alignment);
+      this.update();
     }
   };
 }
@@ -20934,7 +21088,6 @@ function createStudySequence(room) {
 // src/assets/worlds/interiors/ancient-complex.js
 var params65 = {
   seed: seedParam("Usure et variantes des dalles (trappe, fissure), place de la niche, leviers, lampe de veille, contenu de la malle."),
-  room: choiceParam("Pi\xE8ce", Object.fromEntries(Object.entries(COMPLEX_ROOMS).map(([id, r]) => [id, r.label])), "La pi\xE8ce montr\xE9e (et celle o\xF9 l'on commence la visite) : le Sas, les Archives, l'Atelier, la Grande Galerie la Rotonde et les dix salles d\u2019\xE9tude."),
   state: choiceParam("\xC9tat du Sas", SAS_STATES, "V\xE9rification (on entre, l'Iris se scelle, le pupitre v\xE9rifie et la lueur gagne tout le Sas), \xE9veill\xE9 (tout allum\xE9) ou endormi (glyphes \xE9teints, une lampe sur deux).", "awake")
 };
 var meta101 = {
@@ -20995,29 +21148,23 @@ var meta101 = {
     "procedural"
   ],
   biomes: ["interior"],
-  version: 7,
+  version: 8,
   added: "2026-11-18",
   units: "1 unit\xE9 = 1 m\xE8tre ; sol en y = 0 (dessus des dalles) ; x vers l'est, z vers le sud ; le Sas de z = 0 \xE0 6, le vestibule de z = 6 \xE0 10, les Archives de z = \u221212 \xE0 0 (x de \u22123 \xE0 15), mezzanine \xE0 3,4 m ; l'Atelier de x = 15 \xE0 27 (z de \u221212 \xE0 \u22122) ; le couloir et la Galerie de z = \u221212 \xE0 \u221268 (x de 19 \xE0 23), la Rotonde centr\xE9e en (21, \u221275)",
-  footprint: { radius: 126, height: 15 },
+  footprint: { radius: 6, height: 5 },
   animated: ["door", "glow"],
   pedestal: false,
   composite: true,
   experience: "explorer",
   params: params65,
   variants: [
-    ...Object.entries(SAS_STATES).map(([id, s]) => ({ id, name: `Le Sas : ${s.label.toLowerCase()}`, params: { state: id } })),
-    { id: "archives", name: "Les Archives", params: { room: "archives" } },
-    { id: "atelier", name: "L'Atelier", params: { room: "atelier" } },
-    { id: "gallery", name: "La Grande Galerie", params: { room: "gallery" } },
-    { id: "key", name: "La Clef-Disque", params: { room: "key" } },
-    { id: "cassette", name: "La Cassette-Ma\xEEtre", params: { room: "cassette" } },
-    ...wings.map(({ id }) => ({ id, name: COMPLEX_ROOMS[id].label, params: { room: id } })),
-    { id: "rotunda", name: "La Rotonde", params: { room: "rotunda" } }
+    ...Object.entries(SAS_STATES).map(([id, s]) => ({ id, name: `Le Sas : ${s.label.toLowerCase()}`, params: { state: id } }))
   ]
 };
 function create101(given = {}) {
   const p = resolveParams(meta101.params, given);
   const world = createAncientComplex({ ...p, diorama: true });
+  world.group.position.z = -world.center.z;
   world.group.userData.asset = { id: meta101.id, params: p, counts: world.counts };
   world.group.userData.world = world;
   return world.group;

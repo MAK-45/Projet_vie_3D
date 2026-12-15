@@ -24,7 +24,7 @@ Légende des états : ⬜ à faire · 🔄 en cours · 👀 fait, à valider par
 
 - **Dernière mise à jour** le 2026-12-15.
 - **Étape actuelle** — Lots 0 à 27 réalisés. Validation globale donnée en amont pour les lots 16 à 27.
-- **Visite** — Les dix salles sont reliées au monde. Voir [le parcours, les contrôles et les adaptations](VISITE.md).
+- **Visite** — Départ dans le Sas, dix salles reliées par les portes et couloirs. Une seule zone est construite à la fois dans les deux vues. Le monde d’essai et le choix de la salle de départ ont été retirés. Voir [le parcours, les contrôles et les adaptations](VISITE.md).
 - **À vérifier sur matériel réel** — Cadence sur téléphone et transitions entre pièces. Les mesures de rendu portent sur quinze vues fixes.
 
 ## Les lots

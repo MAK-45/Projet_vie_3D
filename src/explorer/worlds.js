@@ -3,7 +3,6 @@
 // est intérieur (pas de pluie, de vent ni de papillons ; vue en coupe ; fond sombre).
 
 import { COMPLEX_ROOMS, createAncientComplex, SAS_STATES } from "../worlds/ancient-complex.js";
-import { createComplexTest, COMPLEX_TEST_SIZES } from "../worlds/complex-test.js";
 import { createSummerMeadow, MEADOW_EXTENTS } from "../worlds/summer-meadow.js";
 
 const numberFormat = new Intl.NumberFormat("fr-FR");
@@ -45,51 +44,20 @@ export const WORLD_PROFILES = {
     title: "Le Complexe",
     storageKey: "pv3d-ancient-complex",
     loading: "Assemblage du Complexe…",
-    // Le réglage « Taille » de l'explorateur choisit la pièce (`room`).
-    create: (settings) => createAncientComplex({ ...settings, room: settings.size }),
-    sizes: COMPLEX_ROOMS,
+    create: createAncientComplex,
     amounts: [],
     /** Choix propres au monde : nom du réglage, titre, options, note. */
     choices: [
       ["state", "État du Sas", SAS_STATES,
         "Vérification : l'Iris se scelle derrière soi ; devant le pupitre, la lueur gagne le Sas et la porte nord s'ouvre."],
     ],
-    defaults: { seed: 1, size: "sas", state: "check", moment: "night", character: "mannequin" },
+    defaults: { seed: 1, state: "check", moment: "night", character: "mannequin" },
     interior: true,
     moment: "night",
     describe(world, settings) {
-      const c = world.counts;
       return {
-        summary: `graine ${settings.seed} · ${COMPLEX_ROOMS[world.room].label}`,
-        note:
-          `Sas 10 × 6 × 5 m, son vestibule, Archives 18 × 12 × 7 m (mezzanine à 3,4 m, escalier à vis), Atelier, ` +
-          `Grande Galerie 48 m, dix salles d’étude, Rotonde Ø 14 m · ` +
-          `${c.slabs} dalles · ${c.walls} modules de mur · ${c.doors} portes · ${c.furniture} meubles et machines · ` +
-          `${c.lamps} lampes. Visiter les salles 1, 2 et 3 puis l’Oracle pour ouvrir la Porte. Démonstration directe en salle 8 ou 10.`,
-      };
-    },
-  },
-  "worlds/interiors/complex-test": {
-    title: "Complexe (essai)",
-    storageKey: "pv3d-complex-test",
-    loading: "Assemblage du Complexe…",
-    create: createComplexTest,
-    sizes: COMPLEX_TEST_SIZES,
-    amounts: [
-      ["furniture", "Mobilier", 0, 2, 0.5],
-      ["lamps", "Lampes", 0, 2, 0.5],
-    ],
-    defaults: { seed: 1, size: "full", furniture: 1, lamps: 1, moment: "night" },
-    interior: true,
-    /** Lieu clos : toujours la nuit (seules les lampes éclairent) ; le réglage « Moment » est masqué. */
-    moment: "night",
-    describe(world, settings) {
-      const c = world.counts;
-      return {
-        summary: `graine ${settings.seed} · ${c.rooms} pièces`,
-        note:
-          `${c.rooms} pièces · ${c.slabs} dalles · ${c.walls} modules de mur · ${c.doors} portes · ${c.furniture} meubles et machines · ` +
-          `${c.lamps} lampes. Les murs entre le personnage et la caméra disparaissent ; les portes s'ouvrent à son approche.`,
+        summary: `graine ${settings.seed} · ${COMPLEX_ROOMS[world.room]?.label ?? "Couloir"}`,
+        note: world.room === "sas" && settings.state === "check" ? "Approchez du pupitre contre le mur ouest pour ouvrir la porte nord." : "Franchissez les portes pour poursuivre la visite.",
       };
     },
   },

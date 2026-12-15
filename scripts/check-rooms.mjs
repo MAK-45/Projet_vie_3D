@@ -78,9 +78,18 @@ try {
     assert.equal(p.y, 0.9);
   }
   // Hauteurs et dégagements aux deux escaliers droits et aux paliers.
-  world.group.updateMatrixWorld(true);
+  function loadRoom(label) {
+    const { id, ray, side, z, depth } = wings.find((w) => w.label === label);
+    const angle = ray ? Math.PI + (ray * Math.PI) / 3 : (side * Math.PI) / 2;
+    const r = (ray ? 19 : 2.6) + depth / 2;
+    const pos = p.clone().set(21 - Math.sin(angle) * r, 0, ray ? -75 - Math.cos(angle) * r : z);
+    world.update({ target: pos, dt: 0 });
+    assert.equal(world.room, id);
+    world.group.updateMatrixWorld(true);
+    return world.group.getObjectByName(label);
+  }
   for (const room of ["L’Éveil", "La Porte des Étoiles"]) {
-    const root = world.group.getObjectByName(room);
+    const root = loadRoom(room);
     const stair = root.children[0].children.find((o) => o.userData.stair && o.userData.stair.height > 2);
     const { height, foot, top } = stair.userData.stair;
     for (const radius of [0.3, 0.45]) {
@@ -100,7 +109,7 @@ try {
       assert.equal(pos.y, height);
     }
   }
-  const heart = world.group.getObjectByName("Le Cœur");
+  const heart = loadRoom("Le Cœur");
   for (const radius of [0.3, 0.45]) {
     const pos = heart.localToWorld(p.clone().set(0, 0, -5.62));
     world.collide(pos, radius);
@@ -116,7 +125,7 @@ try {
     assert.equal(pos.y, 2);
   }
   for (const room of ["L’Arbre de Mémoire", "Le Cœur"]) {
-    const root = world.group.getObjectByName(room);
+    const root = loadRoom(room);
     const stair = root.children[0].children.find((o) => o.userData.stair && o.userData.stair.height > 2);
     const { treads, height } = stair.userData.stair;
     for (const radius of [0.3, 0.45]) {
