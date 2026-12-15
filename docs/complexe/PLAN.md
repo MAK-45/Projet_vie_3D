@@ -284,7 +284,7 @@ Monde : couloir Atelier → Galerie (48 m, 12 travées) → Rotonde ; portes des
 
 | Module | Fiches |
 |---|---|
-| `props/artifacts/hex-star-gate` ★ | E10-A1 (l'arche et sa membrane, séquence commune avec stèles et cercle) |
+| `props/magic/star-portal` ★ | E10-A1 (l’anneau et son vortex, séquence commune avec stèles et cercle) |
 
 ### Lot 27 — Finitions
 

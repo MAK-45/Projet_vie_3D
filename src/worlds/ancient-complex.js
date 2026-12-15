@@ -1051,6 +1051,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
 
 // Seuls les temps et les clefs sont conservés. Les références aux objets 3D sont retirées à chaque sortie.
 function createStudySequence() {
+  const openingDuration = 9.5;
   const keys = new Set(),
     inserted = new Set(),
     times = new Map();
@@ -1068,7 +1069,7 @@ function createStudySequence() {
       this.gate = this.circle = this.tower = null;
     },
     get opened() {
-      return now() >= alignment + 9.5;
+      return now() >= alignment + openingDuration;
     },
     collect(n) {
       if ([1, 2, 3].includes(n)) keys.add(n);
@@ -1087,7 +1088,7 @@ function createStudySequence() {
       alignment = t;
       this.steles.forEach((s, i) => s.align(t + 0.5 * i));
       this.circle?.align(t + 3.5);
-      this.gate?.open(t + 6.5);
+      this.gate?.open(t, openingDuration);
     },
     update() {
       for (const slot of this.locks) slot.key.visible = now() >= slot.at;

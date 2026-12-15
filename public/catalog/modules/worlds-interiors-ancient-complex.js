@@ -1368,6 +1368,21 @@ var MOSSES = {
 };
 GROUNDS.clay = { label: "Argile", ramp: ["#4a2724", "#7a3e2c", "#a65b39", "#c98552"], ink: "#2a1517" };
 GROUNDS.mud = { label: "Boue", ramp: ["#2a2026", "#3e2f2f", "#574236", "#735a44"], ink: "#18121a" };
+var MAGIC_PALETTES = {
+  ice: { label: "Glace", colors: ["#081026", "#102654", "#1a4a90", "#2c7ccc", "#58b6ee", "#9fe0ff", "#dcf8ff", "#ffffff"] },
+  arcane: { label: "Arcane", colors: ["#140a26", "#2b1252", "#481c88", "#6b2cc0", "#9a48ec", "#c684ff", "#ecc8ff", "#ffffff"] },
+  ember: { label: "Braise", colors: ["#1f0b10", "#4a1118", "#8c1d1c", "#cc3a1a", "#f2701f", "#ffae35", "#ffe27a", "#fff8d6"] },
+  sap: { label: "S\xE8ve", colors: ["#08201a", "#0f3f2c", "#17663e", "#24924e", "#3ec466", "#7ee88a", "#c8ffc4", "#ffffff"] },
+  dawn: { label: "Aurore", colors: ["#2a1c08", "#5a3e10", "#9a6c18", "#d8a428", "#ffd84a", "#fff09a", "#fffbe6", "#ffffff"] },
+  neon: { label: "N\xE9on", colors: ["#1a0516", "#3d0a33", "#701560", "#b0228f", "#f53cd1", "#ff86e6", "#ffd2f6", "#ffffff"] },
+  abyss: { label: "Abysse", colors: ["#050308", "#0f0a18", "#1c1230", "#2c1a4a", "#432468", "#5e3290", "#8048b8", "#a970e0"] },
+  lagoon: { label: "Lagon", colors: ["#041418", "#08303a", "#0c5260", "#108088", "#18b4b0", "#4ce8d8", "#b4fff0", "#ffffff"] },
+  blood: { label: "Sang", colors: ["#14040a", "#3a0a14", "#6a101c", "#a01824", "#d42a30", "#ff5a50", "#ff9a8a"] }
+};
+function fitRamp(colors, n) {
+  if (colors.length === n) return colors.slice();
+  return Array.from({ length: n }, (_, i) => colors[Math.round(i * (colors.length - 1) / Math.max(1, n - 1))]);
+}
 
 // src/assets/kit/complex-parts.js
 var PX = 1 / 16;
@@ -2899,7 +2914,7 @@ __export(trial_dais_exports, {
 import * as THREE8 from "three";
 function studyMeta(id, name, nameEn, radius, height, description, options, axis = "model", animated = [], extra = {}) {
   const [category, subcategory] = id.split("/");
-  const params66 = {
+  const params67 = {
     seed: seedParam("Patine, irr\xE9gularit\xE9s et d\xE9tails de fabrication."),
     [axis]: choiceParam({ state: "\xC9tat", lock: "Verrou" }[axis] || "Mod\xE8le", options, description),
     ...extra
@@ -2928,8 +2943,8 @@ function studyMeta(id, name, nameEn, radius, height, description, options, axis 
     units: "1 unit\xE9 = 1 m\xE8tre, origine \xE0 la base, face vers +z",
     footprint: { radius, height },
     animated,
-    params: params66,
-    variants: variantsOf(axis, params66[axis])
+    params: params67,
+    variants: variantsOf(axis, params67[axis])
   };
 }
 var palettes = {
@@ -2949,8 +2964,7 @@ var relics = {
   oracle: [46, "jasper", ["#2c121c", "#5a1d28", "#962e28", "#df643d", "#ffac67"]],
   "dome-orrery": [47, "silver", ["#111024", "#2a2d33", "#424964", "#8e9dbd", "#e1e9fa"]],
   "coordinate-stele": [48, "ivory", ["#524342", "#948474", "#c7b69a", "#ebe3c6", "#fffbea"]],
-  "alignment-circle": [49, "ivory", ["#5d4031", "#9d784c", "#cebc99", "#efe6cf", "#fffbec"]],
-  "hex-star-gate": [50, "ivory", ["#473c42", "#8f8070", "#b9ac95", "#d8d3c8", "#fff8e4"]]
+  "alignment-circle": [49, "ivory", ["#5d4031", "#9d784c", "#cebc99", "#efe6cf", "#fffbec"]]
 };
 var gold = ["#583323", "#945224", "#cb8d3d", "#ebc570", "#fff1b1"];
 var rose = ["#562322", "#933a30", "#c06745", "#e4a178", "#ffe1b3"];
@@ -7964,92 +7978,611 @@ function create51(given = {}) {
   return prism;
 }
 
-// src/assets/props/artifacts/hex-star-gate.js
-var hex_star_gate_exports = {};
-__export(hex_star_gate_exports, {
-  create: () => create52,
-  dispose: () => disposeObject,
-  meta: () => meta52,
-  setWind: () => setWind,
-  tick: () => tick
-});
-var meta52 = studyMeta(
-  "props/artifacts/hex-star-gate",
-  "Porte des \xC9toiles hexagonale",
-  "Hex star gate",
-  3.31,
-  5.57,
-  "Six voussoirs d\u2019alb\xE2tre, quarante-huit \xE9toiles et membrane ondulante.",
-  { open: "Ouverte", sleep: "Dormante", charge: "Chargement", close: "Fermeture" },
-  "state",
-  ["glow"]
-);
-function create52(given = {}) {
-  const { p, group, rng, complete, radial, rod, lathe, hoop, gem, brass: brass2 } = workshop(meta52, given);
-  const y = 3.2 * Math.sqrt(3) / 2;
-  hoop("ivory", 3.2, 1.04, 1.2, y, 0.19, 255, 6, Math.PI / 2);
-  for (const r of [2.23, 3.14]) hoop(brass2, r, 0.066, 1.23, y, 0.35, 255, 6, Math.PI / 2);
-  radial(6, (a, x, c, i) => {
-    rod(brass2, [2.16 * c, y + 2.16 * x, 0.608], [3.2 * c, y + 3.2 * x, 0.608], 0.06, 0.25);
-    let last;
-    for (let j = 0; j < 8; j++) {
-      const b = a + Math.PI / 6, u = (j - 3.5) * 0.303, r = rng.range(2.12, 2.49);
-      const point = [r * Math.cos(b) - u * Math.sin(b), y + r * Math.sin(b) + u * Math.cos(b), 0.632];
-      if (last) rod(brass2, last, point, 0.035, 0.35);
-      gem("amber", ...point, 0.09, 0, i);
-      last = point;
+// src/assets/props/magic/star-portal.js
+import * as THREE23 from "three";
+
+// src/assets/kit/portal.js
+var TAU = Math.PI * 2;
+var LOCK_ARC = 260 / 180 * Math.PI;
+function lockAngle(i, n) {
+  return Math.PI / 2 + LOCK_ARC / 2 - i / (n - 1) * LOCK_ARC;
+}
+function glyphAngle(j, glyphs) {
+  return Math.PI / 2 + j / glyphs * TAU;
+}
+function portalSequence(seed, locks) {
+  const rng = createRng(seed * 4241 + 913);
+  const glyphs = 24 + 2 * rng.int(0, 6);
+  const address = [];
+  while (address.length < locks) {
+    const j = rng.int(0, glyphs - 1);
+    if (!address.includes(j)) address.push(j);
+  }
+  const steps = [];
+  let t = 1.2;
+  let angle = 0;
+  for (let i = 0; i < locks; i++) {
+    const target = lockAngle(i, locks) - glyphAngle(address[i], glyphs);
+    const dir = i % 2 === 0 ? -1 : 1;
+    let delta = ((target - angle) * dir % TAU + TAU) % TAU;
+    if (delta < Math.PI / 2) delta += TAU;
+    const to = angle + delta * dir;
+    const spin = 0.9 + delta / TAU * 1.5 + rng.range(0, 0.4);
+    steps.push({ start: t, spinEnd: t + spin, lockEnd: t + spin + 0.55, from: angle, to });
+    angle = to;
+    t += spin + 0.55 + rng.range(0.25, 0.5);
+  }
+  const burst = t + 0.3;
+  const open = burst + 1.5;
+  const close = open + 9;
+  const end = close + 1;
+  return { glyphs, address, steps, burst, open, close, end, duration: end + 2.5 };
+}
+var smooth = (k) => k * k * (3 - 2 * k);
+var clamp01 = (k) => Math.min(1, Math.max(0, k));
+function portalStateAt(seq, time, mode = "cycle") {
+  const n = seq.steps.length;
+  if (mode === "dormant") return { ring: 0, locked: new Array(n).fill(0), horizon: "off", k: 0, t: 0 };
+  if (mode === "open") {
+    return { ring: seq.steps[n - 1].to, locked: new Array(n).fill(1), horizon: "open", k: 0.5, t: time };
+  }
+  const t = (time % seq.duration + seq.duration) % seq.duration;
+  let ring2 = 0;
+  const locked = [];
+  for (const step of seq.steps) {
+    if (t >= step.start) ring2 = step.from + (step.to - step.from) * smooth(clamp01((t - step.start) / (step.spinEnd - step.start)));
+    locked.push(t >= seq.end ? 0 : clamp01((t - step.spinEnd) / (step.lockEnd - step.spinEnd)));
+  }
+  if (t >= seq.end) ring2 = seq.steps[n - 1].to * (1 - smooth(clamp01((t - seq.end) / 2)));
+  let horizon = "off", k = 0;
+  if (t >= seq.burst && t < seq.open) horizon = "burst", k = (t - seq.burst) / (seq.open - seq.burst);
+  else if (t >= seq.open && t < seq.close) horizon = "open", k = (t - seq.open) / (seq.close - seq.open);
+  else if (t >= seq.close && t < seq.end) horizon = "closing", k = (t - seq.close) / (seq.end - seq.close);
+  return { ring: ring2, locked, horizon, k, t };
+}
+
+// src/assets/props/magic/star-portal.js
+var PORTAL_ENERGIES = {
+  ice: { label: "Azur", from: MAGIC_PALETTES.ice },
+  lagoon: { label: "Lagon", from: MAGIC_PALETTES.lagoon },
+  arcane: { label: "Arcane", from: MAGIC_PALETTES.arcane },
+  sap: { label: "S\xE8ve", from: MAGIC_PALETTES.sap },
+  ember: { label: "Braise", from: MAGIC_PALETTES.ember }
+};
+function energyRamp(key) {
+  return fitRamp(PORTAL_ENERGIES[key].from.colors.slice(1, 8), 5);
+}
+var ENERGY_STEPS = [0.22, 0.45, 0.66, 0.85];
+var ENERGY_EMISSIVE = 0.44;
+var BASES = { stairs: "Escalier", ramp: "Rampe", ruin: "Ruine" };
+var STATES3 = { cycle: "Composition en boucle", dormant: "Endormie", open: "Ouverte" };
+var params22 = {
+  seed: seedParam(
+    "Change l'adresse compos\xE9e et le rythme de la s\xE9quence, le nombre de symboles (24 \xE0 36) et leur dessin, la forme des verrous, et la plateforme : hauteur, nombre de marches, dallage, bornes, pierres tomb\xE9es."
+  ),
+  base: choiceParam(
+    "Plateforme",
+    BASES,
+    "Escalier devant, longue rampe en pente douce, ou ruine (marches cass\xE9es, dalles disjointes, pierres tomb\xE9es). La passerelle passe toujours au ras du bas de l'ouverture."
+  ),
+  state: choiceParam("\xC9tat", STATES3, "En boucle : l'anneau tourne, les verrous s'enclenchent, le vortex jaillit, ondule puis se referme. Endormie ou ouverte : fig\xE9e."),
+  probe: choiceParam("Sonde", { on: "Une sonde traverse", off: "Aucune" }, "Une petite sonde de cristal traverse le vortex ouvert, aller et retour, pour montrer l'onde de passage."),
+  locks: { type: "int", default: 7, min: 5, max: 9, label: "Verrous", description: "Nombre de verrous de cristal, donc de symboles dans une adresse (la console doit avoir le m\xEAme)." },
+  energy: choiceParam("\xC9nergie", PORTAL_ENERGIES, "Couleur du vortex, des cristaux et des symboles allum\xE9s."),
+  stone: stoneParam("Pierre de l'anneau et de la plateforme.", { only: ["granite", "slate", "basalt", "sandstone"] })
+};
+var meta52 = {
+  id: "props/magic/star-portal",
+  name: "Porte des \xE9toiles",
+  nameEn: "Star portal",
+  category: "props",
+  subcategory: "magic",
+  description: "Anneau de pierre de 6,70 m (ouverture de 4,76 m) enfonc\xE9 d'un quart dans une plateforme qu'on traverse de plain-pied. Son anneau int\xE9rieur grav\xE9 de symboles tourne, ses verrous de cristal se referment un \xE0 un et restent allum\xE9s, puis le vortex jaillit et ondule ; tout ce qui le traverse y fait une onde. Escaliers, rampes ou ruine ; se commande avec la console (m\xEAme graine, m\xEAme nombre de verrous).",
+  tags: [
+    "porte des \xE9toiles",
+    "portail",
+    "anneau",
+    "porte",
+    "vortex",
+    "symboles",
+    "glyphes",
+    "verrous",
+    "cristaux",
+    "voyage",
+    "passage entre les mondes",
+    "escalier",
+    "rampe",
+    "magie",
+    "science-fiction",
+    "pierre",
+    "anim\xE9",
+    "ext\xE9rieur",
+    "star portal",
+    "portal",
+    "gate",
+    "ring",
+    "wormhole",
+    "glyphs",
+    "symbols",
+    "locks",
+    "crystals",
+    "travel",
+    "world gate",
+    "stairs",
+    "ramp",
+    "magic",
+    "sci-fi",
+    "stone",
+    "animated",
+    "outdoor",
+    "procedural"
+  ],
+  biomes: ["forest", "meadow", "desert", "snow", "mountain", "cave", "beach", "swamp"],
+  version: 4,
+  added: "2026-11-17",
+  units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol au centre de la plateforme ; l'anneau fait face \xE0 +Z (le vortex jaillit vers +Z) ; la passerelle (dessus de la plateforme) est \xE0 `group.userData.walkway` m",
+  footprint: { radius: 7.2, height: 7.1 },
+  animated: ["dial", "glow", "ripple"],
+  params: params22,
+  variants: variantsOf("base", params22.base)
+};
+var TAU2 = Math.PI * 2;
+var R_APERTURE = 2.38;
+var LIP = [2.34, 2.5, 0.34];
+var INNER = [2.5, 2.93, 0.25];
+var OUTER = [2.93, 3.35, 0.4];
+var GLYPH_DEPTH = INNER[2] + 0.02;
+function create52(given = {}, mount = {}) {
+  const p = resolveParams(meta52.params, given);
+  const stone = STONES[p.stone];
+  const ramp = energyRamp(p.energy);
+  const baseRng = createRng(p.seed * 7919 + 17);
+  const glyphRng = createRng(p.seed * 104729 + 71);
+  const lockRng = createRng(p.seed * 15485863 + 5);
+  const seq = portalSequence(p.seed, p.locks);
+  const noise = createNoise3(p.seed * 31 + 7);
+  const group = new THREE23.Group();
+  group.name = meta52.name;
+  const stoneParts = [];
+  const walkway = mount.walkway ?? buildPlatform();
+  function buildPlatform() {
+    const rise = baseRng.range(0.16, 0.19);
+    const steps = p.base === "ramp" ? 0 : baseRng.int(5, 7);
+    const walkway2 = p.base === "ramp" ? baseRng.range(0.9, 1.15) : steps * rise;
+    const width = baseRng.range(7.6, 8.4);
+    const zBack = -baseRng.range(1.05, 1.3);
+    const zFront = baseRng.range(1.8, 2.5);
+    const depth = zFront - zBack;
+    const zMid = (zFront + zBack) / 2;
+    const ruin = p.base === "ruin";
+    stoneParts.push(buildBlock([width, walkway2 - 0.08, depth], [0, (walkway2 - 0.08) / 2, zMid]));
+    const cols = Math.round(width / 1.05), rows = Math.max(2, Math.round(depth / 1.05));
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const w = width / cols, d = depth / rows;
+        const x = -width / 2 + (i + 0.5) * w, z = zBack + (j + 0.5) * d;
+        if (ruin && Math.abs(x) > R_APERTURE && baseRng.chance(0.18)) continue;
+        const tilt = ruin && Math.abs(x) > 1.2 ? [baseRng.range(-0.05, 0.05), 0, baseRng.range(-0.05, 0.05)] : [0, 0, 0];
+        stoneParts.push(buildBlock([w - 0.06, 0.1, d - 0.06], [x, walkway2 - 0.05, z], tilt));
+      }
     }
-  });
-  lathe(
-    "cyan",
-    [
-      [0, 0],
-      [2.16, 0],
-      [2.16, 0.025],
-      [0, 0.025]
-    ],
-    [0, y, 0],
-    0,
-    255,
-    6,
-    Math.PI / 2
+    const stairWidth = baseRng.range(3.6, 4.4);
+    const tread = baseRng.range(0.36, 0.44);
+    let reach = zFront;
+    {
+      if (p.base === "ramp") {
+        const length = walkway2 / baseRng.range(0.22, 0.27);
+        const slope = Math.atan2(walkway2, length);
+        const hyp = Math.hypot(length, walkway2);
+        const mid = zFront + length / 2;
+        stoneParts.push(buildBlock([stairWidth, 0.24, hyp], [0, walkway2 / 2 - 0.1, mid], [slope, 0, 0]));
+        for (const sx of [-1, 1]) stoneParts.push(buildBlock([0.28, 0.42, hyp], [sx * (stairWidth / 2 + 0.14), walkway2 / 2 + 0.05, mid], [slope, 0, 0]));
+        reach = Math.max(reach, zFront + length);
+      } else {
+        for (let s = 0; s < steps; s++) {
+          const h = walkway2 - s * rise;
+          if (ruin && s > 0 && baseRng.chance(0.25)) continue;
+          const z = zFront + tread * (s + 0.5);
+          const tilt = ruin ? [baseRng.range(-0.04, 0.04), baseRng.range(-0.04, 0.04), baseRng.range(-0.04, 0.04)] : [0, 0, 0];
+          stoneParts.push(buildBlock([stairWidth + s * 0.12, h, tread + 0.02], [0, h / 2, z], tilt));
+        }
+        if (!ruin) {
+          for (const sx of [-1, 1]) {
+            const l = tread * steps;
+            stoneParts.push(buildBlock([0.3, walkway2, l], [sx * (stairWidth / 2 + steps * 0.06 + 0.15), walkway2 / 2, zFront + l / 2], [0, 0, 0], { taper: 0 }));
+          }
+        }
+        reach = Math.max(reach, zFront + tread * steps);
+      }
+    }
+    if (baseRng.chance(0.65) && !ruin) {
+      const bh = baseRng.range(0.6, 1);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) stoneParts.push(buildBlock([0.5, bh, 0.5], [sx * (width / 2 - 0.35), walkway2 + bh / 2, sz > 0 ? zFront - 0.35 : zBack + 0.35], [0, 0, 0], { taper: 0.3 }));
+    }
+    const buttress = baseRng.range(0.7, 1.1);
+    for (const sx of [-1, 1]) {
+      stoneParts.push(buildBlock([0.75, buttress, OUTER[2] * 2 + 0.5], [sx * (OUTER[1] + 0.05), walkway2 + buttress / 2 - 0.05, 0], [0, 0, 0], { taper: 0.25 }));
+    }
+    if (ruin) {
+      const rubble = baseRng.int(6, 10);
+      for (let i = 0; i < rubble; i++) {
+        const a = baseRng.range(0, TAU2);
+        const d = baseRng.range(4.4, 5.8);
+        const s = baseRng.range(0.25, 0.6);
+        stoneParts.push(buildBlock([s * baseRng.range(1, 1.8), s, s * baseRng.range(0.8, 1.4)], [Math.cos(a) * d * 0.9, s * 0.42, zMid + Math.sin(a) * d * 0.8], [baseRng.range(-0.25, 0.25), baseRng.range(0, TAU2), baseRng.range(-0.25, 0.25)]));
+      }
+    }
+    return walkway2;
+  }
+  const center = new THREE23.Vector3(0, walkway - 0.04 + R_APERTURE, 0);
+  const ringParts = [];
+  const [ro1, ro2, dO] = OUTER;
+  const c = 0.1;
+  ringParts.push(
+    buildLathe([[ro1, -dO], [ro2 - c, -dO], [ro2, -dO + c], [ro2, dO - c], [ro2 - c, dO], [ro1, dO]], { segments: 48, axis: "z" }),
+    buildLathe([[LIP[0], -LIP[2]], [LIP[1], -LIP[2]], [LIP[1], LIP[2]], [LIP[0], LIP[2]]], { segments: 48, axis: "z" })
   );
-  let start = p.state === "sleep" ? Infinity : p.state === "open" ? -4 : 0, closing = p.state === "close";
-  group.userData.open = (t) => {
-    start = t;
-    closing = false;
-  };
-  group.userData.close = (t) => {
-    start = t;
-    closing = true;
-  };
-  let surface;
-  complete(6, (ms, t) => {
-    const u = t - start, level = closing ? 1 - u / 2 : u / 3;
-    surface.visible = level > 0;
-    surface.material.uniforms.uLevel.value = Math.max(0, Math.min(1, level));
-    surface.material.uniforms.uClosing.value = Number(closing);
-    for (let i = 0; i < 6; i++) ms[i].makeTranslation(0, 0, level > i / 6 ? 0 : -0.26);
+  const shoeWide = lockRng.range(0.5, 0.6), shoeNarrow = lockRng.range(0.26, 0.34);
+  const jawLean = lockRng.range(0.12, 0.28);
+  const crystalLength = lockRng.range(0.56, 0.66);
+  for (let i = 0; i < p.locks; i++) {
+    const a = lockAngle(i, p.locks);
+    const radial = [Math.cos(a), Math.sin(a)];
+    const at = (r, t, z) => [radial[0] * r - radial[1] * t, radial[1] * r + radial[0] * t, z];
+    for (const face of [1, -1]) {
+      const z = face * (dO + 0.05);
+      ringParts.push(buildBlock([ro2 - ro1 - 0.06, (shoeWide + shoeNarrow) / 2, 0.12], at((ro1 + ro2) / 2, 0, z), [0, 0, a]));
+      for (const side of [-1, 1]) {
+        ringParts.push(buildBlock([0.42, 0.09, 0.2], at(ro1 + 0.16, side * (shoeNarrow / 2 + 0.07), face * (dO + 0.1)), [0, 0, a + side * jawLean]));
+      }
+    }
+  }
+  for (const geometry of ringParts) geometry.translate(center.x, center.y, center.z);
+  stoneParts.push(...ringParts);
+  const stoneMaterial2 = createToonMaterial({
+    ramp: stone.ramp,
+    ink: stone.ink,
+    steps: [0.34, 0.56, 0.8],
+    pattern: "speckle",
+    patternParams: [16, 0.05, 0.2, 1],
+    seed: baseRng.int(0, 96),
+    crease: true,
+    id: 10
   });
-  surface = group.getObjectByName("cyan");
-  const mat = surface.material;
-  mat.uniforms.uLevel = { value: 0 };
-  mat.uniforms.uClosing = { value: 0 };
-  mat.fragmentShader = `uniform float uTime, uLevel, uClosing;
-` + mat.fragmentShader.replace(
-    "gl_FragColor = vec4(color,",
-    `
-vec2 xy=vObjPos.xy-vec2(0.,2.77128);
-float radius=length(xy);
-if(uClosing>0.5 && radius<2.17*(1.-uLevel)) discard;
-if(uClosing<0.5 && xy.y>3.75*uLevel-1.875) discard;
-float wave=floor(4.*(.5+.5*cos(16.*radius-4.*uTime)))*.25;
-color=mix(vec3(.033,.054,.15),vec3(.09,.43,.51),wave);
-if(uLevel<1. && uClosing<.5) color+=vec3(.44);
-if(max(abs(xy.y),abs(xy.x)*.866+abs(xy.y)*.5)>1.77) color=vec3(.39,.91,1.);
-gl_FragColor = vec4(color,`
+  const frame = new THREE23.Mesh(mergeGeometries(stoneParts), stoneMaterial2);
+  frame.name = "frame";
+  frame.castShadow = true;
+  frame.receiveShadow = true;
+  group.add(frame);
+  const G = seq.glyphs;
+  const [ri1, ri2, dI] = INNER;
+  const innerParts = [buildLathe([[ri1, -dI], [ri2, -dI], [ri2, dI], [ri1, dI]], { segments: 48, axis: "z" })];
+  for (let j = 0; j < G; j++) {
+    const a = glyphAngle(j + 0.5, G);
+    const rm = (ri1 + ri2) / 2;
+    innerParts.push(buildBlock([ri2 - ri1, 0.06, dI * 2 + 0.04], [Math.cos(a) * rm, Math.sin(a) * rm, 0], [0, 0, a]));
+  }
+  const innerRing = new THREE23.Mesh(
+    mergeGeometries(innerParts),
+    createToonMaterial({
+      // Un cran plus sombre que l'anneau extérieur : la bande qui tourne se détache.
+      ramp: [stone.ink, stone.ramp[0], stone.ramp[1], stone.ramp[2]],
+      ink: stone.ink,
+      steps: [0.3, 0.52, 0.78],
+      pattern: "speckle",
+      patternParams: [16, 0.04, 0.2, 1],
+      seed: baseRng.int(0, 96),
+      crease: true,
+      id: 11
+    })
   );
+  innerRing.name = "inner-ring";
+  innerRing.position.copy(center);
+  innerRing.castShadow = true;
+  innerRing.receiveShadow = true;
+  group.add(innerRing);
+  const positions = [];
+  const normalsOf = [];
+  const index = [];
+  const pushQuad = (corners, z) => {
+    const first = positions.length / 3;
+    for (const [x, y] of corners) positions.push(x, y, z), normalsOf.push(0, 0, Math.sign(z));
+    if (z > 0) index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    else index.push(first, first + 2, first + 1, first, first + 3, first + 2);
+  };
+  const glyphRanges = [];
+  const STROKE = 0.07;
+  const gridU = [-0.1, 0, 0.1];
+  const gridV = [-0.14, -0.05, 0.05, 0.14];
+  for (let j = 0; j < G; j++) {
+    const start = positions.length / 3;
+    const a = glyphAngle(j, G);
+    const rm = (ri1 + ri2) / 2;
+    const rad = [Math.cos(a), Math.sin(a)];
+    const tan = [-Math.sin(a), Math.cos(a)];
+    const toRing = (u, v) => [rad[0] * (rm + v) + tan[0] * u, rad[1] * (rm + v) + tan[1] * u];
+    const strokes = [];
+    let pu = glyphRng.int(0, 2), pv = glyphRng.int(0, 3);
+    const count = glyphRng.int(3, 5);
+    for (let s = 0; s < count; s++) {
+      if (s > 0 && glyphRng.chance(0.25)) pu = glyphRng.int(0, 2), pv = glyphRng.int(0, 3);
+      let nu, nv, tries = 0;
+      do {
+        nu = THREE23.MathUtils.clamp(pu + glyphRng.int(-1, 1), 0, 2);
+        nv = THREE23.MathUtils.clamp(pv + glyphRng.int(-1, 1) * (glyphRng.chance(0.4) ? 2 : 1), 0, 3);
+      } while (nu === pu && nv === pv && ++tries < 8);
+      if (nu !== pu || nv !== pv) strokes.push([gridU[pu], gridV[pv], gridU[nu], gridV[nv]]);
+      pu = nu;
+      pv = nv;
+    }
+    if (glyphRng.chance(0.35)) strokes.push([gridU[glyphRng.int(0, 2)], 0.19, null, null]);
+    for (const [u1, v1, u2, v2] of strokes) {
+      let corners;
+      if (u2 === null) {
+        const h = STROKE / 2;
+        corners = [[u1 - h, v1 - h], [u1 + h, v1 - h], [u1 + h, v1 + h], [u1 - h, v1 + h]];
+      } else {
+        const du = u2 - u1, dv = v2 - v1, len = Math.hypot(du, dv);
+        const ou = -dv / len * (STROKE / 2), ov = du / len * (STROKE / 2);
+        const eu = du / len * (STROKE / 2), ev = dv / len * (STROKE / 2);
+        corners = [[u1 - eu + ou, v1 - ev + ov], [u1 - eu - ou, v1 - ev - ov], [u2 + eu - ou, v2 + ev - ov], [u2 + eu + ou, v2 + ev + ov]];
+      }
+      const ring2 = corners.map(([u, v]) => toRing(u, v));
+      const area = ring2.reduce((s, [x, y], k) => s + x * ring2[(k + 1) % 4][1] - ring2[(k + 1) % 4][0] * y, 0);
+      if (area < 0) ring2.reverse();
+      for (const z of [GLYPH_DEPTH, -GLYPH_DEPTH]) pushQuad(ring2, z);
+    }
+    glyphRanges.push([start, positions.length / 3]);
+  }
+  const glyphGeometry = new THREE23.BufferGeometry();
+  glyphGeometry.setAttribute("position", new THREE23.BufferAttribute(new Float32Array(positions), 3));
+  glyphGeometry.setAttribute("normal", new THREE23.BufferAttribute(new Float32Array(normalsOf), 3));
+  glyphGeometry.setIndex(index);
+  let vertex = positions.length / 3;
+  const gemGeometries = [];
+  const crystals = [];
+  for (let i = 0; i < p.locks; i++) {
+    const a = lockAngle(i, p.locks);
+    const dir = new THREE23.Vector3(Math.cos(a), Math.sin(a), 0);
+    const first = vertex;
+    const pieces = [];
+    for (const face of [1, -1]) {
+      const position = dir.clone().multiplyScalar(ro1 + 0.06).setZ(face * (dO + 0.17));
+      pieces.push(buildGem({ length: crystalLength, radius: 0.13, sides: 4, waist: 0.62, position, direction: dir.clone().negate(), spin: Math.PI / 4 }));
+    }
+    for (const piece of pieces) vertex += piece.attributes.position.count;
+    crystals.push({ first, last: vertex, dir, facets: pieces.flatMap((g) => g.userData.facet) });
+    gemGeometries.push(...pieces);
+  }
+  const probeGeometry = buildGem({ length: 0.5, radius: 0.2, sides: 6, waist: 0.5 });
+  const probeRange = [vertex, vertex + probeGeometry.attributes.position.count];
+  const probeFacets = probeGeometry.userData.facet;
+  vertex = probeRange[1];
+  const RINGS = 13, SEG = 44;
+  const discFirst = vertex;
+  const disc = buildDisc(RINGS, SEG);
+  const energyGeometry = mergeGeometries([glyphGeometry, ...gemGeometries, probeGeometry, disc]);
+  const shadeArray = new Float32Array(energyGeometry.attributes.position.count);
+  energyGeometry.setAttribute("aShade", new THREE23.BufferAttribute(shadeArray, 1));
+  energyGeometry.boundingSphere = new THREE23.Sphere(new THREE23.Vector3(0, 0, 0), 7);
+  const basePositions = Float32Array.from(energyGeometry.attributes.position.array);
+  const energy = new THREE23.Mesh(
+    energyGeometry,
+    createToonMaterial({ ramp, steps: ENERGY_STEPS, unlit: true, shade: true, emissive: ENERGY_EMISSIVE, glow: false, side: THREE23.DoubleSide, id: 12 })
+  );
+  energy.name = "energy";
+  energy.position.copy(center);
+  group.add(energy);
+  const ripples = [];
+  const RIPPLE_LIFE = 1.6;
+  let now = 0;
+  function touch(x, y, direction = 1) {
+    if (ripples.some((r) => now - r.born < 0.25 && Math.hypot(r.x - x, r.y - y) < 0.4)) return;
+    ripples.push({ x, y, dir: Math.sign(direction) || 1, born: now });
+    if (ripples.length > 6) ripples.shift();
+  }
+  const pos = energyGeometry.attributes.position;
+  const pa = pos.array;
+  const lockedGlyph = new Map(seq.address.map((g, i) => [g, i]));
+  let glowLevel = 0;
+  let horizonOpen = false;
+  let probeZ = null;
+  let command = null;
+  function stateAt(time) {
+    if (!command) return portalStateAt(seq, time, p.state);
+    if (time < command.start) return portalStateAt(seq, 0, "dormant");
+    if (time >= command.end) return portalStateAt(seq, seq.open + time - command.end, "open");
+    const burst = command.end - (seq.open - seq.burst);
+    const t = time < burst ? seq.burst * (time - command.start) / (burst - command.start) : seq.burst + time - burst;
+    return portalStateAt(seq, t);
+  }
+  function update(time) {
+    const s = stateAt(time);
+    now = time;
+    innerRing.rotation.z = s.ring;
+    const cos = Math.cos(s.ring), sin = Math.sin(s.ring);
+    for (let j = 0; j < G; j++) {
+      const lock = lockedGlyph.get(j);
+      const lit5 = lock === void 0 ? 0 : s.locked[lock];
+      const shade = lit5 >= 1 ? 0.92 : lit5 > 0 ? 1 : 0.1;
+      for (let v2 = glyphRanges[j][0]; v2 < glyphRanges[j][1]; v2++) {
+        const x = basePositions[v2 * 3], y = basePositions[v2 * 3 + 1];
+        pa[v2 * 3] = x * cos - y * sin;
+        pa[v2 * 3 + 1] = x * sin + y * cos;
+        shadeArray[v2] = shade;
+      }
+    }
+    const open = s.horizon === "open" || s.horizon === "burst";
+    for (let i = 0; i < p.locks; i++) {
+      const cr = crystals[i];
+      const k = s.locked[i];
+      const push = -0.14 * smooth2(k);
+      const flash = k > 0 && k < 1;
+      for (let v2 = cr.first; v2 < cr.last; v2++) {
+        pa[v2 * 3] = basePositions[v2 * 3] + cr.dir.x * push;
+        pa[v2 * 3 + 1] = basePositions[v2 * 3 + 1] + cr.dir.y * push;
+        const facet = cr.facets[v2 - cr.first] % 2;
+        shadeArray[v2] = flash ? 1 : k >= 1 ? (open ? 0.8 : 0.72) + facet * 0.14 : 0.26 + facet * 0.14;
+      }
+    }
+    let radius = 0, surge = 0, boost = 0;
+    if (s.horizon === "burst") {
+      radius = smooth2(Math.min(1, s.k / 0.12));
+      surge = s.k < 0.3 ? Math.sin(s.k / 0.3 * Math.PI / 2) : 1 - smooth2(Math.min(1, (s.k - 0.3) / 0.55));
+      boost = 0.3 * (1 - s.k);
+    } else if (s.horizon === "open") {
+      radius = 1;
+    } else if (s.horizon === "closing") {
+      radius = 1 - smooth2(s.k);
+      boost = 0.35 * s.k;
+    }
+    horizonOpen = radius > 0.9 && s.horizon !== "burst";
+    if (!horizonOpen) ripples.length = 0;
+    let probe2 = null;
+    if (p.probe === "on" && horizonOpen) {
+      const k = s.horizon === "open" && p.state === "cycle" ? s.k : s.t / 9 % 1;
+      const leg = (from, to) => k >= from && k < to ? (k - from) / (to - from) : null;
+      const go = leg(0.12, 0.36), back = leg(0.6, 0.84);
+      const u = go ?? back;
+      if (u !== null) {
+        const z = go !== null ? 4.5 - 6 * u : -1.5 + 6 * u;
+        probe2 = { x: Math.sin(u * 5) * 0.3, y: -R_APERTURE + 1.25 + Math.sin(u * TAU2) * 0.15, z };
+      }
+    }
+    if (probe2) {
+      if (probeZ !== null && Math.sign(probeZ) !== Math.sign(probe2.z)) touch(probe2.x, probe2.y, probe2.z - probeZ);
+      probeZ = probe2.z;
+    } else probeZ = null;
+    for (let v2 = probeRange[0]; v2 < probeRange[1]; v2++) {
+      const f = probeFacets[v2 - probeRange[0]];
+      if (!probe2 || probe2.z < -0.3) {
+        pa[v2 * 3] = pa[v2 * 3 + 1] = pa[v2 * 3 + 2] = 0;
+        continue;
+      }
+      const bx = basePositions[v2 * 3], by = basePositions[v2 * 3 + 1], bz = basePositions[v2 * 3 + 2];
+      const spin = time * 2.5;
+      pa[v2 * 3] = probe2.x + bx * Math.cos(spin) + bz * Math.sin(spin);
+      pa[v2 * 3 + 1] = probe2.y + by;
+      pa[v2 * 3 + 2] = probe2.z - bx * Math.sin(spin) + bz * Math.cos(spin);
+      shadeArray[v2] = 0.62 + f % 3 * 0.14;
+    }
+    for (let r = ripples.length - 1; r >= 0; r--) if (time - ripples[r].born > RIPPLE_LIFE) ripples.splice(r, 1);
+    const t = s.t;
+    let v = discFirst;
+    for (let ring2 = 0; ring2 <= RINGS; ring2++) {
+      const r = ring2 / RINGS;
+      const count = ring2 === 0 ? 1 : SEG;
+      for (let k = 0; k < count; k++) {
+        const a = k / SEG * TAU2 + ring2 % 2 * (Math.PI / SEG);
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        const n1 = noise(x * 3.1 + t * 0.3 + 5, y * 3.1 - t * 0.2, t * 0.4);
+        const n2 = noise(x * 6.5 - t * 0.45, y * 6.5 + t * 0.3 + 9, 20 + t * 0.7);
+        const ridge = Math.pow(1 - Math.abs(n1 * 2 - 1), 5);
+        const sparkle = Math.max(0, n2 - 0.7) * 2.4;
+        let shade = 0.26 + 0.24 * (1 - r) ** 2 + 0.4 * ridge + sparkle - 0.1 * r ** 6;
+        shade += 0.06 * Math.sin(r * 14 - t * 2.6);
+        let z = 0.04 * Math.sin(r * 9 - t * 3) * (1 - r);
+        const px = x * R_APERTURE, py = y * R_APERTURE;
+        for (const rp of ripples) {
+          const age = time - rp.born;
+          const d = Math.hypot(px - rp.x, py - rp.y);
+          const fade = 1 - age / RIPPLE_LIFE;
+          const front = 0.25 + age * 2.2;
+          const crest = Math.exp(-(((d - front) / 0.2) ** 2)) * fade;
+          const trough = Math.exp(-(((d - front + 0.38) / 0.16) ** 2)) * fade;
+          const crest2 = Math.exp(-(((d - front + 0.8) / 0.16) ** 2)) * fade * 0.7;
+          const flash = Math.exp(-((d / 0.5) ** 2)) * Math.max(0, 1 - age / 0.35);
+          const hollow = Math.exp(-((d / 0.4) ** 2)) * Math.max(0, Math.min(1, (age - 0.2) * 4)) * fade;
+          shade += 0.9 * crest - 0.55 * trough + 0.6 * crest2 + 1.2 * flash - 0.5 * hollow;
+          z += rp.dir * (0.5 * flash + 0.25 * hollow + 0.15 * (crest - trough));
+        }
+        const bulge = surge * 3.1 * Math.pow(Math.max(0, 1 - r * r), 0.7) * (0.8 + 0.4 * n2);
+        const R3 = R_APERTURE * radius * (1 + surge * 0.04);
+        pa[v * 3] = x * R3;
+        pa[v * 3 + 1] = y * R3;
+        pa[v * 3 + 2] = radius > 0 ? bulge + z * (1 - r * r * 0.6) : 0;
+        shadeArray[v] = shade + boost;
+        v++;
+      }
+    }
+    pos.needsUpdate = true;
+    energyGeometry.attributes.aShade.needsUpdate = true;
+    glowLevel = Math.max(radius, s.locked.some((l) => l >= 1) ? 0.35 : 0);
+  }
+  const previous = /* @__PURE__ */ new WeakMap();
+  const local = new THREE23.Vector3();
+  const inverse = new THREE23.Matrix4();
+  function watchScene() {
+    let root = group;
+    while (root.parent) root = root.parent;
+    if (root === group) return;
+    inverse.copy(energy.matrixWorld).invert();
+    const visit = (object) => {
+      if (object === group) return;
+      if (!object.isBone && !object.isInstancedMesh && !object.isLight && !object.isCamera && object !== root) {
+        local.setFromMatrixPosition(object.matrixWorld).applyMatrix4(inverse);
+        const before = previous.get(object);
+        if (before !== void 0 && horizonOpen && Math.sign(before.z) !== Math.sign(local.z) && Math.abs(local.z - before.z) < 3) {
+          if (Math.hypot(local.x, local.y) < R_APERTURE - 0.1) touch(local.x, local.y, local.z - before.z);
+        }
+        if (before) before.copy(local);
+        else previous.set(object, local.clone());
+      }
+      for (const child of object.children) visit(child);
+    };
+    visit(root);
+  }
+  const light = createGlowLight();
+  energy.material.addEventListener("dispose", () => light.release());
+  const lightColor = rgb(ramp[3]);
+  const lightPosition = new THREE23.Vector3();
+  const lightOffset = new THREE23.Vector3(0, 0, 0.8);
+  let lastTime = -1;
+  const baseUpdate = group.updateMatrixWorld.bind(group);
+  group.updateMatrixWorld = (force) => {
+    const time = sharedUniforms.uTime.value;
+    const changed = time !== lastTime;
+    if (changed) {
+      lastTime = time;
+      update(time);
+    }
+    baseUpdate(force);
+    if (changed && horizonOpen && mount.walkway === void 0) watchScene();
+    if (glowLevel > 0) light.set(energy.localToWorld(lightPosition.copy(lightOffset)), lightColor, 8 * glowLevel, 1.4);
+    else light.set(lightPosition.set(0, -999, 0), lightColor, 0, 0);
+  };
+  update(0);
+  lastTime = 0;
+  group.userData.open = (start = sharedUniforms.uTime.value, duration = seq.open) => {
+    command = { start, end: start + Math.max(duration, seq.open - seq.burst) };
+    lastTime = -1;
+  };
+  group.userData.walkway = walkway;
+  group.userData.touch = (x, y, direction) => touch(x, y - center.y, direction);
+  group.userData.asset = { id: meta52.id, params: p, address: seq.address, glyphs: G, duration: seq.duration, walkway };
   return group;
+}
+var smooth2 = (k) => k * k * (3 - 2 * k);
+function buildDisc(rings, segments) {
+  const count = 1 + rings * segments;
+  const positions = new Float32Array(count * 3);
+  const normals = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) normals[i * 3 + 2] = 1;
+  const index = [];
+  for (let k = 0; k < segments; k++) index.push(0, 1 + k, 1 + (k + 1) % segments);
+  for (let ring2 = 1; ring2 < rings; ring2++) {
+    const a = 1 + (ring2 - 1) * segments, b = 1 + ring2 * segments;
+    for (let k = 0; k < segments; k++) {
+      const k1 = (k + 1) % segments;
+      if (ring2 % 2 === 1) index.push(a + k, b + k, a + k1, a + k1, b + k, b + k1);
+      else index.push(a + k, b + k, b + k1, a + k, b + k1, a + k1);
+    }
+  }
+  const geometry = new THREE23.BufferGeometry();
+  geometry.setAttribute("position", new THREE23.BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE23.BufferAttribute(normals, 3));
+  geometry.setIndex(index);
+  return geometry;
 }
 
 // src/assets/props/artifacts/alignment-circle.js
@@ -8217,8 +8750,8 @@ __export(chalk_board_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE23 from "three";
-var params22 = {
+import * as THREE24 from "three";
+var params23 = {
   seed: seedParam("Modifie les notes, le trac\xE9 et le chiffon."),
   model: choiceParam(
     "Forme",
@@ -8255,11 +8788,11 @@ var meta57 = {
   units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
   footprint: { radius: 0.83, height: 1 },
   animated: [],
-  params: params22,
-  variants: variantsOf("model", params22.model)
+  params: params23,
+  variants: variantsOf("model", params23.model)
 };
 function create57(given = {}) {
-  const p = resolveParams(params22, given), rng = createRng(p.seed), group = new THREE23.Group();
+  const p = resolveParams(params23, given), rng = createRng(p.seed), group = new THREE24.Group();
   group.userData.asset = { id: meta57.id, params: p };
   const frame = [], chalk = [];
   for (const s of [-1, 1]) {
@@ -8313,7 +8846,7 @@ function create57(given = {}) {
       })
     ]
   ]) {
-    const mesh = new THREE23.Mesh(g, m);
+    const mesh = new THREE24.Mesh(g, m);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   }
@@ -8354,19 +8887,19 @@ function create58(given = {}) {
 }
 
 // src/worlds/ancient-complex-wings.js
-import * as THREE32 from "three";
+import * as THREE33 from "three";
 
 // src/worlds/kit/interior.js
-import * as THREE24 from "three";
-var _matrix = new THREE24.Matrix4();
-var _q = new THREE24.Quaternion();
-var _s = new THREE24.Vector3(1, 1, 1);
-var _p = new THREE24.Vector3();
-var _up = new THREE24.Vector3(0, 1, 0);
-var IDENTITY = new THREE24.Matrix4();
+import * as THREE25 from "three";
+var _matrix = new THREE25.Matrix4();
+var _q = new THREE25.Quaternion();
+var _s = new THREE25.Vector3(1, 1, 1);
+var _p = new THREE25.Vector3();
+var _up = new THREE25.Vector3(0, 1, 0);
+var IDENTITY = new THREE25.Matrix4();
 var InteriorKit = class {
   constructor() {
-    this.group = new THREE24.Group();
+    this.group = new THREE25.Group();
     this.group.name = "interior";
     this.models = /* @__PURE__ */ new Map();
     this.meshes = [];
@@ -8384,9 +8917,9 @@ var InteriorKit = class {
    *   s'allument en vague (`enableReveal`) : le maillage du modèle qui porte ce nom
    * @returns {THREE.Group} le modèle (pour lire ses `userData`)
    */
-  model(key, asset, params66, { cut = null, castShadow = !(cut && cut.height < 0), reveal = null } = {}) {
+  model(key, asset, params67, { cut = null, castShadow = !(cut && cut.height < 0), reveal = null } = {}) {
     if (this.models.has(key)) return this.models.get(key).prototype;
-    const prototype = asset.create(params66);
+    const prototype = asset.create(params67);
     this.models.set(key, { prototype, matrices: [], cut, castShadow, reveal, meshes: [] });
     return prototype;
   }
@@ -8427,18 +8960,18 @@ var InteriorKit = class {
         disposeObject(model.prototype);
         continue;
       }
-      const matrices = new THREE24.InstancedBufferAttribute(new Float32Array(model.matrices), 16);
+      const matrices = new THREE25.InstancedBufferAttribute(new Float32Array(model.matrices), 16);
       for (const part of parts) {
         const material = part.material;
         if (model.cut && material.isShaderMaterial && material.uniforms?.uRamp) enableCutaway(material, model.cut.rule, model.cut.height);
         if (model.reveal && part.name === model.reveal.mesh) enableReveal(material, model.reveal.uniform, model.reveal.off);
-        const mesh = new THREE24.InstancedMesh(part.geometry, material, count);
+        const mesh = new THREE25.InstancedMesh(part.geometry, material, count);
         mesh.name = `${key} / ${part.name}`;
         mesh.instanceMatrix = matrices;
         if (!part.matrixWorld.equals(IDENTITY)) {
           const array = new Float32Array(count * 16);
           for (let i = 0; i < count; i++) _matrix.fromArray(model.matrices, i * 16).multiply(part.matrixWorld).toArray(array, i * 16);
-          mesh.instanceMatrix = new THREE24.InstancedBufferAttribute(array, 16);
+          mesh.instanceMatrix = new THREE25.InstancedBufferAttribute(array, 16);
           mesh.userData.offset = part.matrixWorld.clone();
         }
         mesh.customDepthMaterial = material.userData.depthMaterial ?? part.customDepthMaterial;
@@ -8486,9 +9019,9 @@ function createHaloPool(sources, slots = GLOW_LIGHT_COUNT - 1) {
   const colors = sources.map((source) => rgb(source.color));
   const score = new Float32Array(sources.length);
   const order = sources.map((_, i) => i);
-  const frustum = new THREE24.Frustum();
-  const viewProjection = new THREE24.Matrix4();
-  const sphere = new THREE24.Sphere();
+  const frustum = new THREE25.Frustum();
+  const viewProjection = new THREE25.Matrix4();
+  const sphere = new THREE25.Sphere();
   let last = -1;
   return {
     /**
@@ -8541,8 +9074,8 @@ var BoxColliders = class {
       for (const box3 of this.boxes) {
         if (box3.active && !box3.active()) continue;
         if (y >= box3.top) continue;
-        const cx = THREE24.MathUtils.clamp(position.x, box3.minX, box3.maxX);
-        const cz = THREE24.MathUtils.clamp(position.z, box3.minZ, box3.maxZ);
+        const cx = THREE25.MathUtils.clamp(position.x, box3.minX, box3.maxX);
+        const cz = THREE25.MathUtils.clamp(position.z, box3.minZ, box3.maxZ);
         const dx = position.x - cx;
         const dz = position.z - cz;
         const d2 = dx * dx + dz * dz;
@@ -8633,7 +9166,7 @@ var WalkSurfaces = class {
 };
 
 // src/worlds/ancient-complex-gallery.js
-import * as THREE31 from "three";
+import * as THREE32 from "three";
 
 // src/assets/buildings/structure/gallery-bay.js
 var gallery_bay_exports = {};
@@ -8644,7 +9177,7 @@ __export(gallery_bay_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE25 from "three";
+import * as THREE26 from "three";
 var DEPTH2 = 0.6;
 var LENGTH = 4;
 var BAND2 = { y0: 1, y1: 1.25 };
@@ -8658,7 +9191,7 @@ var OPENINGS2 = { none: "Mur plein", door: "Baie de porte au milieu" };
 var GRIMES = { clean: "Propre", dusty: "Poussi\xE9reuse", stained: "Tach\xE9e (coulures, suie)" };
 var GLYPHS5 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
 var LEVELS5 = { lit: 2, dim: 1, off: 0 };
-var params23 = {
+var params24 = {
   seed: seedParam("Change l'appareil des murs et de la vo\xFBte, les glyphes du bandeau, le trac\xE9 des c\xE2bles, la place des coulures et des \xE9caillures."),
   model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS7).map(([k, v]) => [k, v.label])), "Trav\xE9e de la Grande Galerie, ou module de couloir de liaison (plus \xE9troit, plus bas, sans bandeau)."),
   part: choiceParam("Partie", PARTS, "La trav\xE9e en coupe (mur du fond et demi-vo\xFBte, pour voir l'int\xE9rieur), la trav\xE9e enti\xE8re, un mur seul (origine au pied du mur, face vers +z) ou la vo\xFBte seule : les mondes posent murs et vo\xFBte \xE0 part pour la vue en coupe."),
@@ -8719,9 +9252,9 @@ var meta59 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; trav\xE9e (enti\xE8re ou en coupe) et vo\xFBte : origine au sol, au milieu de la trav\xE9e, la galerie file selon x (de \u22122 \xE0 +2), les murs de part et d'autre en z ; mur seul : origine au sol au milieu du mur (axe du mur), face vers +z, comme le module de mur",
   footprint: { radius: 3.3, height: 6.1 },
   animated: [],
-  params: params23,
+  params: params24,
   variants: [
-    ...variantsOf("model", params23.model),
+    ...variantsOf("model", params24.model),
     { id: "door", name: "Galerie, baie de porte", params: { opening: "door" } },
     { id: "bay", name: "Trav\xE9e enti\xE8re (ferm\xE9e)", params: { part: "bay", grime: "dusty" } },
     { id: "wall", name: "Mur seul", params: { part: "wall", opening: "door", grime: "stained" } },
@@ -8767,7 +9300,7 @@ function create59(given = {}) {
         glow.push(strip);
       }
     }
-    metal.push(withTone(buildBlock([0.3, spring - 0.14, 0.07], [ribX2, (spring - 0.14) / 2, front2 + 0.035]), (x, y) => -0.12 * THREE25.MathUtils.smoothstep(y, 0, 0.6) + 0.02));
+    metal.push(withTone(buildBlock([0.3, spring - 0.14, 0.07], [ribX2, (spring - 0.14) / 2, front2 + 0.035]), (x, y) => -0.12 * THREE26.MathUtils.smoothstep(y, 0, 0.6) + 0.02));
     metal.push(withTone(buildBlock([0.36, 0.12, 0.11], [ribX2, 0.06, front2 + 0.055]), -0.1));
     for (const dx of [-0.09, 0.09]) metal.push(withTone(rivetRow([ribX2 + dx, 0.4, front2 + 0.07], [ribX2 + dx, spring - 0.3, front2 + 0.07], { spacing: 0.4 }), 0.3));
     spec.trays.forEach((y, t) => {
@@ -8832,7 +9365,7 @@ function create59(given = {}) {
     const arch = arcBlock({ r0: R3 - 0.07, r1: R3 + 0.02, a0: arc[0], a1: arc[1], z0: -0.15, z1: 0.15, segments: half2 ? 8 : 16 });
     arch.rotateY(-Math.PI / 2);
     arch.translate(ribX2, spring, 0);
-    metalParts.push(withTone(arch, (x, y) => -0.1 * THREE25.MathUtils.smoothstep(y, spring, spring + R3)));
+    metalParts.push(withTone(arch, (x, y) => -0.1 * THREE26.MathUtils.smoothstep(y, spring, spring + R3)));
     const n = Math.round(Math.PI * R3 / 0.4);
     for (let i = 1; i < n; i++) {
       const a = Math.PI * i / n;
@@ -8846,34 +9379,34 @@ function create59(given = {}) {
     metalParts.push(withTone(buildBlock([0.36, 0.12, 0.22], [ribX2, spring + R3 - 0.1, 0]), 0.12));
   };
   let ribX = -LENGTH / 2 + 0.2;
-  const m = new THREE25.Matrix4();
+  const m = new THREE26.Matrix4();
   if (p.part === "wall") {
     ({ ribX } = buildWall(p.seed, door, m.identity(), p.rib === "end" ? 1 : -1));
   } else if (p.part === "vault") {
     buildVault();
   } else if (p.part === "section") {
-    buildWall(p.seed, door, new THREE25.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH2 / 2)));
+    buildWall(p.seed, door, new THREE26.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH2 / 2)));
     buildVault(true);
   } else {
-    buildWall(p.seed, door, new THREE25.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH2 / 2)));
-    const back = new THREE25.Matrix4().makeTranslation(0, 0, R3 + DEPTH2 / 2).multiply(new THREE25.Matrix4().makeRotationY(Math.PI));
+    buildWall(p.seed, door, new THREE26.Matrix4().makeTranslation(0, 0, -(R3 + DEPTH2 / 2)));
+    const back = new THREE26.Matrix4().makeTranslation(0, 0, R3 + DEPTH2 / 2).multiply(new THREE26.Matrix4().makeRotationY(Math.PI));
     buildWall(p.seed + 1, false, back, 1);
     buildVault();
   }
-  const group = new THREE25.Group();
+  const group = new THREE26.Group();
   group.name = meta59.name;
-  const stoneMesh = new THREE25.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: p.seed % 97, id: 20, grain: 0.06 }));
+  const stoneMesh = new THREE26.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: p.seed % 97, id: 20, grain: 0.06 }));
   stoneMesh.name = "stone";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
   if (glowParts.length) {
-    const glyphs = new THREE25.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS5[p.glyphs], id: 21 }));
+    const glyphs = new THREE26.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level: LEVELS5[p.glyphs], id: 21 }));
     glyphs.name = "glyphs";
     group.add(glyphs);
   }
   if (metalParts.length) {
-    const metal = new THREE25.Mesh(mergeToned(metalParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+    const metal = new THREE26.Mesh(mergeToned(metalParts), metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
     metal.name = "bronze";
     metal.castShadow = true;
     metal.receiveShadow = true;
@@ -8890,8 +9423,8 @@ function create59(given = {}) {
     rib: ribX,
     anchors: {
       // Dans le repère d'un mur : l'applique de la travée (sous les goulottes), une plaque près de la baie.
-      lamp: new THREE25.Vector3(door ? 1.45 : 0.6, 2.6, front),
-      plaque: new THREE25.Vector3(door ? -1.45 : -0.6, 1.75, front)
+      lamp: new THREE26.Vector3(door ? 1.45 : 0.6, 2.6, front),
+      plaque: new THREE26.Vector3(door ? -1.45 : -0.6, 1.75, front)
     }
   };
   return group;
@@ -8906,7 +9439,7 @@ __export(observation_window_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE26 from "three";
+import * as THREE27 from "three";
 var DEPTH3 = 0.6;
 var BAND3 = { y0: 1, y1: 1.25 };
 var MODELS8 = {
@@ -8919,7 +9452,7 @@ var BACKLIGHTS = { off: "Salle sombre derri\xE8re", amber: "Lueur ambre des cons
 var GLYPHS6 = { lit: "Allum\xE9s", dim: "En veille", off: "\xC9teints" };
 var LEVELS6 = { lit: 2, dim: 1, off: 0 };
 var SLIDE = 1.2;
-var params24 = {
+var params25 = {
   seed: seedParam("Change l'appareil du mur, les glyphes du bandeau, les tons du cadre, le reflet du verre, l'usure du laiton."),
   model: choiceParam("Mod\xE8le", Object.fromEntries(Object.entries(MODELS8).map(([k, v]) => [k, v.label])), "Fen\xEAtre d'observation de la galerie (1,2 \xD7 0,8 m) ou grande fen\xEAtre de la cabine de contr\xF4le (4,0 \xD7 1,5 m, trois vitres)."),
   shutters: choiceParam("Volets", SHUTTERS, "Volets de laiton ouverts, mi-clos ou ferm\xE9s, ou qui coulissent en boucle (pour les regarder). Pilotable : group.userData.window."),
@@ -8974,9 +9507,9 @@ var meta60 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du pan de mur ; le mur suit l'axe x (2 m, 5 m pour la cabine), face avant (cadre, volets) en +z ; la salle observ\xE9e est derri\xE8re, en \u2212z",
   footprint: { radius: 2.6, height: 4 },
   animated: ["shutters"],
-  params: params24,
+  params: params25,
   variants: [
-    ...variantsOf("model", params24.model),
+    ...variantsOf("model", params25.model),
     { id: "closed", name: "Volets ferm\xE9s", params: { shutters: "closed" } },
     { id: "lit", name: "Salle \xE9clair\xE9e derri\xE8re", params: { backlight: "amber", shutters: "half" } }
   ]
@@ -9029,7 +9562,7 @@ function create60(given = {}) {
       const z = rz + 0.03 + (n - 1 - k) * 0.015;
       const tone = 0.22 + rng.range(-0.06, 0.06);
       const parts = [
-        withTone(buildBlock([leafW - 0.01, lh, PX * 0.4], [cx, ly, z]), (x, y) => tone - 0.12 * THREE26.MathUtils.smoothstep(y, ly, ly + lh / 2)),
+        withTone(buildBlock([leafW - 0.01, lh, PX * 0.4], [cx, ly, z]), (x, y) => tone - 0.12 * THREE27.MathUtils.smoothstep(y, ly, ly + lh / 2)),
         withTone(buildBlock([leafW - 0.05, PX, PX * 0.3], [cx, ly - lh / 4, z + PX * 0.35]), tone - 0.25)
       ];
       if (k === 0) parts.push(withTone(buildBlock([PX, 0.14, PX], [cx - s * (leafW / 2 - 0.06), ly, z + PX * 0.6]), tone + 0.15));
@@ -9045,7 +9578,7 @@ function create60(given = {}) {
   const shadeRamp = [glassRamp[lit5 ? 1 : 0], glassRamp[lit5 ? 2 : 1], lit5 ? GLOWS.amber.ramp[3] : GLASSES.clear.ramp[3], glyphColor];
   const glowParts = [];
   const cover3 = (g, value) => {
-    g.setAttribute("aCover", new THREE26.BufferAttribute(new Float32Array(g.attributes.position.count).fill(value), 1));
+    g.setAttribute("aCover", new THREE27.BufferAttribute(new Float32Array(g.attributes.position.count).fill(value), 1));
     return g;
   };
   for (let i = 0; i < spec.panes; i++) {
@@ -9065,19 +9598,19 @@ function create60(given = {}) {
       glowParts.push(cover3(withShade(strip, 3, 4), 1));
     }
   }
-  const group = new THREE26.Group();
+  const group = new THREE27.Group();
   group.name = meta60.name;
-  const stoneMesh = new THREE26.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  const stoneMesh = new THREE27.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
   stoneMesh.name = "wall";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
-  const metalMesh = new THREE26.Mesh(metalGeometry, metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
+  const metalMesh = new THREE27.Mesh(metalGeometry, metalMaterial(METALS.patinatedBronze, { id: 22, tone: true }));
   metalMesh.name = "frame";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
   group.add(metalMesh);
-  const glass = new THREE26.Mesh(
+  const glass = new THREE27.Mesh(
     mergeToned(glowParts),
     createToonMaterial({ ramp: shadeRamp, steps: [0.25, 0.5, 0.75], unlit: true, shade: true, dither: true, emissive: lit5 ? 1e-3 : 0, glow: false, outline: false, id: 23 })
   );
@@ -9086,7 +9619,7 @@ function create60(given = {}) {
   const rigid = createRigidParts(metalGeometry, partOf, n * 2);
   const state = { closed: -1, target: CLOSED[p.shutters], from: 0, start: 0, moving: false };
   const setShutters = (t) => {
-    t = THREE26.MathUtils.clamp(t, 0, 1);
+    t = THREE27.MathUtils.clamp(t, 0, 1);
     if (t === state.closed) return;
     state.closed = t;
     shifts.forEach((shift, id) => rigid.matrices[id].makeTranslation(shift * (1 - t), 0, 0));
@@ -9101,7 +9634,7 @@ function create60(given = {}) {
     /** Fait coulisser les volets jusqu'à `t` (0 ouverts, 1 fermés) en un peu plus d'une seconde. */
     slideTo(t) {
       state.from = state.closed;
-      state.target = THREE26.MathUtils.clamp(t, 0, 1);
+      state.target = THREE27.MathUtils.clamp(t, 0, 1);
       state.start = sharedUniforms.uTime.value;
       state.moving = true;
     },
@@ -9123,10 +9656,10 @@ function create60(given = {}) {
   const animate2 = (time) => {
     if (p.shutters === "cycle") {
       const t = time % 10;
-      setShutters(t < 4 ? 0 : t < 4 + SLIDE ? smooth((t - 4) / SLIDE) : t < 7 + SLIDE ? 1 : t < 7 + SLIDE * 2 ? 1 - smooth((t - 7 - SLIDE) / SLIDE) : 0);
+      setShutters(t < 4 ? 0 : t < 4 + SLIDE ? smooth3((t - 4) / SLIDE) : t < 7 + SLIDE ? 1 : t < 7 + SLIDE * 2 ? 1 - smooth3((t - 7 - SLIDE) / SLIDE) : 0);
     } else if (state.moving) {
       const k = Math.min(1, (time - state.start) / SLIDE);
-      setShutters(state.from + (state.target - state.from) * smooth(k));
+      setShutters(state.from + (state.target - state.from) * smooth3(k));
       if (k >= 1) state.moving = false;
     }
   };
@@ -9134,7 +9667,7 @@ function create60(given = {}) {
   group.userData.window = control;
   return group;
 }
-var smooth = (t) => t * t * (3 - 2 * t);
+var smooth3 = (t) => t * t * (3 - 2 * t);
 
 // src/assets/furniture/lighting/filament-chandelier.js
 var filament_chandelier_exports = {};
@@ -9145,16 +9678,16 @@ __export(filament_chandelier_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE27 from "three";
+import * as THREE28 from "three";
 var MODELS9 = { lantern: "Lanterne (Archives)", rotunda: "Grand lustre (Rotonde)", vaultRing: "Anneau de vo\xFBte (Oracle)" };
-var STATES3 = { lit: "Allum\xE9", dim: "En veille", off: "\xC9teint" };
+var STATES4 = { lit: "Allum\xE9", dim: "En veille", off: "\xC9teint" };
 var HALOS2 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var BASE3 = { lit: 2, dim: 1, off: 0 };
 var REACH = { lantern: 3.5, rotunda: 6.5, vaultRing: 4.5 };
-var params25 = {
+var params26 = {
   seed: seedParam("Change les ampoules faibles ou mortes, le rythme des scintillements, la l\xE9g\xE8re g\xEEte du cercle, les tons du bronze."),
   model: choiceParam("Mod\xE8le", MODELS9, "Lanterne \xE0 6 ampoules et coupelle de verre, grand lustre de 3 m \xE0 24 ampoules, ou anneau de vo\xFBte \xE0 12 ampoules."),
-  state: choiceParam("\xC9tat", STATES3, "Allum\xE9 (scintillement lent), en veille (lueur faible) ou \xE9teint."),
+  state: choiceParam("\xC9tat", STATES4, "Allum\xE9 (scintillement lent), en veille (lueur faible) ou \xE9teint."),
   glow: glowParam("Couleur des filaments."),
   halo: choiceParam("Halo", HALOS2, "\xC9claire le d\xE9cor autour de lui dans le noir (lumi\xE8re de halo : 12 pour toute la sc\xE8ne)."),
   height: numberParam("Hauteur", 3, 2, 12, "Hauteur du cercle d'ampoules au-dessus du sol.", { step: 0.1, unit: "m" }),
@@ -9207,8 +9740,8 @@ var meta61 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, \xE0 l'aplomb du centre ; `height` = hauteur du cercle d'ampoules",
   footprint: { radius: 1.6, height: 6.1 },
   animated: ["flicker", "glow"],
-  params: params25,
-  variants: variantsOf("model", params25.model)
+  params: params26,
+  variants: variantsOf("model", params26.model)
 };
 function create61(given = {}) {
   const p = resolveParams(meta61.params, given);
@@ -9233,12 +9766,12 @@ function create61(given = {}) {
       add(beam([dx * 0.37, h, dz * 0.37], [dx * 0.29, yt, dz * 0.29], PX * 0.8, PX * 0.8));
       const by = h + (i % 2 ? 0.05 : -0.05);
       add(beam([0, by - 0.06, 0], [dx * 0.15, by - 0.02, dz * 0.15], PX * 0.6, PX * 0.6));
-      bulbs.push(new THREE27.Vector3(dx * 0.17, by, dz * 0.17));
+      bulbs.push(new THREE28.Vector3(dx * 0.17, by, dz * 0.17));
     }
     add(beam([0, yb, 0], [0, yt, 0], PX, PX), -0.1);
     lathe([[0, yt], [0.32, yt], [0.32, yt + 0.03], [0.1, yt + 0.12], [0, yt + 0.12]], 12, 0.05);
     glassParts.push(buildLathe([[0, yt + 0.12], [0.2, yt + 0.12], [0.2, yt + 0.16], [0.12, yt + 0.27], [0, yt + 0.29]], { segments: 10, facets: true }));
-    hub = new THREE27.Vector3(0, yt + 0.32, 0);
+    hub = new THREE28.Vector3(0, yt + 0.32, 0);
     add(beam([0, yt + 0.12, 0], hub, PX, PX));
   } else {
     const rotunda = p.model === "rotunda";
@@ -9253,10 +9786,10 @@ function create61(given = {}) {
       const rr = R3 - 0.015;
       if (rotunda) {
         add(buildLathe([[0, 0], [0.03, 0], [0.03, 0.07], [0, 0.07]], { segments: 6, facets: true }).translate(dx * rr, h + 0.05, dz * rr), -0.15);
-        bulbs.push(new THREE27.Vector3(dx * rr, h + 0.17, dz * rr));
+        bulbs.push(new THREE28.Vector3(dx * rr, h + 0.17, dz * rr));
       } else {
         add(beam([dx * rr, h - 0.05, dz * rr], [dx * rr, h - 0.13, dz * rr], PX * 0.7, PX * 0.7));
-        bulbs.push(new THREE27.Vector3(dx * rr, h - 0.21, dz * rr));
+        bulbs.push(new THREE28.Vector3(dx * rr, h - 0.21, dz * rr));
       }
     }
     if (rotunda) {
@@ -9265,7 +9798,7 @@ function create61(given = {}) {
         add(beam([Math.cos(a) * (R3 - 0.42), h, Math.sin(a) * (R3 - 0.42)], [Math.cos(a) * (R3 - 0.05), h, Math.sin(a) * (R3 - 0.05)], PX, PX));
       }
     }
-    hub = new THREE27.Vector3(0, h + (rotunda ? 1.5 : 0.5), 0);
+    hub = new THREE28.Vector3(0, h + (rotunda ? 1.5 : 0.5), 0);
     for (let k = 0; k < chains; k++) {
       const a = k / chains * Math.PI * 2 + Math.PI / 4;
       add(chain([Math.cos(a) * (R3 - 0.03), h + 0.05, Math.sin(a) * (R3 - 0.03)], hub, { sag: 0.02, link: 0.08 }));
@@ -9275,19 +9808,19 @@ function create61(given = {}) {
   const end = hub.y + p.chain;
   add(chain(hub, [0, end, 0], { sag: 0, link: 0.08 }));
   lathe([[0, end], [0.12, end], [0.12, end + 0.03], [0, end + 0.05]], 8, 0.1);
-  const tilt = new THREE27.Matrix4().makeRotationAxis(new THREE27.Vector3(Math.cos(shape.range(0, 6.28)), 0, Math.sin(shape.range(0, 6.28))).normalize(), shape.range(0, 0.035));
-  const pivot = new THREE27.Matrix4().makeTranslation(0, -end, 0);
-  const back = new THREE27.Matrix4().makeTranslation(0, end, 0);
+  const tilt = new THREE28.Matrix4().makeRotationAxis(new THREE28.Vector3(Math.cos(shape.range(0, 6.28)), 0, Math.sin(shape.range(0, 6.28))).normalize(), shape.range(0, 0.035));
+  const pivot = new THREE28.Matrix4().makeTranslation(0, -end, 0);
+  const back = new THREE28.Matrix4().makeTranslation(0, end, 0);
   const lean = back.multiply(tilt).multiply(pivot);
-  const group = new THREE27.Group();
+  const group = new THREE28.Group();
   group.name = meta61.name;
   const bronzeGeometry = mergeToned(bronzeParts).applyMatrix4(lean);
-  const bronze = new THREE27.Mesh(bronzeGeometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const bronze = new THREE28.Mesh(bronzeGeometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronze.name = "frame";
   bronze.castShadow = true;
   group.add(bronze);
   if (glassParts.length) {
-    const glass = new THREE27.Mesh(mergeToned(glassParts).applyMatrix4(lean), createToonMaterial({ ramp: GLASSES.amber.ramp, ink: GLASSES.amber.ink, steps: [0.3, 0.55, 0.8], crease: true, rim: [0.25, 0.4], id: 32 }));
+    const glass = new THREE28.Mesh(mergeToned(glassParts).applyMatrix4(lean), createToonMaterial({ ramp: GLASSES.amber.ramp, ink: GLASSES.amber.ink, steps: [0.3, 0.55, 0.8], crease: true, rim: [0.25, 0.4], id: 32 }));
     glass.name = "glass-cup";
     group.add(glass);
   }
@@ -9309,15 +9842,15 @@ function create61(given = {}) {
   }
   const glowGeometry = mergeToned(glowParts).applyMatrix4(lean);
   const glowMaterial2 = glowMixMaterial(glowLevels(p.glow), { id: 31 });
-  const lights = new THREE27.Mesh(glowGeometry, glowMaterial2);
+  const lights = new THREE28.Mesh(glowGeometry, glowMaterial2);
   lights.name = "bulbs";
   group.add(lights);
   const flicker = createFlicker(glowGeometry, flickerBulbs);
   const halo = p.halo === "on" && p.state !== "off" ? createGlowLight() : null;
   if (halo) glowMaterial2.addEventListener("dispose", () => halo.release());
   const haloColor = rgb(GLOWS[p.glow].light);
-  const center = new THREE27.Vector3(0, h, 0).applyMatrix4(lean);
-  const haloAt = new THREE27.Vector3();
+  const center = new THREE28.Vector3(0, h, 0).applyMatrix4(lean);
+  const haloAt = new THREE28.Vector3();
   const reach = REACH[p.model] * (p.state === "lit" ? 1 : 0.6);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
@@ -9344,7 +9877,7 @@ __export(glyph_plaque_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE28 from "three";
+import * as THREE29 from "three";
 var MODELS10 = {
   inscription: "Inscription (1,2 \xD7 0,8 m)",
   direction: "Direction (fl\xE8che et num\xE9ro de salle)",
@@ -9353,7 +9886,7 @@ var MODELS10 = {
 };
 var SIZES2 = { inscription: [1.2, 0.8], direction: [0.6, 0.3], dedication: [1, 0.6], warning: [0.3, 0.2] };
 var ARROWS = { right: "Vers la droite", left: "Vers la gauche", none: "Sans fl\xE8che" };
-var params26 = {
+var params27 = {
   seed: seedParam("Change le texte en glyphes et la longueur des lignes, l'usure, le plot qui manque."),
   model: choiceParam("Mod\xE8le", MODELS10, "Plaque d'inscription du Sas, de direction (galerie), de d\xE9dicace (Oracle) ou d'avertissement (C\u0153ur)."),
   room: numberParam("Salle", 1, 1, 10, "Plaque de direction : num\xE9ro de la salle d'\xE9tude (traits : couch\xE9 = 5, debout = 1).", { step: 1 }),
@@ -9404,8 +9937,8 @@ var meta62 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; plaques murales : origine au sol au pied du mur (mur en z = 0, la plaque regarde +z), centre \xE0 `height` ; d\xE9dicace : origine au sol, au centre du socle, la plaque penche vers +z",
   footprint: { radius: 0.75, height: 2 },
   animated: [],
-  params: params26,
-  variants: variantsOf("model", params26.model)
+  params: params27,
+  variants: variantsOf("model", params27.model)
 };
 function create62(given = {}) {
   const p = resolveParams(meta62.params, given);
@@ -9416,7 +9949,7 @@ function create62(given = {}) {
   const glowParts = [];
   const engrave = -0.95;
   parts.push(withTone(buildBlock([W4, H2, T2 - 6e-3], [0, 0, (T2 - 6e-3) / 2]), 0.15));
-  const face = plain(new THREE28.PlaneGeometry(W4 - PX, H2 - PX, Math.max(2, Math.round(W4 / 0.1)), Math.max(2, Math.round(H2 / 0.1))));
+  const face = plain(new THREE29.PlaneGeometry(W4 - PX, H2 - PX, Math.max(2, Math.round(W4 / 0.1)), Math.max(2, Math.round(H2 / 0.1))));
   face.translate(0, 0, T2 - 3e-3);
   const wearX = rng.range(-0.3, 0.3) * W4, wearY = rng.range(-0.3, 0.3) * H2;
   parts.push(withTone(face, (x, y) => -0.15 + 0.3 * Math.max(0, 1 - Math.hypot((x - wearX) / (W4 * 0.4), (y - wearY) / (H2 * 0.5)))));
@@ -9426,7 +9959,7 @@ function create62(given = {}) {
   [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], k) => {
     const x = sx * (W4 / 2 - inset), y = sy * (H2 / 2 - inset);
     if (k === missing) parts.push(withTone(buildBlock([PX * 0.7, PX * 0.7, 3e-3], [x, y, zf]), -1));
-    else parts.push(withTone(orient(plain(new THREE28.CylinderGeometry(Math.min(PX * 0.6, H2 * 0.07), Math.min(PX * 0.7, H2 * 0.08), 0.02, 6)), [x, y, zf + 8e-3], [0, 0, 1]), 0.4));
+    else parts.push(withTone(orient(plain(new THREE29.CylinderGeometry(Math.min(PX * 0.6, H2 * 0.07), Math.min(PX * 0.7, H2 * 0.08), 0.02, 6)), [x, y, zf + 8e-3], [0, 0, 1]), 0.4));
   });
   const line = (length, y, pixel) => {
     const strip = glyphStrip(rng, { length, rows: 2, pixel, depth: 2e-3 });
@@ -9479,32 +10012,32 @@ function create62(given = {}) {
     parts.push(withTone(buildBlock([W4 - inset * 2.4, PX * 0.3, 2e-3], [0, -H2 / 2 + inset * 0.6, zf]), engrave));
     glowParts.push(...g);
   }
-  const group = new THREE28.Group();
+  const group = new THREE29.Group();
   group.name = meta62.name;
   let frame;
   if (p.model === "dedication") {
-    const tilt = THREE28.MathUtils.degToRad(35);
+    const tilt = THREE29.MathUtils.degToRad(35);
     const base = 0.22;
     const c = Math.cos(tilt), s = Math.sin(tilt);
-    frame = faceMatrix(new THREE28.Vector3(0, base + H2 / 2 * s, 0), new THREE28.Vector3(0, c, s));
+    frame = faceMatrix(new THREE29.Vector3(0, base + H2 / 2 * s, 0), new THREE29.Vector3(0, c, s));
     for (const g of parts) g.applyMatrix4(frame);
     const hx = W4 / 2 - 0.02, zf0 = H2 / 2 * c - 0.02, zb0 = -(H2 / 2) * c + 0.02;
     const top = (x, z) => base + H2 / 2 * s - z * Math.tan(tilt) - 0.012 / c;
     parts.push(withTone(plain(buildPrism([[-hx, zb0], [hx, zb0], [hx, zf0], [-hx, zf0]], 0.04, top)), -0.25));
     parts.push(withTone(buildBlock([W4 + 0.1, 0.04, H2 * c + 0.1], [0, 0.02, 0]), -0.45));
   } else {
-    frame = new THREE28.Matrix4().makeTranslation(0, p.height, 4e-3);
+    frame = new THREE29.Matrix4().makeTranslation(0, p.height, 4e-3);
     for (const g of parts) g.applyMatrix4(frame);
   }
   for (const g of glowParts) g.applyMatrix4(frame);
   const metalEntry = p.model === "direction" || p.model === "warning" ? METALS.blackenedBrass : METALS.patinatedBronze;
-  const metal = new THREE28.Mesh(mergeToned(parts), metalMaterial(metalEntry, { id: 30, tone: true }));
+  const metal = new THREE29.Mesh(mergeToned(parts), metalMaterial(metalEntry, { id: 30, tone: true }));
   metal.name = "plaque";
   metal.castShadow = true;
   metal.receiveShadow = true;
   group.add(metal);
   if (glowParts.length) {
-    const glow = new THREE28.Mesh(mergeToned(glowParts), glowMaterial("alarm", { level: 3, id: 40 }));
+    const glow = new THREE29.Mesh(mergeToned(glowParts), glowMaterial("alarm", { level: 3, id: 40 }));
     glow.name = "glyph";
     group.add(glow);
   }
@@ -9521,7 +10054,7 @@ __export(complex_cart_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE29 from "three";
+import * as THREE30 from "three";
 var MODELS11 = {
   cassettes: "\xC0 cassettes (Archives, 3 plateaux)",
   instruments: "D'instruments (Galerie, 2 plateaux)",
@@ -9537,7 +10070,7 @@ var SIZES3 = {
 var COLORS = ["amber", "cyan", "green", "red"];
 var FIXED3 = 255;
 var DRAWBAR = 6;
-var params27 = {
+var params28 = {
   seed: seedParam("Change la charge (piles, rang\xE9es, couleurs des tranches, objets pos\xE9s), l'orientation des roulettes, l'usure, la place du timon."),
   model: choiceParam("Mod\xE8le", MODELS11, "Chariot \xE0 cassettes des Archives, chariot d'instruments de la Galerie, ou chariot \xE0 pi\xE8ces lourdes de l'Atelier."),
   load: choiceParam("Charge", LOADS2, "Plateaux pleins, \xE0 moiti\xE9 pleins, ou vides."),
@@ -9597,7 +10130,7 @@ var meta63 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; le chariot roule le long de x (poign\xE9e c\xF4t\xE9 \u2212x, timon c\xF4t\xE9 +x)",
   footprint: { radius: 1.9, height: 1.15 },
   animated: ["wheels", "drawbar"],
-  params: params27,
+  params: params28,
   variants: [
     { id: "cassettes", name: "\xC0 cassettes", params: {} },
     { id: "instruments", name: "D'instruments", params: { model: "instruments" } },
@@ -9612,7 +10145,7 @@ function create63(given = {}) {
   const heavy = p.model === "heavy";
   const metal = [], wood = [], glow = [];
   const fill = { full: 1, half: 0.5, empty: 0 }[p.load];
-  const heavyPivot = new THREE29.Vector3(), heavyTip = new THREE29.Vector3();
+  const heavyPivot = new THREE30.Vector3(), heavyTip = new THREE30.Vector3();
   const wheels = [];
   const addWheel = (A, r, w, part, spokes) => {
     const rim = buildLathe([[r - Math.max(0.022, r * 0.14), -w / 2], [r, -w / 2], [r, w / 2], [r - Math.max(0.022, r * 0.14), w / 2]], { segments: r > 0.15 ? 16 : 12, axis: "z", facets: true });
@@ -9623,13 +10156,13 @@ function create63(given = {}) {
         const tip = [A.x + Math.cos(a) * (r - 0.02), A.y + Math.sin(a) * (r - 0.02), A.z];
         wood.push([withTone(beam([A.x, A.y, A.z], tip, 0.035, 0.035), k % 2 ? 0.08 : -0.08), part]);
       }
-      const hub = plain(new THREE29.CylinderGeometry(0.055, 0.055, w + 0.04, 8)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
+      const hub = plain(new THREE30.CylinderGeometry(0.055, 0.055, w + 0.04, 8)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
       wood.push([withTone(hub, 0.1), part]);
     } else {
-      const web = plain(new THREE29.CylinderGeometry(r - 0.015, r - 0.015, w * 0.55, 10)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
+      const web = plain(new THREE30.CylinderGeometry(r - 0.015, r - 0.015, w * 0.55, 10)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
       metal.push([withTone(web, -0.5), part]);
     }
-    const cap = plain(new THREE29.CylinderGeometry(r * 0.28, r * 0.28, w + 0.05, 8)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
+    const cap = plain(new THREE30.CylinderGeometry(r * 0.28, r * 0.28, w + 0.05, 8)).rotateX(Math.PI / 2).translate(A.x, A.y, A.z);
     metal.push([withTone(cap, heavy ? 0.05 : 0.25), part]);
     for (const s of [-1, 1]) {
       metal.push([withTone(buildBlock([PX * 0.6, PX * 0.6, 0.01], [A.x + r * 0.55, A.y, A.z + s * (w * 0.3 + 5e-3)]), 0.55), part]);
@@ -9657,21 +10190,21 @@ function create63(given = {}) {
     for (const sz of [-1, 1]) {
       metal.push([withTone(beam([-xEnd, top - 0.03, sz * (zEnd - 0.04)], [hx, S.handle, sz * (zEnd - 0.04)], PX * 0.55, PX * 0.55), 0.2), FIXED3]);
     }
-    const bar = plain(new THREE29.CylinderGeometry(0.022, 0.022, D2 - 0.02, 8)).rotateX(Math.PI / 2).translate(hx, S.handle, 0);
+    const bar = plain(new THREE30.CylinderGeometry(0.022, 0.022, D2 - 0.02, 8)).rotateX(Math.PI / 2).translate(hx, S.handle, 0);
     metal.push([withTone(bar, (x, y) => y > S.handle ? 0.45 : 0.3), FIXED3]);
     const axleY = r;
     for (const sz of [-1, 1]) {
-      const A = new THREE29.Vector3(-xEnd + 0.05, axleY, sz * (zEnd - 0.01));
+      const A = new THREE30.Vector3(-xEnd + 0.05, axleY, sz * (zEnd - 0.01));
       metal.push([withTone(buildBlock([0.06, bottom - axleY + 0.01, 0.015], [A.x, (bottom + axleY) / 2, A.z - sz * (w / 2 + 0.012)]), -0.1), FIXED3]);
       addWheel(A, r, w, sz < 0 ? 0 : 1);
     }
     [-1, 1].forEach((sz, k) => {
-      const pivot = new THREE29.Vector3(xEnd - 0.06, bottom - 0.01, sz * (zEnd - 0.01));
+      const pivot = new THREE30.Vector3(xEnd - 0.06, bottom - 0.01, sz * (zEnd - 0.01));
       const trail = 0.045;
-      const A = new THREE29.Vector3(pivot.x - trail, axleY, pivot.z);
+      const A = new THREE30.Vector3(pivot.x - trail, axleY, pivot.z);
       const part = 4 + k;
       metal.push([withTone(buildBlock([0.08, 0.015, 0.08], [pivot.x, pivot.y + 75e-4, pivot.z]), 0.05), FIXED3]);
-      metal.push([withTone(plain(new THREE29.CylinderGeometry(0.014, 0.014, 0.04, 6)).translate(pivot.x, pivot.y - 0.02, pivot.z), 0.2), part]);
+      metal.push([withTone(plain(new THREE30.CylinderGeometry(0.014, 0.014, 0.04, 6)).translate(pivot.x, pivot.y - 0.02, pivot.z), 0.2), part]);
       metal.push([withTone(buildBlock([0.07, 0.014, w + 0.04], [pivot.x - trail / 2, pivot.y - 0.045, pivot.z]), -0.05), part]);
       for (const s of [-1, 1]) {
         metal.push([withTone(beam([pivot.x - 5e-3, pivot.y - 0.045, pivot.z + s * (w / 2 + 0.014)], [A.x, A.y, A.z + s * (w / 2 + 0.014)], 0.03, 0.012), -0.12), part]);
@@ -9728,18 +10261,18 @@ function create63(given = {}) {
     const top = shelves[1], low = shelves[0];
     const add = (g, tone) => metal.push([withTone(g, tone), FIXED3]);
     const coil = (x, y, z, R3) => {
-      const g = plain(new THREE29.TorusGeometry(R3, 0.024, 4, 12)).rotateX(Math.PI / 2).translate(x, y + 0.024, z);
+      const g = plain(new THREE30.TorusGeometry(R3, 0.024, 4, 12)).rotateX(Math.PI / 2).translate(x, y + 0.024, z);
       add(g, (xx, yy) => -0.62 + (yy > y + 0.03 ? 0.12 : 0));
       add(buildBlock([0.05, 0.03, 0.03], [x + R3 * 0.7, y + 0.06, z + R3 * 0.7]), 0.3);
     };
     const probe2 = (x, y, z, len, yaw) => {
-      const dir = new THREE29.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
-      const a = new THREE29.Vector3(x, y + 0.02, z).addScaledVector(dir, -len / 2);
-      const b = new THREE29.Vector3(x, y + 0.02, z).addScaledVector(dir, len / 2);
+      const dir = new THREE30.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
+      const a = new THREE30.Vector3(x, y + 0.02, z).addScaledVector(dir, -len / 2);
+      const b = new THREE30.Vector3(x, y + 0.02, z).addScaledVector(dir, len / 2);
       add(beam(a, b, PX * 0.42, PX * 0.42), 0.35);
       const grip = a.clone().addScaledVector(dir, 0.12);
       add(beam(a, grip, PX * 0.75, PX * 0.75), -0.55);
-      const tip = plain(new THREE29.ConeGeometry(0.018, 0.06, 6));
+      const tip = plain(new THREE30.ConeGeometry(0.018, 0.06, 6));
       tip.rotateZ(-Math.PI / 2).rotateY(-yaw).translate(b.x + dir.x * 0.03, b.y, b.z + dir.z * 0.03);
       add(tip, 0.55);
     };
@@ -9748,7 +10281,7 @@ function create63(given = {}) {
     const d = dial({ radius: 0.05, position: [bx - 0.04, top + 0.09, bz + 0.1], normal: [0, 0, 1], ticks: 8, needle: rng.range(-1.2, 1.2) });
     add(d.face, 0.45);
     add(d.marks, -0.7);
-    glow.push(withShade(plain(new THREE29.SphereGeometry(0.014, 6, 4)).translate(bx + 0.08, top + 0.12, bz + 0.1), 0, 1));
+    glow.push(withShade(plain(new THREE30.SphereGeometry(0.014, 6, 4)).translate(bx + 0.08, top + 0.12, bz + 0.1), 0, 1));
     const probes = fill === 1 ? rng.int(2, 3) : 1;
     for (let i = 0; i < probes; i++) probe2(rng.range(0.05, 0.3) * L2, top, -D2 / 4 + i * 0.12 + rng.range(-0.02, 0.02), rng.range(0.42, 0.55), rng.range(-0.15, 0.15));
     if (fill === 1) coil(rng.range(0.15, 0.3) * L2, top, D2 / 4, 0.09);
@@ -9785,12 +10318,12 @@ function create63(given = {}) {
       for (let i = 0; i < planks; i++) metal.push([withTone(buildBlock([PX * 0.45, 8e-3, PX * 0.45], [x, deck + 0.016, -D2 / 2 + (i + 0.5) * pw]), 0.45), FIXED3]);
     }
     let part = 0;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addWheel(new THREE29.Vector3(sx * axleX, r, sz * (D2 / 2 + 0.07)), r, w, part++, 6);
-    const pivot = new THREE29.Vector3(L2 / 2 - 0.02, r + 0.12, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addWheel(new THREE30.Vector3(sx * axleX, r, sz * (D2 / 2 + 0.07)), r, w, part++, 6);
+    const pivot = new THREE30.Vector3(L2 / 2 - 0.02, r + 0.12, 0);
     const length = 1;
     for (const sz of [-1, 1]) {
       metal.push([withTone(beam([pivot.x, pivot.y, sz * 0.22], [pivot.x + length - 0.12, pivot.y, sz * 0.03], 0.04, 0.035), sz < 0 ? 0.05 : -0.05), DRAWBAR]);
-      metal.push([withTone(plain(new THREE29.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(pivot.x, pivot.y, sz * 0.22), 0.2), DRAWBAR]);
+      metal.push([withTone(plain(new THREE30.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(pivot.x, pivot.y, sz * 0.22), 0.2), DRAWBAR]);
     }
     metal.push([withTone(beam([pivot.x + length - 0.14, pivot.y, 0], [pivot.x + length - 0.06, pivot.y, 0], 0.05, 0.04), 0), DRAWBAR]);
     const loop = buildLathe([[0.045, -0.012], [0.07, -0.012], [0.07, 0.012], [0.045, 0.012]], { segments: 10, facets: true });
@@ -9806,7 +10339,7 @@ function create63(given = {}) {
       for (let i = 0; i < n; i++) ingot(ix + rng.range(-0.01, 0.01), deck + l * 0.07, iz + (i - (n - 1) / 2) * 0.13, (l % 2 ? Math.PI / 2 : 0) + rng.range(-0.06, 0.06));
     }
     const gx = rng.range(0.5, 0.62), gz = rng.range(-0.18, 0.18);
-    const blank = plain(new THREE29.CylinderGeometry(0.2, 0.2, 0.06, 14));
+    const blank = plain(new THREE30.CylinderGeometry(0.2, 0.2, 0.06, 14));
     metal.push([withTone(blank.translate(gx, deck + 0.03, gz), (x, y, z) => y > deck + 0.05 ? Math.hypot(x - gx, z - gz) < 0.06 ? 0.4 : 0.15 : -0.1), FIXED3]);
     if (fill === 1) {
       const cx = rng.range(-0.55, -0.35), cz = rng.range(-0.08, 0.08), yaw = rng.range(-0.15, 0.15);
@@ -9819,10 +10352,10 @@ function create63(given = {}) {
       }
     }
   }
-  const group = new THREE29.Group();
+  const group = new THREE30.Group();
   group.name = meta63.name;
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE29.Mesh(metalMerged.geometry, metalMaterial(heavy ? METALS.castIron : METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE30.Mesh(metalMerged.geometry, metalMaterial(heavy ? METALS.castIron : METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "frame";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
@@ -9830,7 +10363,7 @@ function create63(given = {}) {
   const rigs = [createRigidParts(metalMerged.geometry, metalMerged.partOf, 7)];
   if (wood.length) {
     const woodMerged = mergeParts(wood);
-    const woodMesh = new THREE29.Mesh(woodMerged.geometry, createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.28, 0.5, 0.76], tone: true, crease: true, id: 31 }));
+    const woodMesh = new THREE30.Mesh(woodMerged.geometry, createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.28, 0.5, 0.76], tone: true, crease: true, id: 31 }));
     woodMesh.name = "planks";
     woodMesh.castShadow = true;
     woodMesh.receiveShadow = true;
@@ -9839,18 +10372,18 @@ function create63(given = {}) {
   }
   if (glow.length) {
     const colors = p.model === "cassettes" ? COLORS.map((c) => [DATA_GLOWS[c], 2]) : [["amber", 2]];
-    const glowMesh = new THREE29.Mesh(mergeParts(glow.map((g) => [g, FIXED3])).geometry, glowMixMaterial(colors, { id: 40 }));
+    const glowMesh = new THREE30.Mesh(mergeParts(glow.map((g) => [g, FIXED3])).geometry, glowMixMaterial(colors, { id: 40 }));
     glowMesh.name = "lights";
     group.add(glowMesh);
   }
   const swivel = [rng.range(-Math.PI, Math.PI), rng.range(-Math.PI, Math.PI)];
-  const tmp = new THREE29.Matrix4();
+  const tmp = new THREE30.Matrix4();
   const turnAbout = (m, point, rotation) => m.multiply(tmp.makeTranslation(point.x, point.y, point.z)).multiply(rotation).multiply(tmp.makeTranslation(-point.x, -point.y, -point.z));
-  const rot = new THREE29.Matrix4();
+  const rot = new THREE30.Matrix4();
   const cart = {
     distance: 0,
     drawbar: 0,
-    handle: heavy ? new THREE29.Vector3() : new THREE29.Vector3(-S.L / 2 - 0.07, S.handle, 0),
+    handle: heavy ? new THREE30.Vector3() : new THREE30.Vector3(-S.L / 2 - 0.07, S.handle, 0),
     /** Le chariot a avancé de `d` m le long de son x local : les roues tournent, les roulettes suivent la marche. */
     roll(d) {
       cart.distance += d;
@@ -9875,7 +10408,7 @@ function create63(given = {}) {
       if (heavy) turnAbout(rig.matrices[DRAWBAR].identity(), heavyPivot, rot.makeRotationZ(cart.drawbar));
       rig.apply();
     }
-    if (heavy) cart.handle.copy(heavyTip).sub(heavyPivot).applyAxisAngle(new THREE29.Vector3(0, 0, 1), cart.drawbar).add(heavyPivot);
+    if (heavy) cart.handle.copy(heavyTip).sub(heavyPivot).applyAxisAngle(new THREE30.Vector3(0, 0, 1), cart.drawbar).add(heavyPivot);
   }
   cart.distance = rng.range(0, 3);
   if (heavy) {
@@ -9899,10 +10432,10 @@ __export(lever_desk_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE30 from "three";
+import * as THREE31 from "three";
 var MODELS12 = { check: "V\xE9rification (Sas)", guard: "Poste de garde (galerie)", reader: "Lecteur d'\xE9tude (salle 2)" };
 var CASSETTE = { empty: "Fente vide", loaded: "Cassette engag\xE9e (lueur cyan)" };
-var params28 = {
+var params29 = {
   seed: seedParam("Change les leviers abaiss\xE9s, les aiguilles, les glyphes de la plaque, la page du registre, l'usure."),
   model: choiceParam("Mod\xE8le", MODELS12, "Pupitre de v\xE9rification du Sas, poste de garde de la galerie, ou lecteur de cassette de la salle 2."),
   lights: numberParam("Salles ouvertes", 3, 0, 10, "Poste de garde : nombre de voyants ambre allum\xE9s (un par salle d'\xE9tude ouverte).", { step: 1 }),
@@ -9954,8 +10487,8 @@ var meta64 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; l'op\xE9rateur se tient c\xF4t\xE9 +z, face au plan inclin\xE9",
   footprint: { radius: 0.7, height: 1.35 },
   animated: ["desk"],
-  params: params28,
-  variants: variantsOf("model", params28.model)
+  params: params29,
+  variants: variantsOf("model", params29.model)
 };
 function create64(given = {}) {
   const p = resolveParams(meta64.params, given);
@@ -9963,7 +10496,7 @@ function create64(given = {}) {
   const model = p.model;
   const reader = model === "reader";
   const [W4, Dp, Ht] = reader ? [0.8, 0.5, 1] : model === "guard" ? [1, 0.5, 1.1] : [1, 0.5, 1.2];
-  const tilt = THREE30.MathUtils.degToRad(reader ? 25 : 20);
+  const tilt = THREE31.MathUtils.degToRad(reader ? 25 : 20);
   const baseParts = [];
   const metalParts = [];
   const glowParts = [];
@@ -9981,10 +10514,10 @@ function create64(given = {}) {
   }
   const deskDepth = Dp + 0.04;
   const backH = deskDepth * Math.sin(tilt) + 0.08;
-  const center = new THREE30.Vector3(0, footH + 0.04 + backH / 2, 0.02);
-  const n = new THREE30.Vector3(0, Math.cos(tilt), Math.sin(tilt));
-  const v = new THREE30.Vector3(0, Math.sin(tilt), -Math.cos(tilt));
-  const at = (u, w, lift = 0) => center.clone().add(new THREE30.Vector3(u, 0, 0)).addScaledVector(v, w).addScaledVector(n, lift);
+  const center = new THREE31.Vector3(0, footH + 0.04 + backH / 2, 0.02);
+  const n = new THREE31.Vector3(0, Math.cos(tilt), Math.sin(tilt));
+  const v = new THREE31.Vector3(0, Math.sin(tilt), -Math.cos(tilt));
+  const at = (u, w, lift = 0) => center.clone().add(new THREE31.Vector3(u, 0, 0)).addScaledVector(v, w).addScaledVector(n, lift);
   metalParts.push(withTone(buildBlock([W4, 0.08, deskDepth], [0, footH + 0.04, 0.02]), -0.2));
   const slab = buildBlock([W4, 0.04, deskDepth / Math.cos(tilt) * 0.98], [0, 0, 0]);
   slab.rotateX(tilt);
@@ -10073,10 +10606,10 @@ function create64(given = {}) {
       metalParts.push(withTone(beam(c.clone().addScaledVector(n, -0.02), c.clone().addScaledVector(n, 0.03), PX, PX), 0));
     }
     const lens = at(0, -halfV * 0.55, 0.02);
-    metalParts.push(withTone(orient(plain(new THREE30.CylinderGeometry(0.05, 0.06, 0.07, 10)), lens.clone().addScaledVector(n, 0.035), n), -0.1));
-    const lensGlass = orient(plain(new THREE30.CylinderGeometry(0.035, 0.035, 0.01, 10)), lens.clone().addScaledVector(n, 0.072), n);
+    metalParts.push(withTone(orient(plain(new THREE31.CylinderGeometry(0.05, 0.06, 0.07, 10)), lens.clone().addScaledVector(n, 0.035), n), -0.1));
+    const lensGlass = orient(plain(new THREE31.CylinderGeometry(0.035, 0.035, 0.01, 10)), lens.clone().addScaledVector(n, 0.072), n);
     glowParts.push(lensGlass);
-    const boxCenter = at(0, halfV - 0.04, 0).add(new THREE30.Vector3(0, 0.1, 0));
+    const boxCenter = at(0, halfV - 0.04, 0).add(new THREE31.Vector3(0, 0.1, 0));
     metalParts.push(withTone(buildBlock([W4 * 0.7, 0.22, 0.08], [boxCenter.x, boxCenter.y - 0.02, boxCenter.z - 0.02]), -0.45));
     for (let i = 0; i < 3; i++) {
       const d = dial({ radius: PX * 1.5, position: [boxCenter.x - 0.17 + i * 0.17, boxCenter.y + 0.01, boxCenter.z + 0.021], normal: [0, 0.25, 1], ticks: 5, needle: rng.range(-1.2, 1.2), depth: PX * 0.3 });
@@ -10101,22 +10634,22 @@ function create64(given = {}) {
     for (let k = r.start; k < r.start + r.count; k++) shade.setX(k, (value + 0.5) / glowColors.length);
     shade.needsUpdate = true;
   };
-  const group = new THREE30.Group();
+  const group = new THREE31.Group();
   group.name = meta64.name;
   const baseMaterial = reader ? createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.32, 0.55, 0.8], tone: true, crease: true, id: 20 }) : stoneMaterial(STONES.smoked, { seed: rng.int(0, 96), id: 20, grain: 0.07 });
-  const base = new THREE30.Mesh(mergeToned(baseParts), baseMaterial);
+  const base = new THREE31.Mesh(mergeToned(baseParts), baseMaterial);
   base.name = "base";
   base.castShadow = true;
   base.receiveShadow = true;
   group.add(base);
   const metalGeometry = mergeToned([...metalParts, ...leverParts]);
-  const metal = new THREE30.Mesh(metalGeometry, metalMaterial(reader ? METALS.patinatedBronze : METALS.blackenedBrass, { id: 30, tone: true }));
+  const metal = new THREE31.Mesh(metalGeometry, metalMaterial(reader ? METALS.patinatedBronze : METALS.blackenedBrass, { id: 30, tone: true }));
   metal.name = "desk";
   metal.castShadow = true;
   metal.receiveShadow = true;
   group.add(metal);
   if (glowGeometry) {
-    const glow = new THREE30.Mesh(glowGeometry, glowMixMaterial(glowColors, { id: 40 }));
+    const glow = new THREE31.Mesh(glowGeometry, glowMixMaterial(glowColors, { id: 40 }));
     glow.name = "lights";
     group.add(glow);
   }
@@ -10125,9 +10658,9 @@ function create64(given = {}) {
   let start = metalParts.reduce((sum, g) => sum + g.attributes.position.count, 0);
   const basePos = position.array.slice();
   const baseNormal = normal.array.slice();
-  const axis = new THREE30.Vector3(1, 0, 0);
-  const rot = new THREE30.Matrix4();
-  const tmp = new THREE30.Vector3();
+  const axis = new THREE31.Vector3(1, 0, 0);
+  const rot = new THREE31.Matrix4();
+  const tmp = new THREE31.Vector3();
   for (const l of levers) {
     l.start = start;
     l.count = l.geometry.attributes.position.count;
@@ -10202,11 +10735,11 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
   const rng = createRng(seed * 6007 + 313);
   const asleep = state === "asleep";
   const glyphs = asleep ? "dim" : "lit";
-  const kit = new InteriorKit(), ceiling = new InteriorKit(), group = new THREE31.Group();
+  const kit = new InteriorKit(), ceiling = new InteriorKit(), group = new THREE32.Group();
   group.name = { gallery: GALLERY, rotunda: ROTUNDA, corridor: CORRIDOR }[id].name;
   const objects = [];
-  const turnY = new THREE31.Vector3(0, 1, 0);
-  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE31.Vector3(x, y, z));
+  const turnY = new THREE32.Vector3(0, 1, 0);
+  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE32.Vector3(x, y, z));
   const light = (position, color, radius, strength, dust = 4, on = true) => {
     const source = { position, color, radius, strength, dust, on };
     sources.push(source);
@@ -10324,7 +10857,7 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
         { seed: seed + 371, model: "direction", arrow: "none", height: 1.75 },
         { cut: WALL_CUT }
       );
-      const anchor = new THREE31.Vector3(-1.45, 0, 0.31);
+      const anchor = new THREE32.Vector3(-1.45, 0, 0.31);
       const p = onWall(d.side, d.bay, anchor);
       kit.place(plaqueKey, p.x, p.z, w.rotY);
     }
@@ -10353,11 +10886,11 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
     for (let k = 0; k < BAYS; k++) {
       const s = k % 2 ? "e" : "w";
       const w = side(s);
-      const p = onWall(s, k, new THREE31.Vector3(openings.has(`${s}${k}`) ? LAMP_AT.door : LAMP_AT.plain, 0, 0.3));
+      const p = onWall(s, k, new THREE32.Vector3(openings.has(`${s}${k}`) ? LAMP_AT.door : LAMP_AT.plain, 0, 0.3));
       const lit5 = !asleep || k % 2 === 0;
       kit.place(lit5 ? "lamp-on" : "lamp-off", p.x, p.z, w.rotY);
-      const at = worldPoint(lampOn.userData.lightPoint ?? new THREE31.Vector3(0, 2.6, 0.2), p.x, p.z, w.rotY);
-      if (lit5) light(at.add(new THREE31.Vector3(0, -0.3, 0)), AMBER, 3.6, 0.6, 3);
+      const at = worldPoint(lampOn.userData.lightPoint ?? new THREE32.Vector3(0, 2.6, 0.2), p.x, p.z, w.rotY);
+      if (lit5) light(at.add(new THREE32.Vector3(0, -0.3, 0)), AMBER, 3.6, 0.6, 3);
       counts.lamps += 1;
     }
     const desk = create64({ seed: seed + 401, model: "guard", lights: 0 });
@@ -10439,9 +10972,9 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
       { cut: VIEW_HIDE }
     );
     kit.place("chandelier", ROTUNDA.x, ROTUNDA.z, 0);
-    const lp = chandelier.userData.lightPoint ?? new THREE31.Vector3(0, 4.2, 0);
+    const lp = chandelier.userData.lightPoint ?? new THREE32.Vector3(0, 4.2, 0);
     light(
-      new THREE31.Vector3(ROTUNDA.x + lp.x, lp.y - 1.2, ROTUNDA.z + lp.z),
+      new THREE32.Vector3(ROTUNDA.x + lp.x, lp.y - 1.2, ROTUNDA.z + lp.z),
       AMBER,
       asleep ? 4 : 7,
       asleep ? 0.45 : 0.75,
@@ -10535,7 +11068,7 @@ function wingPlan(spec, index) {
   const w = width / 2, d = depth / 2, round = ray && id !== "gate", wallH = h - rise;
   const yaw = ray ? pi + ray * pi / 3 : side * half, c = Math.cos(yaw), s = Math.sin(yaw);
   const x = ray ? ROTUNDA.x - s * (19 + d) : 21 - side * (2.6 + d), z = ray ? ROTUNDA.z - c * (19 + d) : spec.z;
-  const point = (u, v, y = 0) => new THREE32.Vector3(x + c * u + s * v, y, z - s * u + c * v);
+  const point = (u, v, y = 0) => new THREE33.Vector3(x + c * u + s * v, y, z - s * u + c * v);
   const localX = (X, Z) => c * (X - x) - s * (Z - z), localZ = (X, Z) => s * (X - x) + c * (Z - z);
   const end = d + (ray ? 12 : 0.3);
   const inside = (u, v, r = 0) => id === "heart" && Math.abs(u) < 0.69 - r && v < -6 && v > -11.8 + r || (round ? Math.hypot(u, v) <= w - r : Math.abs(u) <= w - r && Math.abs(v) <= d - r) || Math.abs(u) < (ray ? 1.48 : 0.7) - r && v > d - 1 && v <= end + (ray ? 0.35 : 1e-3);
@@ -10582,7 +11115,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
     inside,
     contains
   } = spec;
-  const origin = point(0, 0), group = new THREE32.Group(), decor = new THREE32.Group(), kit = new InteriorKit();
+  const origin = point(0, 0), group = new THREE33.Group(), decor = new THREE33.Group(), kit = new InteriorKit();
   group.name = spec.label;
   group.position.copy(origin);
   group.rotation.y = yaw;
@@ -10593,8 +11126,8 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
   };
   const obstacles = [], gates = [], cuts = { cut: { rule: "wall", height: -1 } }, updates = [];
   const block = (u, v, a, b, top = 2) => obstacles.push({ u, v, a, b, top });
-  function put(asset, u = 0, v = 0, params66 = {}, angle = 0, y = 0) {
-    const obj = asset.create({ seed: seed + counts.furniture++, ...params66 });
+  function put(asset, u = 0, v = 0, params67 = {}, angle = 0, y = 0) {
+    const obj = asset.create({ seed: seed + counts.furniture++, ...params67 });
     obj.position.set(u, y, v);
     obj.rotation.y = angle;
     obj.traverse((m) => {
@@ -10611,7 +11144,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
     sources.push({ position: point(u, v, y), color, radius, strength, dust: 3, on: true });
   }
   function mesh(geo, material) {
-    const m = new THREE32.Mesh(geo, material);
+    const m = new THREE33.Mesh(geo, material);
     decor.add(m);
     return m;
   }
@@ -10639,7 +11172,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
   }
   const gap = ray ? 2 : 1;
   let floor = () => 0;
-  const ceiling = new THREE32.Group();
+  const ceiling = new THREE33.Group();
   ceiling.position.copy(point(0, 0, wallH));
   ceiling.rotation.y = yaw;
   function doorAt(v, model, height, angle) {
@@ -10655,7 +11188,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
     doorAt(end, "link", 7, 0);
     for (const sign of sides) wall(sign * 1.8, d + 6, -sign * half, 12, 5.5);
     stone(buildBlock([3.06, 0.22, 12.5], [0, -0.11, d + 6]));
-    const roof = new THREE32.Mesh(
+    const roof = new THREE33.Mesh(
       buildBlock([3.6, 0.15, 12], [0, 5.5 - wallH, d + 6]),
       stoneMaterial(STONES.blackBasalt)
     );
@@ -10705,7 +11238,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
         wall(sign * (w + gap) / 2, d + 0.3, pi, w - gap);
       }
     }
-    const roof = rise ? create3({ shape: round ? "dome" : "barrel", radius: w, length: depth, rise, view: "full", seed }) : new THREE32.Mesh(new THREE32.BoxGeometry(width, 0.12, depth), stoneMaterial(STONES.blackBasalt));
+    const roof = rise ? create3({ shape: round ? "dome" : "barrel", radius: w, length: depth, rise, view: "full", seed }) : new THREE33.Mesh(new THREE33.BoxGeometry(width, 0.12, depth), stoneMaterial(STONES.blackBasalt));
     if (id === "gate") for (const part of roof.children) part.scale.y = rise / w;
     ceiling.add(roof);
     kit.model(
@@ -10860,7 +11393,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
         wall(0, -12.1, 0, 2.8, 5.5);
         stone(buildBlock([1.66, 0.15, 4.9], [0, -0.075, -9.4]));
         ceiling.add(
-          new THREE32.Mesh(buildBlock([2.6, 0.16, 4.9], [0, 5.5 - wallH, -9.4]), stoneMaterial(STONES.blackBasalt))
+          new THREE33.Mesh(buildBlock([2.6, 0.16, 4.9], [0, 5.5 - wallH, -9.4]), stoneMaterial(STONES.blackBasalt))
         );
         put(straight_stair_exports, 0, -9.83, { height: 2, width: 1.15, model: "grating", rails: "none", landing: 1.04 });
         light(0, -10, 4.65, "#ff9730", 4, 0.58);
@@ -10941,7 +11474,20 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
     } else {
       put(trial_dais_exports, 0, -10, { model: "gate" });
       put(processional_path_exports, 0, -5.8, { model: "gate" });
-      story.gate = put(hex_star_gate_exports, 0, -10, { state: "sleep" }).userData;
+      const portal = create52({ seed, state: "dormant", probe: "off" }, { walkway: 0.9 });
+      portal.position.z = -10;
+      decor.add(portal);
+      counts.furniture++;
+      story.gate = portal.userData;
+      let previousZ;
+      updates.push((time, target) => {
+        const z2 = localZ(target.x, target.z) + 10;
+        const u = localX(target.x, target.z);
+        if (story.opened && previousZ !== void 0 && previousZ < 0 !== z2 < 0 && Math.abs(u) < 1.08) {
+          portal.userData.touch(u, portal.userData.walkway + 0.95, z2 - previousZ);
+        }
+        previousZ = z2;
+      });
       put(measuring_frame_exports, 0, -9.22);
       for (const sign of sides) block(sign * 3.8, -9.22, 0.28, 0.5, 7);
       story.circle = put(alignment_circle_exports, 0, 1, { state: "sleep" }, 0, -0.145).userData;
@@ -10989,7 +11535,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
           if (Math.abs(v) > 3 - r && !(v > 0 && u > 7.23 && u < 8.72)) return true;
           if (u < 5 + r || u > 8.75 - r || u < 6.25 + r && Math.abs(v) < 0.88 + r) return true;
         }
-        if (id === "gate" && (Math.abs(v + 10) < 0.61 + r && Math.abs(u) < 3.2 + r && (!story.opened || Math.abs(u) > 1.08 - r) || floor(u, v, y0) > y0))
+        if (id === "gate" && (Math.abs(v + 10) < 0.61 + r && Math.abs(u) < 3.35 + r && (!story.opened || Math.abs(u) > 1.08 - r) || floor(u, v, y0) > y0))
           return true;
         return dist < innerRadius + r && y0 < 3.6;
       }
@@ -11016,11 +11562,11 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
         if (!internal) continue;
         const near = Math.abs(u) < 2 && Math.abs(v - at) < 2.45;
         if (door.openness !== Number(near))
-          door.setOpen(THREE32.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt / door.duration, 0, 1));
+          door.setOpen(THREE33.MathUtils.clamp(door.openness + (near ? 1 : -1) * dt / door.duration, 0, 1));
       }
       if (group.visible) {
         kit.update();
-        for (const update of updates) update(sharedUniforms.uTime.value);
+        for (const update of updates) update(sharedUniforms.uTime.value, target);
       }
     },
     stats: () => kit.stats(),
@@ -11033,7 +11579,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
 }
 
 // src/worlds/ancient-complex-studies.js
-import * as THREE42 from "three";
+import * as THREE43 from "three";
 
 // src/assets/props/machines/test-altar.js
 var test_altar_exports = {};
@@ -11044,8 +11590,8 @@ __export(test_altar_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE33 from "three";
-var params29 = {
+import * as THREE34 from "three";
+var params30 = {
   seed: seedParam("\xC9clats du socle et usure des ar\xEAtes."),
   model: choiceParam(
     "Forme",
@@ -11083,8 +11629,8 @@ var meta65 = {
   units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
   footprint: { radius: 0.66, height: 1.14 },
   animated: ["pins"],
-  params: params29,
-  variants: variantsOf("model", params29.model)
+  params: params30,
+  variants: variantsOf("model", params30.model)
 };
 function create65(given = {}) {
   const { p, group, rng, box: box3, add, finish: finish2 } = instrument(meta65, given);
@@ -11108,7 +11654,7 @@ function create65(given = {}) {
       );
     for (const x of [-0.25, 0.25]) box3(brass, [0.056, 0.38, 0.056], [x, 0.69, s * 0.31], 0.13);
   }
-  const base = new THREE33.Mesh(mergeToned(stone), stoneMaterial(STONES.blackBasalt, { seed: p.seed }));
+  const base = new THREE34.Mesh(mergeToned(stone), stoneMaterial(STONES.blackBasalt, { seed: p.seed }));
   base.castShadow = base.receiveShadow = true;
   group.add(base);
   add(brass, ring({ radius: 0.17, thickness: 0.15, y: 0.95, height: 0.05, segments: 24 }), 0.1);
@@ -11131,10 +11677,10 @@ function create65(given = {}) {
       i
     );
   }
-  const apply = finish2(3), light = group.getObjectByName("cyan"), tilt = new THREE33.Matrix4();
+  const apply = finish2(3), light = group.getObjectByName("cyan"), tilt = new THREE34.Matrix4();
   let cycle = p.model === "cycle";
   function fold(t) {
-    t = THREE33.MathUtils.clamp(t, 0, 1);
+    t = THREE34.MathUtils.clamp(t, 0, 1);
     light.visible = t < 0.5;
     tilt.makeRotationX(t * 1.52);
     apply((m) => {
@@ -11149,7 +11695,7 @@ function create65(given = {}) {
     if (cycle) fold(0.5 - 0.7 * Math.cos(time * 1.5));
   });
   group.userData.altar = {
-    discCenter: new THREE33.Vector3(0, 1.05, 0),
+    discCenter: new THREE34.Vector3(0, 1.05, 0),
     setFold(t) {
       cycle = false;
       fold(t);
@@ -11167,8 +11713,8 @@ __export(glass_bell_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE34 from "three";
-var params30 = {
+import * as THREE35 from "three";
+var params31 = {
   seed: seedParam("Taille du renfort et position des frettes."),
   model: choiceParam(
     "Forme",
@@ -11205,8 +11751,8 @@ var meta66 = {
   units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
   footprint: { radius: 0.54, height: 1.22 },
   animated: ["lift"],
-  params: params30,
-  variants: variantsOf("model", params30.model)
+  params: params31,
+  variants: variantsOf("model", params31.model)
 };
 function create66(given = {}) {
   const { p, group, rng, add, box: box3, finish: finish2 } = instrument(meta66, given);
@@ -11250,8 +11796,8 @@ function create66(given = {}) {
   );
   const pos = glass.attributes.position, cover3 = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) cover3[i] = pos.getZ(i) > 0.2 && Math.abs(pos.getX(i) - 0.08) < 0.042 ? 0.98 : 0.36;
-  glass.setAttribute("aCover", new THREE34.BufferAttribute(cover3, 1));
-  const dome = new THREE34.Mesh(
+  glass.setAttribute("aCover", new THREE35.BufferAttribute(cover3, 1));
+  const dome = new THREE35.Mesh(
     glass,
     createToonMaterial({
       ramp: GLASSES.clear.ramp,
@@ -11266,7 +11812,7 @@ function create66(given = {}) {
   group.add(dome);
   let cycle = p.model === "cycle";
   function lift(t) {
-    const y = 0.315 * THREE34.MathUtils.clamp(t, 0, 1);
+    const y = 0.315 * THREE35.MathUtils.clamp(t, 0, 1);
     dome.position.y = y;
     const length = 0.39 - y;
     apply(([m, rod]) => {
@@ -11296,7 +11842,7 @@ __export(sensor_crown_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-var params31 = {
+var params32 = {
   seed: seedParam("Courbure et profondeur des boucles de c\xE2ble."),
   model: choiceParam(
     "Forme",
@@ -11337,8 +11883,8 @@ var meta67 = {
   units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
   footprint: { radius: 0.95, height: 0.85 },
   animated: [],
-  params: params31,
-  variants: variantsOf("model", params31.model)
+  params: params32,
+  variants: variantsOf("model", params32.model)
 };
 function create67(given = {}) {
   const { p, group, rng, add, box: box3, finish: finish2 } = instrument(meta67, given);
@@ -11419,8 +11965,8 @@ __export(torsion_balance_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE35 from "three";
-var params32 = {
+import * as THREE36 from "three";
+var params33 = {
   seed: seedParam("Phase du miroir et patine."),
   model: choiceParam(
     "Forme",
@@ -11456,8 +12002,8 @@ var meta68 = {
   units: "1 unit\xE9 = 1 m\xE8tre, origine au centre de la base, face vers +z",
   footprint: { radius: 0.35, height: 0.8 },
   animated: ["mirror"],
-  params: params32,
-  variants: variantsOf("model", params32.model)
+  params: params33,
+  variants: variantsOf("model", params33.model)
 };
 function create68(given = {}) {
   const { group, p, rng, box: box3, finish: finish2 } = instrument(meta68, given);
@@ -11477,9 +12023,9 @@ function create68(given = {}) {
   box3(dark, [0.014, 0.14, 0.012], [0, 0.27, 0.02], 0, 0);
   const apply = finish2(1);
   const glass = buildBlock([0.446, 0.65, 0.23], [0, 0.43, 0]);
-  glass.setAttribute("aCover", new THREE35.BufferAttribute(new Float32Array(24).fill(0.24), 1));
+  glass.setAttribute("aCover", new THREE36.BufferAttribute(new Float32Array(24).fill(0.24), 1));
   group.add(
-    new THREE35.Mesh(
+    new THREE36.Mesh(
       glass,
       createToonMaterial({ ramp: GLASSES.clear.ramp, steps: [0.25, 0.5, 0.75], dither: true, outline: false, id: 38 })
     )
@@ -11499,7 +12045,7 @@ __export(stone_table_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE36 from "three";
+import * as THREE37 from "three";
 var KINDS = {
   reading: "Lecture (Archives)",
   observation: "Observation (salle d'\xE9tude)",
@@ -11515,7 +12061,7 @@ var SIZES4 = {
   support: [1.2, 0.6, 0.9]
 };
 var TOP = 0.08;
-var params33 = {
+var params34 = {
   seed: seedParam("Change les dalles du plateau, l'angle \xE9corn\xE9, l'usure, le code des glyphes, la place des carnets et de l'encrier."),
   kind: choiceParam("Mod\xE8le", KINDS, "Lecture (Archives), observation (feutre et rebord), transcription (bois, carnets, encrier), dissection (rigoles, feutre), support (nue)."),
   glow: glowParam("Couleur du trait de glyphes de la tranche.", { only: ["amber", "cyan"] })
@@ -11568,8 +12114,8 @@ var meta69 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de la table (le tiroir et la tranche \xE0 glyphes regardent +z)",
   footprint: { radius: 1.3, height: 0.95 },
   animated: [],
-  params: params33,
-  variants: variantsOf("kind", params33.kind)
+  params: params34,
+  variants: variantsOf("kind", params34.kind)
 };
 function create69(given = {}) {
   const p = resolveParams(meta69.params, given);
@@ -11664,10 +12210,10 @@ function create69(given = {}) {
     for (const s of [-1, 1]) for (let l = 0; l < 3; l++) lines.push({ position: [ox + s * 0.085, H2 + 0.0262 + s * 0, oz - 0.06 + l * 0.05], size: [0.11, PX * 0.35], normal: [0, 1, 0], tone: -0.55 });
     bronze.push(buildQuads(lines));
     const ix = W4 * 0.3 + rng.range(-0.05, 0.05), iz = -D2 * 0.12;
-    const well = plain(new THREE36.CylinderGeometry(0.035, 0.045, 0.06, 6));
+    const well = plain(new THREE37.CylinderGeometry(0.035, 0.045, 0.06, 6));
     well.translate(ix, H2 + 0.03, iz);
     bronze.push(withTone(well, -0.7));
-    const cap = plain(new THREE36.CylinderGeometry(0.02, 0.02, 0.02, 6));
+    const cap = plain(new THREE37.CylinderGeometry(0.02, 0.02, 0.02, 6));
     cap.translate(ix, H2 + 0.07, iz);
     bronze.push(withTone(cap, 0.3));
     bronze.push(withTone(beam([ix - 0.02, H2 + 0.075, iz + 0.01], [ix - 0.2, H2 + 0.012, iz + 0.12], PX * 0.5, PX * 0.35), 0.55));
@@ -11675,19 +12221,19 @@ function create69(given = {}) {
   const strip = glyphStrip(rng, { length: W4 - 0.16, rows: 1, depth: 6e-3 });
   strip.translate(0, y0 + TOP / 2 - PX / 2, D2 / 2);
   glow.push(strip);
-  const group = new THREE36.Group();
+  const group = new THREE37.Group();
   group.name = meta69.name;
   const topMaterial = wooden ? createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, pattern: "speckle", patternParams: [16, 0.05, 0.12, 1], seed: p.seed % 97, id: 20 }) : stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 });
-  const topMesh = new THREE36.Mesh(mergeToned(top), topMaterial);
+  const topMesh = new THREE37.Mesh(mergeToned(top), topMaterial);
   topMesh.name = "top";
-  const bronzeMesh = new THREE36.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const bronzeMesh = new THREE37.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronzeMesh.name = "bronze";
   for (const mesh of [topMesh, bronzeMesh]) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  const glyphs = new THREE36.Mesh(mergeToned(glow), glowMaterial(p.glow, { level: 2, id: 40 }));
+  const glyphs = new THREE37.Mesh(mergeToned(glow), glowMaterial(p.glow, { level: 2, id: 40 }));
   glyphs.name = "glyphs";
   group.add(glyphs);
   group.userData.surface = { y: H2, size: [W4, D2] };
@@ -11704,7 +12250,7 @@ __export(bronze_railing_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE37 from "three";
+import * as THREE38 from "three";
 var KINDS2 = {
   chain: "Balisage (poteaux et cha\xEEne)",
   rail: "Garde-corps (lisse et cha\xEEne lourde)",
@@ -11714,7 +12260,7 @@ var LAYOUTS2 = { line: "En ligne", circle: "En cercle" };
 var OPENINGS3 = { closed: "Ferm\xE9", open: "Un passage ouvert (face \xE0 +z)" };
 var HEIGHTS = { chain: 0.9, rail: 1, barrier: 1 };
 var AMBER_PAINT = { ramp: ["#4a2412", "#8a4a1c", "#c8782c", "#eaa850"], ink: "#24120a" };
-var params34 = {
+var params35 = {
   seed: seedParam("Change l'affaissement des cha\xEEnes, le poteau pench\xE9, l'usure des bandes et des lisses, les tons du bronze."),
   kind: choiceParam("Sorte", KINDS2, "Balisage (poteaux de 0,9 m et cha\xEEne pendante), garde-corps de fosse (lisse de laiton et cha\xEEne lourde), ou barri\xE8re \xE0 bandes ambre."),
   layout: choiceParam("Trac\xE9", LAYOUTS2, "En ligne droite (centr\xE9e sur l'origine, le long de x), ou en cercle autour de l'origine."),
@@ -11770,8 +12316,8 @@ var meta70 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu de la ligne ou au centre du cercle",
   footprint: { radius: 3.1, height: 1 },
   animated: [],
-  params: params34,
-  variants: variantsOf("kind", params34.kind)
+  params: params35,
+  variants: variantsOf("kind", params35.kind)
 };
 function create70(given = {}) {
   const p = resolveParams(meta70.params, given);
@@ -11786,12 +12332,12 @@ function create70(given = {}) {
     const n = Math.max(3, p.segments);
     for (let i = 0; i < n; i++) {
       const a = Math.PI / 2 + Math.PI / n + i * Math.PI * 2 / n;
-      posts.push(new THREE37.Vector3(Math.cos(a) * p.radius, 0, Math.sin(a) * p.radius));
+      posts.push(new THREE38.Vector3(Math.cos(a) * p.radius, 0, Math.sin(a) * p.radius));
     }
     for (let i = 0; i < n; i++) if (!(p.opening === "open" && i === n - 1)) links.push([i, (i + 1) % n]);
   } else {
     const length = p.segments * p.span;
-    for (let i = 0; i <= p.segments; i++) posts.push(new THREE37.Vector3(-length / 2 + i * p.span, 0, 0));
+    for (let i = 0; i <= p.segments; i++) posts.push(new THREE38.Vector3(-length / 2 + i * p.span, 0, 0));
     for (let i = 0; i < p.segments; i++) links.push([i, i + 1]);
   }
   const leaning = rng.chance(0.6) ? rng.int(0, posts.length - 1) : -1;
@@ -11859,11 +12405,11 @@ function create70(given = {}) {
       bronze.push(withTone(beam(at(i, 0.42), at(j, 0.42), PX, PX * 1.2), 0));
     }
   }
-  const group = new THREE37.Group();
+  const group = new THREE38.Group();
   group.name = meta70.name;
   const add = (parts, material, name) => {
     if (!parts.length) return;
-    const mesh = new THREE37.Mesh(mergeToned(parts), material);
+    const mesh = new THREE38.Mesh(mergeToned(parts), material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -11887,7 +12433,7 @@ __export(parts_shelf_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE38 from "three";
+import * as THREE39 from "three";
 var MODELS13 = {
   parts: "Pi\xE8ces d\xE9tach\xE9es (Atelier, 2 m)",
   prints: "Tirages (salle 2, 0,9 m)",
@@ -11897,7 +12443,7 @@ var FILLS = { full: "Plein", some: "Entam\xE9", empty: "Presque vide" };
 var DOORS = { closed: "Ferm\xE9e", open: "Ouverte" };
 var PRINT = { ramp: ["#5a3418", "#b06a28", "#d8c9a0", "#f1e7c8"], ink: "#3a2412" };
 var GLASS = { ramp: ["#3a4a4e", "#6c8888", "#a9c8c4", "#dcf4f0"], ink: "#1c2628" };
-var params35 = {
+var params36 = {
   seed: seedParam("Change les bacs tir\xE9s ou manquants et leur contenu, les piles de cadres, les rangs de poids et de diapasons, les tons du bois."),
   model: choiceParam("Mod\xE8le", MODELS13, "Grande \xE9tag\xE8re \xE0 bacs de l'Atelier, \xE9tag\xE8re de tirages encadr\xE9s, ou armoire vitr\xE9e d'\xE9talons."),
   fill: choiceParam("Garni", FILLS, "Tout est en place, une partie a servi, ou presque tout a \xE9t\xE9 pris."),
@@ -11970,7 +12516,7 @@ var meta71 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du dos (contre le mur, z = 0), la fa\xE7ade vers +z",
   footprint: { radius: 1.1, height: 2.5 },
   animated: [],
-  params: params35,
+  params: params36,
   variants: [
     { id: "parts", name: "Pi\xE8ces d\xE9tach\xE9es", params: {} },
     { id: "parts-empty", name: "Pi\xE8ces, presque vide", params: { fill: "empty" } },
@@ -11981,7 +12527,7 @@ var meta71 = {
 };
 var lit = (t = 0, top = 0.14) => (x, y, z, nx, ny) => t + (ny > 0.5 ? top : ny < -0.5 ? -0.3 : 0);
 var box = (size, position, rotation) => buildBlock(size, position, rotation);
-var cylinder = (r, h, x, y, z, sides = 8) => plain(new THREE38.CylinderGeometry(r, r, h, sides)).translate(x, y + h / 2, z);
+var cylinder = (r, h, x, y, z, sides = 8) => plain(new THREE39.CylinderGeometry(r, r, h, sides)).translate(x, y + h / 2, z);
 var woodMaterial = (entry, seed) => createToonMaterial({
   ramp: entry.ramp,
   ink: entry.ink,
@@ -11996,7 +12542,7 @@ var woodMaterial = (entry, seed) => createToonMaterial({
 function create71(given = {}) {
   const p = resolveParams(meta71.params, given);
   const rng = createRng(p.seed * 6151 + 211);
-  const group = new THREE38.Group();
+  const group = new THREE39.Group();
   group.name = meta71.name;
   if (p.model === "prints") buildPrints(group, p, rng);
   else if (p.model === "standards") buildStandards(group, p, rng);
@@ -12008,7 +12554,7 @@ function addMeshes(group, entries) {
   const meshes = [];
   for (const [name, geometry, material, shadow] of entries) {
     if (!geometry) continue;
-    const mesh = new THREE38.Mesh(geometry, material);
+    const mesh = new THREE39.Mesh(geometry, material);
     mesh.name = name;
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
@@ -12049,7 +12595,7 @@ function buildParts(group, p, rng) {
       const pulled = present && rng.chance(0.14) ? rng.range(0.08, 0.2) : 0;
       const kind = rng.pick(KINDS10);
       const z0 = 0.06;
-      bins.push({ kind, present, position: new THREE38.Vector3(x, y, z0 + BD / 2 + pulled), pulled });
+      bins.push({ kind, present, position: new THREE39.Vector3(x, y, z0 + BD / 2 + pulled), pulled });
       if (!present) continue;
       const t = tone + rng.range(-0.08, 0.08);
       const zc = z0 + BD / 2;
@@ -12061,20 +12607,20 @@ function buildParts(group, p, rng) {
       for (let c = 0; c < count; c++) {
         const cx = x + rng.range(-0.08, 0.08), cz = zc + rng.range(-0.11, 0.11);
         if (kind === "gears") {
-          const g = plain(new THREE38.CylinderGeometry(0.055, 0.055, 0.016, 7));
+          const g = plain(new THREE39.CylinderGeometry(0.055, 0.055, 0.016, 7));
           g.rotateX(rng.range(-0.3, 0.3));
           g.translate(cx, top + 0.012 + c * 6e-3, cz);
           binMetal.push([withTone(g, lit(0.3, 0.15)), k]);
         } else if (kind === "springs") {
           binMetal.push([withTone(cylinder(0.02, rng.range(0.05, 0.08), cx, top - 0.02, cz, 5), (xx, yy) => Math.floor(yy / 0.012) % 2 ? -0.35 : -0.1), k]);
         } else if (kind === "coils") {
-          const g = plain(new THREE38.CylinderGeometry(0.045, 0.045, 0.05, 7));
+          const g = plain(new THREE39.CylinderGeometry(0.045, 0.045, 0.05, 7));
           g.rotateZ(Math.PI / 2);
           g.rotateY(rng.range(-0.6, 0.6));
           g.translate(cx, top + 0.03, cz);
           binWood.push([withTone(g, lit(0.32, 0.12)), k]);
         } else {
-          const g = plain(buildGem({ length: rng.range(0.06, 0.1), radius: 0.022, sides: 5, waist: 0.3, position: new THREE38.Vector3(cx, top + 0.02, cz), direction: new THREE38.Vector3(rng.range(-0.5, 0.5), 1, rng.range(-0.5, 0.5)) }));
+          const g = plain(buildGem({ length: rng.range(0.06, 0.1), radius: 0.022, sides: 5, waist: 0.3, position: new THREE39.Vector3(cx, top + 0.02, cz), direction: new THREE39.Vector3(rng.range(-0.5, 0.5), 1, rng.range(-0.5, 0.5)) }));
           binGlow.push([g, k]);
         }
       }
@@ -12082,7 +12628,7 @@ function buildParts(group, p, rng) {
   });
   if (rng.chance(0.6)) fixedWood.push(withTone(box([0.5, 0.3, 0.4], [rng.range(-0.6, 0.6), H2 + 0.15, D2 / 2]), lit(-0.15)));
   else {
-    const g = plain(new THREE38.CylinderGeometry(0.16, 0.16, 0.22, 10));
+    const g = plain(new THREE39.CylinderGeometry(0.16, 0.16, 0.22, 10));
     g.rotateZ(Math.PI / 2);
     g.translate(rng.range(-0.6, 0.6), H2 + 0.16, D2 / 2);
     fixedWood.push(withTone(g, lit(0.3, 0.1)));
@@ -12101,7 +12647,7 @@ function buildParts(group, p, rng) {
   const slide = (i, d) => {
     const bin = bins[i];
     if (!bin) return;
-    bin.pulled = THREE38.MathUtils.clamp(d, 0, 0.3);
+    bin.pulled = THREE39.MathUtils.clamp(d, 0, 0.3);
     bin.position.z = 0.06 + BD / 2 + bin.pulled;
     for (const rig of rigs) {
       rig.matrices[i].makeTranslation(0, 0, bin.pulled);
@@ -12132,7 +12678,7 @@ function buildPrints(group, p, rng) {
     label.rotateY(ry);
     label.translate(x + Math.sin(ry) * 0.13, y + 0.011, z + Math.cos(ry) * 0.132);
     paper.push(withTone(label, 0.3));
-    if (showPrint) printFace(paper, rng, new THREE38.Matrix4().makeRotationY(ry).setPosition(x, y + 0.023, z));
+    if (showPrint) printFace(paper, rng, new THREE39.Matrix4().makeRotationY(ry).setPosition(x, y + 0.023, z));
   };
   levels.forEach((ly) => {
     for (const sx of [-0.215, 0.215]) {
@@ -12142,9 +12688,9 @@ function buildPrints(group, p, rng) {
     }
   });
   for (let i = 0; i < rng.int(p.fill === "full" ? 0 : 1, 2); i++) {
-    const m = new THREE38.Matrix4().makeTranslation(rng.range(-0.3, 0.3), 0, D2 + 0.08 + i * 0.03).multiply(new THREE38.Matrix4().makeRotationY(rng.range(-0.15, 0.15))).multiply(new THREE38.Matrix4().makeRotationX(Math.PI / 2 - 0.22)).multiply(new THREE38.Matrix4().makeTranslation(0, 0, -0.15));
+    const m = new THREE39.Matrix4().makeTranslation(rng.range(-0.3, 0.3), 0, D2 + 0.08 + i * 0.03).multiply(new THREE39.Matrix4().makeRotationY(rng.range(-0.15, 0.15))).multiply(new THREE39.Matrix4().makeRotationX(Math.PI / 2 - 0.22)).multiply(new THREE39.Matrix4().makeTranslation(0, 0, -0.15));
     metal.push(withTone(box([0.4, 0.022, 0.3], [0, 0.011, 0]).applyMatrix4(m), lit(-0.05, 0.25)));
-    printFace(paper, rng, m.clone().multiply(new THREE38.Matrix4().makeTranslation(0, 0.023, 0)), 0.3);
+    printFace(paper, rng, m.clone().multiply(new THREE39.Matrix4().makeTranslation(0, 0.023, 0)), 0.3);
   }
   addMeshes(group, [
     ["wood", mergeToned2(wood), woodMaterial(WOODS.blackenedOak, p.seed), true],
@@ -12215,7 +12761,7 @@ function buildStandards(group, p, rng) {
         if (!rng.chance(keep)) continue;
         const x = -W4 / 2 + 0.13 + i * 0.09;
         const len = rng.range(0.06, 0.11);
-        const g = plain(buildGem({ length: len, radius: 0.022, sides: 6, waist: 0.4, position: new THREE38.Vector3(x, y + 0.025 + len * 0.4, D2 / 2 - 0.02 + rng.range(-0.04, 0.04)), direction: new THREE38.Vector3(rng.range(-0.2, 0.2), 1, 0) }));
+        const g = plain(buildGem({ length: len, radius: 0.022, sides: 6, waist: 0.4, position: new THREE39.Vector3(x, y + 0.025 + len * 0.4, D2 / 2 - 0.02 + rng.range(-0.04, 0.04)), direction: new THREE39.Vector3(rng.range(-0.2, 0.2), 1, 0) }));
         glass.push(cover(withTone(g, 0.25), 1));
       }
     }
@@ -12225,7 +12771,7 @@ function buildStandards(group, p, rng) {
   for (const [w, h, x, y] of [[0.05, dh, -dw / 2 + 0.025, y0 + dh / 2], [0.05, dh, dw / 2 - 0.025, y0 + dh / 2], [dw, 0.05, 0, y0 + 0.025], [dw, 0.05, 0, y1 - 0.025], [dw, 0.03, 0, y0 + dh * 0.5]]) {
     doorWood.push(withTone(box([w, h, 0.025], [x, y, dz]), lit(tone + 0.08)));
   }
-  doorMetal.push(withTone(plain(new THREE38.SphereGeometry(0.016, 6, 4)).translate(dw / 2 - 0.03, y0 + dh * 0.55, dz + 0.025), 0.3));
+  doorMetal.push(withTone(plain(new THREE39.SphereGeometry(0.016, 6, 4)).translate(dw / 2 - 0.03, y0 + dh * 0.55, dz + 0.025), 0.3));
   for (const y of [y0 + 0.12, y1 - 0.12]) metal.push(withTone(box([0.02, 0.06, 0.02], [-W4 / 2 + 0.01, y, dz]), 0.1));
   doorGlass.push(cover(withTone(box([dw - 0.08, dh - 0.08, 6e-3], [0, y0 + dh / 2, dz]), -0.2), 0.24));
   const woodParts = mergeParts([...wood.map((g) => [g, 255]), ...doorWood.map((g) => [g, 0])]);
@@ -12241,10 +12787,10 @@ function buildStandards(group, p, rng) {
     createRigidParts(metalMesh.geometry, metalParts.partOf, 1),
     createRigidParts(glassMesh2.geometry, glassParts.partOf, 1)
   ];
-  const hinge = new THREE38.Vector3(-W4 / 2 + 0.01, 0, dz);
+  const hinge = new THREE39.Vector3(-W4 / 2 + 0.01, 0, dz);
   const setDoor = (t) => {
-    const a = -THREE38.MathUtils.clamp(t, 0, 1) * 1.9;
-    const m = new THREE38.Matrix4().makeTranslation(hinge.x, 0, hinge.z).multiply(new THREE38.Matrix4().makeRotationY(a)).multiply(new THREE38.Matrix4().makeTranslation(-hinge.x, 0, -hinge.z));
+    const a = -THREE39.MathUtils.clamp(t, 0, 1) * 1.9;
+    const m = new THREE39.Matrix4().makeTranslation(hinge.x, 0, hinge.z).multiply(new THREE39.Matrix4().makeRotationY(a)).multiply(new THREE39.Matrix4().makeTranslation(-hinge.x, 0, -hinge.z));
     for (const rig of rigs) {
       rig.matrices[0].copy(m);
       rig.apply();
@@ -12255,7 +12801,7 @@ function buildStandards(group, p, rng) {
   group.userData.surface = { y: H2, size: [W4 + 0.04, D2 + 0.03] };
 }
 function cover(geometry, value) {
-  geometry.setAttribute("aCover", new THREE38.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(value), 1));
+  geometry.setAttribute("aCover", new THREE39.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(value), 1));
   return geometry;
 }
 function mergeToned2(list) {
@@ -12271,19 +12817,19 @@ __export(articulated_lamp_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE39 from "three";
+import * as THREE40 from "three";
 var KINDS3 = { reading: "Lecture (cloche ambre, 3 segments)", workshop: "Atelier (c\xF4ne noir, contrepoids)" };
 var MOUNTS2 = { desk: "Pos\xE9e sur un socle", clamp: "Serr\xE9e par un \xE9tau (bord de table)", hanging: "Suspendue sous une tige" };
-var STATES4 = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
+var STATES5 = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte" };
 var HALOS3 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var BASE4 = { lit: 2, dim: 1, off: 0 };
 var FIXED4 = 255;
 var PALE = { ramp: ["#4a3f22", "#a08c4a", "#f2e2a0", "#fff8dc"], light: "#ffe9a8" };
-var params36 = {
+var params37 = {
   seed: seedParam("Change la pose du bras (angles des articulations), son orientation, la patine, le rythme du scintillement."),
   kind: choiceParam("Mod\xE8le", KINDS3, "Lampe de lecture des Archives (3 segments, cloche ambre) ou lampe d'atelier (2 bras, contrepoids, c\xF4ne noir)."),
   mount: choiceParam("Pose", MOUNTS2, "Sur un socle, serr\xE9e par un \xE9tau au bord d'une table (origine au ras du plateau), ou suspendue sous une tige (au-dessus du catalogue)."),
-  state: choiceParam("\xC9tat", STATES4, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte."),
+  state: choiceParam("\xC9tat", STATES5, "Allum\xE9e (scintillement lent), en veille (lueur faible) ou \xE9teinte."),
   halo: choiceParam("Halo", HALOS3, "\xC9claire le d\xE9cor autour d'elle dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne)."),
   height: numberParam("Hauteur", 1.8, 1, 4, "Lampe suspendue : hauteur du point d'attache du bras au-dessus du sol (la tige monte au-dessus).", { step: 0.1, unit: "m" }),
   chain: numberParam("Tige", 1, 0.2, 4, "Lampe suspendue : longueur de la tige jusqu'au plafond.", { step: 0.1, unit: "m" })
@@ -12341,7 +12887,7 @@ var meta72 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine sous le socle (sur le plateau), au ras du bord de la table pour l'\xE9tau (le plateau est en y = 0, z < 0), ou au sol \xE0 l'aplomb de la tige pour la lampe suspendue",
   footprint: { radius: 0.9, height: 2.8 },
   animated: ["flicker", "arm"],
-  params: params36,
+  params: params37,
   variants: [
     { id: "reading", name: "Lecture, pos\xE9e", params: {} },
     { id: "workshop", name: "Atelier, \xE0 l'\xE9tau", params: { kind: "workshop", mount: "clamp" } },
@@ -12373,8 +12919,8 @@ function create72(given = {}) {
     metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.022], [r * 0.6, 0.04], [0.02, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.1), FIXED4]);
     p0y = 0.06;
   }
-  const P = [new THREE39.Vector3(0, p0y, 0)];
-  for (const l of lengths) P.push(P[P.length - 1].clone().add(new THREE39.Vector3(0, l, 0)));
+  const P = [new THREE40.Vector3(0, p0y, 0)];
+  for (const l of lengths) P.push(P[P.length - 1].clone().add(new THREE40.Vector3(0, l, 0)));
   lengths.forEach((l, k) => {
     const a = P[k], b = P[k + 1];
     const tone = k % 2 ? 0.05 : -0.05;
@@ -12385,19 +12931,19 @@ function create72(given = {}) {
       if (k === 0) metal.push([withTone(beam([0, a.y + 0.12, 0.035], [0, b.y - 0.12, 0.035], PX * 0.45, PX * 0.45), 0.35), k]);
       if (k === 1) {
         for (const s of [-1, 1]) metal.push([withTone(beam([s * 0.025, a.y - 0.24, 0], [s * 0.025, a.y, 0], rod * 0.7, rod), tone), k]);
-        const weight = plain(new THREE39.CylinderGeometry(0.05, 0.05, 0.13, 8));
+        const weight = plain(new THREE40.CylinderGeometry(0.05, 0.05, 0.13, 8));
         weight.translate(0, a.y - 0.3, 0);
         metal.push([withTone(weight, -0.55), k]);
       }
     }
-    const knuckle = plain(new THREE39.CylinderGeometry(PX * 0.9, PX * 0.9, reading ? 0.05 : 0.08, 8));
+    const knuckle = plain(new THREE40.CylinderGeometry(PX * 0.9, PX * 0.9, reading ? 0.05 : 0.08, 8));
     knuckle.rotateZ(Math.PI / 2);
     knuckle.translate(0, a.y, 0);
     metal.push([withTone(knuckle, 0.25), k]);
   });
   const last = lengths.length - 1;
   const end = P[P.length - 1];
-  const lightLocal = new THREE39.Vector3();
+  const lightLocal = new THREE40.Vector3();
   if (reading) {
     const y = end.y;
     metal.push([withTone(buildLathe([[0, y - 0.02], [0.035, y - 0.02], [0.035, y + 0.02], [0, y + 0.02]], { segments: 8, facets: true }), 0.1), last]);
@@ -12420,11 +12966,11 @@ function create72(given = {}) {
     metal.push([withTone(buildLathe([[0, p.chain], [0.08, p.chain], [0.08, p.chain + 0.03], [0, p.chain + 0.04]], { segments: 8, facets: true }), 0.1), FIXED4]);
     metal.push([withTone(buildBlock([0.06, 0.05, 0.06], [0, 0.03, 0]), 0.15), FIXED4]);
   }
-  const group = new THREE39.Group();
+  const group = new THREE40.Group();
   group.name = meta72.name;
   const metalMerged = mergeParts(metal);
   const entry = reading ? METALS.blackenedBrass : METALS.castIron;
-  const metalMesh = new THREE39.Mesh(metalMerged.geometry, metalMaterial(entry, { id: 30, tone: true }));
+  const metalMesh = new THREE40.Mesh(metalMerged.geometry, metalMaterial(entry, { id: 30, tone: true }));
   metalMesh.name = "arm";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
@@ -12432,9 +12978,9 @@ function create72(given = {}) {
   withShade(glowMerged.geometry, BASE4[p.state], 4);
   const light = reading ? GLOWS.amber : PALE;
   const glowMat = glowMixMaterial(reading ? glowLevels("amber") : [0, 1, 2, 3].map((l) => [PALE, l]), { id: 31 });
-  const glowMesh = new THREE39.Mesh(glowMerged.geometry, glowMat);
+  const glowMesh = new THREE40.Mesh(glowMerged.geometry, glowMat);
   glowMesh.name = "shade";
-  const holder = new THREE39.Group();
+  const holder = new THREE40.Group();
   holder.add(metalMesh, glowMesh);
   if (hanging) {
     holder.position.y = p.height;
@@ -12443,15 +12989,15 @@ function create72(given = {}) {
   group.add(holder);
   const flicker = createFlicker(glowMerged.geometry, [{ start: 0, count: glowMerged.geometry.attributes.position.count, base: BASE4[p.state], phase: rng.next() }]);
   const rigs = [createRigidParts(metalMerged.geometry, metalMerged.partOf, lengths.length), createRigidParts(glowMerged.geometry, glowMerged.partOf, lengths.length)];
-  const tmp = new THREE39.Matrix4();
+  const tmp = new THREE40.Matrix4();
   const arm = {
     yaw: 0,
     angles: [],
-    lightPoint: new THREE39.Vector3(),
+    lightPoint: new THREE40.Vector3(),
     setPose({ yaw: yaw2 = arm.yaw, angles: angles2 = arm.angles } = {}) {
       arm.yaw = yaw2;
       arm.angles = angles2.slice(0, lengths.length);
-      const m = new THREE39.Matrix4().makeRotationY(yaw2);
+      const m = new THREE40.Matrix4().makeRotationY(yaw2);
       arm.angles.forEach((a, k) => {
         m.multiply(tmp.makeTranslation(0, P[k].y, 0)).multiply(tmp.makeRotationX(a)).multiply(tmp.makeTranslation(0, -P[k].y, 0));
         for (const rig of rigs) rig.matrices[k].copy(m);
@@ -12477,7 +13023,7 @@ function create72(given = {}) {
   const halo = p.halo === "on" && p.state !== "off" ? createGlowLight() : null;
   if (halo) glowMat.addEventListener("dispose", () => halo.release());
   const haloColor = rgb(light.light);
-  const haloAt = new THREE39.Vector3();
+  const haloAt = new THREE40.Vector3();
   const reach = (p.state === "lit" ? 2.2 : 1.3) * (reading ? 1 : 1.3);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
@@ -12509,7 +13055,7 @@ __export(cable_tray_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE40 from "three";
+import * as THREE41 from "three";
 var MOUNTS3 = { wall: "Mural (goulotte ouverte)", floor: "Au sol (\xE0 couvercle)" };
 var PIECES = { straight: "Droit", elbow: "Coude", tee: "En T" };
 var SHEATH = { ramp: ["#b8621f", "#141016", "#2a2226", "#463a36", "#6a5848"], ink: "#0a0809" };
@@ -12517,7 +13063,7 @@ var AMBER2 = -3;
 var W = 0.3;
 var GAP2 = 0.05;
 var RAMP = 0.12;
-var params37 = {
+var params38 = {
   seed: seedParam("Change le nombre (2 \xE0 4) et la couleur des c\xE2bles, le collier ouvert, la plaque de couvercle manquante ou d\xE9cal\xE9e, les tons."),
   mount: choiceParam("Pose", MOUNTS3, "Goulotte ouverte au mur sur des pattes (galerie, couloirs), ou goulotte basse \xE0 couvercle au sol (salles d'\xE9tude)."),
   piece: choiceParam("Module", PIECES, "Droit ; coude (mural : angle rentrant de deux murs ; sol : virage \xE0 90\xB0) ; T (mural : descente de 1 m le long du mur ; sol : d\xE9part sur le c\xF4t\xE9)."),
@@ -12578,7 +13124,7 @@ var meta73 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; le module suit x, centr\xE9 sur l'origine au sol. Mural : le mur est le plan z = 0, la goulotte avance vers +z ; coude : le second mur est le plan x = 0 (c\xF4t\xE9 x < 0). Au sol : la goulotte est centr\xE9e sur son trac\xE9",
   footprint: { radius: 1.2, height: 2.5 },
   animated: [],
-  params: params37,
+  params: params38,
   variants: [
     { id: "wall", name: "Mural, droit", params: {} },
     { id: "wall-elbow", name: "Mural, coude", params: { piece: "elbow" } },
@@ -12649,7 +13195,7 @@ function wallRun(out, rng, path, h, cables) {
   for (const s of stations) {
     const f = frame(s);
     const P = (u, y) => [f.x + f.nx * u, y, f.z + f.nz * u];
-    out.metal.push(withTone(beam(P(6e-3, h - 0.13), P(6e-3, h + 0.01), 0.07, 0.012, 0, new THREE40.Vector3(f.nx, 0, f.nz)), t - 0.1));
+    out.metal.push(withTone(beam(P(6e-3, h - 0.13), P(6e-3, h + 0.01), 0.07, 0.012, 0, new THREE41.Vector3(f.nx, 0, f.nz)), t - 0.1));
     out.metal.push(withTone(beam(P(0.012, h - 0.016), P(GAP2 + W, h - 0.016), 0.035, 0.03), t));
     out.metal.push(withTone(beam(P(0.012, h - 0.2), P(GAP2 + W * 0.62, h - 0.03), 0.03, 0.025), t - 0.08));
   }
@@ -12728,11 +13274,11 @@ function floorRun(out, rng, path, cables, openings, { startOpen = false } = {}) 
   if (dots.length) out.metal.push(buildQuads(dots));
 }
 function finish(out, p, tray) {
-  const group = new THREE40.Group();
+  const group = new THREE41.Group();
   group.name = meta73.name;
   const add = (name, list, material) => {
     if (!list.length) return;
-    const mesh = new THREE40.Mesh(mergeToned(list), material);
+    const mesh = new THREE41.Mesh(mergeToned(list), material);
     mesh.name = name;
     mesh.castShadow = p.mount === "wall";
     mesh.receiveShadow = true;
@@ -12755,7 +13301,7 @@ __export(artisan_tools_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE41 from "three";
+import * as THREE42 from "three";
 var TOOLS = {
   kit: "Trousse de cuir (les 12 outils)",
   "chasing-hammer": "Marteau de ciselage",
@@ -12782,7 +13328,7 @@ var POSES = {
   hand: "En main (origine au point de prise)"
 };
 var PAINT = { ramp: ["#121117", "#3a3640", "#b9b3a2", "#e6dfc8"], ink: "#0b0a0e" };
-var params38 = {
+var params39 = {
   seed: seedParam("Change l'usure et les tons, l'ouverture des pinces, du compas et du calibre, les plis du m\xE8tre, l'angle de pose ; dans la trousse, l'ordre des outils et ceux qui manquent."),
   tool: choiceParam("Outil", TOOLS, "Un des 12 outils de l'Atelier, la mire, la r\xE8gle ou la sonde d'\xE9coute, ou la trousse qui range les 12 outils."),
   pose: choiceParam("Pose", POSES, "Couch\xE9, debout (mire, r\xE8gle et sonde ; les petits outils restent couch\xE9s) ou en main : origine au point de prise, outil vers +y (userData.grip, userData.tip).")
@@ -12858,18 +13404,18 @@ var meta74 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; couch\xE9 : origine au sol, au milieu de l'outil (ou de la trousse) ; debout : origine au pied ; en main : origine au point de prise, l'outil vers +y, sa face vers +z",
   footprint: { radius: 1, height: 0.2 },
   animated: [],
-  params: params38,
-  variants: variantsOf("tool", params38.tool)
+  params: params39,
+  variants: variantsOf("tool", params39.tool)
 };
 var lit2 = (t = 0) => (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.14 : ny < -0.5 ? -0.3 : 0);
 function rodX(r0, x0, x1, y = r0, z = 0, sides = 6, r1 = r0) {
-  const g = plain(new THREE41.CylinderGeometry(r1, r0, x1 - x0, sides));
+  const g = plain(new THREE42.CylinderGeometry(r1, r0, x1 - x0, sides));
   g.rotateZ(-Math.PI / 2);
   g.translate((x0 + x1) / 2, y, z);
   return g;
 }
 function post(r, h, x, y, z, sides = 8) {
-  return plain(new THREE41.CylinderGeometry(r, r, h, sides)).translate(x, y, z);
+  return plain(new THREE42.CylinderGeometry(r, r, h, sides)).translate(x, y, z);
 }
 var box2 = (size, position, ry = 0) => buildBlock(size, position, [0, ry, 0]);
 var DRAW = {
@@ -12877,8 +13423,8 @@ var DRAW = {
     add.wood(withTone(rodX(0.016, 0, 0.29, 0.02), lit2(0.35 + rng.range(-0.05, 0.05))));
     add.wood(withTone(rodX(0.022, 0, 0.075, 0.022, 0, 6, 0.018), lit2(0.3)));
     add.steel(withTone(box2([0.042, 0.042, 0.11], [0.305, 0.021, 0]), lit2(0.05)));
-    add.steel(withTone(plain(new THREE41.CylinderGeometry(0.026, 0.024, 0.03, 8)).rotateX(Math.PI / 2).translate(0.305, 0.024, 0.065), lit2(0.2)));
-    add.steel(withTone(plain(new THREE41.SphereGeometry(0.024, 6, 4)).translate(0.305, 0.024, -0.065), lit2(0.1)));
+    add.steel(withTone(plain(new THREE42.CylinderGeometry(0.026, 0.024, 0.03, 8)).rotateX(Math.PI / 2).translate(0.305, 0.024, 0.065), lit2(0.2)));
+    add.steel(withTone(plain(new THREE42.SphereGeometry(0.024, 6, 4)).translate(0.305, 0.024, -0.065), lit2(0.1)));
     return { length: 0.33, grip: 0.07, tip: 0.305 };
   },
   "side-cutters"(add, rng, o) {
@@ -12915,7 +13461,7 @@ var DRAW = {
     return { length: 0.36, grip: 0.065, tip: 0.35 };
   },
   chisel(add, rng) {
-    add.steel(withTone(plain(new THREE41.CylinderGeometry(0.022, 0.018, 0.02, 8)).rotateZ(-Math.PI / 2).translate(0.01, 0.019, 0), lit2(-0.25 + rng.range(-0.05, 0.05))));
+    add.steel(withTone(plain(new THREE42.CylinderGeometry(0.022, 0.018, 0.02, 8)).rotateZ(-Math.PI / 2).translate(0.01, 0.019, 0), lit2(-0.25 + rng.range(-0.05, 0.05))));
     add.steel(withTone(rodX(0.017, 0.02, 0.2, 0.019, 0, 8), lit2(0.05)));
     add.steel(withTone(box2([0.055, 0.012, 0.034], [0.225, 0.019, 0]), lit2(0.25)));
     return { length: 0.25, grip: 0.1, tip: 0.25 };
@@ -13067,7 +13613,7 @@ function drawTool(name, rng, options = {}) {
   return { lists, info };
 }
 function bounds(lists) {
-  const b = new THREE41.Box3();
+  const b = new THREE42.Box3();
   for (const list of Object.values(lists)) for (const g of list) {
     g.computeBoundingBox();
     b.union(g.boundingBox);
@@ -13081,9 +13627,9 @@ function create74(given = {}) {
   const merge = (lists, m) => {
     for (const [key, list] of Object.entries(lists)) for (const g of list) all[key].push(m ? g.applyMatrix4(m) : g);
   };
-  const group = new THREE41.Group();
+  const group = new THREE42.Group();
   group.name = meta74.name;
-  let grip = new THREE41.Vector3(), tip = new THREE41.Vector3();
+  let grip = new THREE42.Vector3(), tip = new THREE42.Vector3();
   if (p.tool === "kit") {
     const W4 = 0.92;
     const order = KIT.slice();
@@ -13111,7 +13657,7 @@ function create74(given = {}) {
         const b = extents[i];
         const index = c * 6 + i;
         const x0 = (c === 0 ? -W4 / 2 + 0.025 : 0.015) + (0.43 - (b.max.x - b.min.x)) / 2;
-        const m = new THREE41.Matrix4().makeTranslation(x0 - b.min.x, 0.01, z - b.min.z);
+        const m = new THREE42.Matrix4().makeTranslation(x0 - b.min.x, 0.01, z - b.min.z);
         const zc = z + (b.max.z - b.min.z) / 2;
         const present = !missing.has(index);
         if (present) merge(d.lists, m);
@@ -13119,7 +13665,7 @@ function create74(given = {}) {
         const gx = x0 + (d.info.grip - b.min.x);
         const top = present ? 0.01 + b.max.y + 3e-3 : 0.016;
         all.wood.push(withTone(buildBlock([0.03, 6e-3, b.max.z - b.min.z + 0.02], [gx, top, zc]), lit2(-0.62)));
-        slots.push({ tool: names[i], present, position: new THREE41.Vector3(gx, 0.01, zc) });
+        slots.push({ tool: names[i], present, position: new THREE42.Vector3(gx, 0.01, zc) });
         z += b.max.z - b.min.z + gap;
       });
     });
@@ -13129,21 +13675,21 @@ function create74(given = {}) {
   } else {
     const upright = p.pose === "upright" && LONG.has(p.tool);
     const { lists, info } = drawTool(p.tool, rng, { upright });
-    const m = new THREE41.Matrix4();
-    const stand = new THREE41.Matrix4().makeBasis(new THREE41.Vector3(0, 1, 0), new THREE41.Vector3(0, 0, 1), new THREE41.Vector3(1, 0, 0));
+    const m = new THREE42.Matrix4();
+    const stand = new THREE42.Matrix4().makeBasis(new THREE42.Vector3(0, 1, 0), new THREE42.Vector3(0, 0, 1), new THREE42.Vector3(1, 0, 0));
     if (p.pose === "hand") {
-      m.copy(stand).multiply(new THREE41.Matrix4().makeTranslation(-info.grip, -0.02, 0));
+      m.copy(stand).multiply(new THREE42.Matrix4().makeTranslation(-info.grip, -0.02, 0));
       grip.set(0, 0, 0);
       tip.set(0, info.tip - info.grip, 0);
     } else if (upright) {
       const lean = p.tool === "survey-staff" ? 0 : -0.14 - rng.range(0, 0.05);
       m.makeRotationX(lean).multiply(stand);
-      grip.set(0, info.grip, 0).applyMatrix4(new THREE41.Matrix4().makeRotationX(lean));
-      tip.set(0, info.tip, 0).applyMatrix4(new THREE41.Matrix4().makeRotationX(lean));
+      grip.set(0, info.grip, 0).applyMatrix4(new THREE42.Matrix4().makeRotationX(lean));
+      tip.set(0, info.tip, 0).applyMatrix4(new THREE42.Matrix4().makeRotationX(lean));
     } else {
       const yaw = rng.range(-0.45, 0.45);
       const center = info.length / 2 * (p.tool === "folding-rule" ? 0 : 1);
-      m.makeRotationY(yaw).multiply(new THREE41.Matrix4().makeTranslation(-center, 0, 0));
+      m.makeRotationY(yaw).multiply(new THREE42.Matrix4().makeTranslation(-center, 0, 0));
       grip.set(info.grip, 0.02, 0).applyMatrix4(m);
       tip.set(info.tip, 0.02, 0).applyMatrix4(m);
     }
@@ -13158,7 +13704,7 @@ function create74(given = {}) {
   };
   for (const key of ["wood", "paint", "brass", "steel"]) {
     if (all[key].length === 0) continue;
-    const mesh = new THREE41.Mesh(mergeToned(all[key]), materials[key]());
+    const mesh = new THREE42.Mesh(mergeToned(all[key]), materials[key]());
     mesh.name = key;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -13173,11 +13719,11 @@ function create74(given = {}) {
 // src/worlds/ancient-complex-studies.js
 function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject: cutObject2 }) {
   const key = id === "key", w = key ? 8 : 7, d = key ? 8 : 6, h = key ? 4.5 : 4, x = 18.4 - w / 2;
-  const group = new THREE42.Group(), kit = new InteriorKit(), decor = new THREE42.Group();
+  const group = new THREE43.Group(), kit = new InteriorKit(), decor = new THREE43.Group();
   group.add(kit.group, decor);
   const wall = { cut: { rule: "wall", height: -1 } };
   const half2 = Math.PI / 2;
-  const east = new THREE42.Group();
+  const east = new THREE43.Group();
   group.add(east);
   for (const s of [-1, 1]) {
     const panel = create6({ seed, width: d / 2 - 1, height: h, lining: key ? "stone" : "copper", glyphs: "dim" });
@@ -13190,8 +13736,8 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject:
     east.add(panel);
   }
   const block = (u, v, a, b) => colliders.add(x + u, z + v, a, b);
-  function place(asset, u, v, params66 = {}, yaw = 0, y = 0) {
-    const obj = asset.create({ seed: seed + counts.furniture, ...params66 });
+  function place(asset, u, v, params67 = {}, yaw = 0, y = 0) {
+    const obj = asset.create({ seed: seed + counts.furniture, ...params67 });
     if (![test_altar_exports, isolation_cage_exports, stone_table_exports, recording_console_exports].includes(asset))
       obj.traverse((child) => {
         if (child.isMesh) child.castShadow = false;
@@ -13203,7 +13749,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject:
     return obj;
   }
   function light(u, v, y, color, radius, strength) {
-    sources.push({ position: new THREE42.Vector3(x + u, y, z + v), color, radius, strength, dust: 3, on: true });
+    sources.push({ position: new THREE43.Vector3(x + u, y, z + v), color, radius, strength, dust: 3, on: true });
   }
   kit.model("floor", glyph_floor_slab_exports, { seed, groove: "dark" }, { castShadow: false });
   for (let i = 0; i < 4; i++)
@@ -13227,7 +13773,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject:
   }
   block(-w / 2 - 0.3, 0, 0.3, d / 2);
   counts.walls += 6;
-  const ceiling = new THREE42.Mesh(new THREE42.BoxGeometry(w, 0.15, d), stoneMaterial(STONES.blackBasalt));
+  const ceiling = new THREE43.Mesh(new THREE43.BoxGeometry(w, 0.15, d), stoneMaterial(STONES.blackBasalt));
   ceiling.position.set(x, h + 0.075, z);
   kit.model("lamp", filament_lamp_exports, { seed, height: h - 0.9, chain: 0.68, state: key ? "lit" : "dim" }, { castShadow: false });
   for (const s of [-1, 1])
@@ -13273,7 +13819,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject:
     update = (t) => {
       const frame = Math.floor(12 * t);
       if (frame !== last) {
-        bell.setLift(THREE42.MathUtils.clamp(0.55 - 0.7 * Math.cos(frame / 16), 0, 1));
+        bell.setLift(THREE43.MathUtils.clamp(0.55 - 0.7 * Math.cos(frame / 16), 0, 1));
         last = frame;
       }
     };
@@ -13293,7 +13839,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject:
       for (let i = 0; i < 5; i++) {
         folds.push(buildBlock([0.065, 2.7, 0.095], [18.26 + 0.04 * (i % 2), 1.4, z + side * (0.78 + 0.075 * i)]));
       }
-    const curtain = new THREE42.Mesh(mergeToned(folds), metalMaterial(FABRICS.tarredLeather));
+    const curtain = new THREE43.Mesh(mergeToned(folds), metalMaterial(FABRICS.tarredLeather));
     curtain.rotation.y = -half2;
     curtain.geometry.translate(-18.26, 0, -z).rotateY(half2);
     curtain.position.set(18.26, 0, z);
@@ -13337,7 +13883,7 @@ function buildStudy({ id, z, seed, state, colliders, counts, sources, cutObject:
 }
 
 // src/worlds/ancient-complex.js
-import * as THREE73 from "three";
+import * as THREE74 from "three";
 
 // src/assets/buildings/structure/coffered-vault.js
 var coffered_vault_exports = {};
@@ -13348,13 +13894,13 @@ __export(coffered_vault_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE43 from "three";
+import * as THREE44 from "three";
 var SIZE2 = 2;
 var HEIGHT = 0.6;
 var DEPTH4 = 0.4;
 var DISPLAYS = { inspect: "Retourn\xE9e (pour la regarder)", ceiling: "Au plafond" };
 var HOOKS = { hook: "Avec crochet de lampe", none: "Sans crochet" };
-var params39 = {
+var params40 = {
   seed: seedParam("Change les tons de chaque caisson, les plots manquants ou d\xE9cal\xE9s, les \xE9caillures des nervures."),
   display: choiceParam("Pose", DISPLAYS, "Au plafond (caissons vers le bas, origine sous les nervures) ou retourn\xE9e au sol, pour la regarder."),
   hook: choiceParam("Crochet", HOOKS, "Un crochet de bronze au croisement des nervures, o\xF9 pend une lampe \xE0 filament."),
@@ -13401,8 +13947,8 @@ var meta75 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; au plafond : origine sous les nervures, au centre, le module monte de 0,6 m (le monde le pose \xE0 la hauteur du plafond) ; retourn\xE9e : origine au sol",
   footprint: { radius: 1.42, height: 0.78 },
   animated: [],
-  params: params39,
-  variants: variantsOf("display", params39.display)
+  params: params40,
+  variants: variantsOf("display", params40.display)
 };
 function create75(given = {}) {
   const p = resolveParams(meta75.params, given);
@@ -13411,7 +13957,7 @@ function create75(given = {}) {
   const half2 = (SIZE2 - PX) / 2;
   const rib = 0.1;
   const cell = (SIZE2 - PX - rib * 4) / 2;
-  const sootIn = (y) => -0.28 * THREE43.MathUtils.smoothstep(y, 0.05, DEPTH4);
+  const sootIn = (y) => -0.28 * THREE44.MathUtils.smoothstep(y, 0.05, DEPTH4);
   const stoneParts = [];
   const add = (g, tone = 0) => stoneParts.push(withTone(g, (x, y) => tone + sootIn(y)));
   add(buildBlock([half2 * 2, HEIGHT - DEPTH4, half2 * 2], [0, DEPTH4 + (HEIGHT - DEPTH4) / 2, 0]));
@@ -13457,16 +14003,16 @@ function create75(given = {}) {
     loop.translate(0, -0.12, 0);
     bronzeParts.push(loop);
   }
-  const group = new THREE43.Group();
+  const group = new THREE44.Group();
   group.name = meta75.name;
-  const body = new THREE43.Group();
+  const body = new THREE44.Group();
   group.add(body);
-  const stoneMesh = new THREE43.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: shape.int(0, 96), id: 20, grain: 0.06 }));
+  const stoneMesh = new THREE44.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: shape.int(0, 96), id: 20, grain: 0.06 }));
   stoneMesh.name = "vault";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
   body.add(stoneMesh);
-  const bronze = new THREE43.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 21 }));
+  const bronze = new THREE44.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 21 }));
   bronze.name = "bronze";
   bronze.castShadow = true;
   body.add(bronze);
@@ -13475,12 +14021,12 @@ function create75(given = {}) {
     body.position.y = HEIGHT;
   }
   group.userData.asset = { id: meta75.id, params: p };
-  group.userData.hookPoint = new THREE43.Vector3(0, -0.15, 0);
+  group.userData.hookPoint = new THREE44.Vector3(0, -0.15, 0);
   return group;
 }
 
 // src/assets/buildings/structure/iris-door.js
-import * as THREE44 from "three";
+import * as THREE45 from "three";
 var DEG = Math.PI / 180;
 var CY = 1.4;
 var R_OPEN = 1.4;
@@ -13502,11 +14048,11 @@ var RING_TURN = 15 * DEG;
 var LOCK_TRAVEL = 0.6;
 var OPEN_TIME = 5.2;
 var CLOSE_TIME = 3.2;
-var STATES5 = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
+var STATES6 = { closed: "Ferm\xE9e", open: "Ouverte", cycle: "S'ouvre et se ferme en boucle" };
 var WEAR = { patinated: "Patin\xE9e", heavy: "Tr\xE8s us\xE9e (suie, lames ternies)" };
-var params40 = {
+var params41 = {
   seed: seedParam("Change les glyphes des lames et des voussoirs, l'ordre et le sens de la cascade, l'appareil du mur, les tons des lames et des pierres."),
-  state: choiceParam("\xC9tat", STATES5, "Ferm\xE9e (glyphes \xE9teints, m\xE9daillon qui respire), ouverte (lames repli\xE9es en couronne), ou en boucle pour regarder la s\xE9quence. Pilotable : group.userData.door."),
+  state: choiceParam("\xC9tat", STATES6, "Ferm\xE9e (glyphes \xE9teints, m\xE9daillon qui respire), ouverte (lames repli\xE9es en couronne), ou en boucle pour regarder la s\xE9quence. Pilotable : group.userData.door."),
   glow: glowParam("Couleur des glyphes et du m\xE9daillon.", { only: ["amber", "cyan"] }),
   wear: choiceParam("Usure", WEAR, "Patin\xE9e, ou tr\xE8s us\xE9e : plus de suie sur le mur et le cadre, lames plus ternies et in\xE9gales."),
   wall: choiceParam("Mur", { on: "Avec son pan de mur (6 m)", off: "Cadre seul" }, "La porte livr\xE9e avec son pan de mur de 6 m, ou le seul bloc du cadre (pour l'encastrer ailleurs)."),
@@ -13563,11 +14109,11 @@ var meta76 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de l'ouverture ; le mur suit l'axe x (6 m), face avant en +z ; centre de l'iris \xE0 1,40 m, seuil \xE0 0,20 m, bas de l'anneau sous le sol",
   footprint: { radius: 3.05, height: 5 },
   animated: ["door", "glow"],
-  params: params40,
-  variants: variantsOf("state", params40.state)
+  params: params41,
+  variants: variantsOf("state", params41.state)
 };
 var polar = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
-var clamp01 = (t) => Math.min(1, Math.max(0, t));
+var clamp012 = (t) => Math.min(1, Math.max(0, t));
 var ease = (t) => t * t * (3 - 2 * t);
 function create76(given = {}) {
   const p = resolveParams(meta76.params, given);
@@ -13603,13 +14149,13 @@ function create76(given = {}) {
     stoneParts.push(...masonry.parts);
     bandFace = masonry.bandFace;
   }
-  const shape = new THREE44.Shape();
+  const shape = new THREE45.Shape();
   shape.moveTo(-HALF, 0);
   shape.lineTo(HALF, 0);
   shape.lineTo(HALF, TOP2);
   shape.lineTo(-HALF, TOP2);
   shape.lineTo(-HALF, 0);
-  const hole = new THREE44.Path();
+  const hole = new THREE45.Path();
   const a0 = Math.asin((SILL - CY) / R_RING);
   const steps = 48;
   for (let i = 0; i <= steps; i++) {
@@ -13620,7 +14166,7 @@ function create76(given = {}) {
   }
   hole.closePath();
   shape.holes.push(hole);
-  const frame = plain(new THREE44.ExtrudeGeometry(shape, { depth: DEPTH5, bevelEnabled: false, curveSegments: 1 }));
+  const frame = plain(new THREE45.ExtrudeGeometry(shape, { depth: DEPTH5, bevelEnabled: false, curveSegments: 1 }));
   frame.translate(0, 0, -DEPTH5 / 2);
   stoneParts.push(withTone(frame, (x, y) => 0.02 + sootAt(x, y)));
   const chord = Math.sqrt(R_RING * R_RING - (CY - SILL) ** 2);
@@ -13683,24 +14229,24 @@ function create76(given = {}) {
   const locks = [];
   for (let m = 0; m < 4; m++) {
     const a = Math.PI / 2 - m * Math.PI / 2;
-    const dir = new THREE44.Vector3(Math.cos(a), Math.sin(a), 0);
+    const dir = new THREE45.Vector3(Math.cos(a), Math.sin(a), 0);
     const z = 0.25;
-    const from = new THREE44.Vector3(0, CY, z).addScaledVector(dir, R_OPEN - 0.18);
-    const to = new THREE44.Vector3(0, CY, z).addScaledVector(dir, R_RING + 0.1);
-    metal.push([withTone(beam(from, to, 0.1, 0.06, 0, new THREE44.Vector3(0, 0, 1)), 0.1), LOCK0 + m]);
-    const head = new THREE44.Vector3(0, CY, z + 0.01).addScaledVector(dir, R_OPEN - 0.14);
+    const from = new THREE45.Vector3(0, CY, z).addScaledVector(dir, R_OPEN - 0.18);
+    const to = new THREE45.Vector3(0, CY, z).addScaledVector(dir, R_RING + 0.1);
+    metal.push([withTone(beam(from, to, 0.1, 0.06, 0, new THREE45.Vector3(0, 0, 1)), 0.1), LOCK0 + m]);
+    const head = new THREE45.Vector3(0, CY, z + 0.01).addScaledVector(dir, R_OPEN - 0.14);
     metal.push([withTone(buildBlock([0.14, 0.14, 0.08], [head.x, head.y, head.z]), 0.22), LOCK0 + m]);
-    const box3 = new THREE44.Vector3(0, CY, front + 0.05).addScaledVector(dir, (R_RING + R_BAND) / 2);
-    metal.push([withTone(beam(box3.clone().addScaledVector(dir, -0.09), box3.clone().addScaledVector(dir, 0.09), 0.2, 0.06, 0, new THREE44.Vector3(0, 0, 1)), 0), FIXED5]);
+    const box3 = new THREE45.Vector3(0, CY, front + 0.05).addScaledVector(dir, (R_RING + R_BAND) / 2);
+    metal.push([withTone(beam(box3.clone().addScaledVector(dir, -0.09), box3.clone().addScaledVector(dir, 0.09), 0.2, 0.06, 0, new THREE45.Vector3(0, 0, 1)), 0), FIXED5]);
     locks.push(dir);
   }
   const bladeOutline = [polar(1.62, -18 * DEG), polar(1.62, 0), polar(1.62, 18 * DEG), polar(0.14, 100 * DEG), polar(0.1, 40 * DEG)];
-  const trailA = new THREE44.Vector2(...bladeOutline[0]);
-  const trailB = new THREE44.Vector2(...bladeOutline[4]);
+  const trailA = new THREE45.Vector2(...bladeOutline[0]);
+  const trailB = new THREE45.Vector2(...bladeOutline[4]);
   const trailDir = trailB.clone().sub(trailA).normalize();
   const bladeFront = (x, y) => {
     const d = (x - trailA.x) * -trailDir.y + (y - trailA.y) * trailDir.x;
-    return 0.03 + 0.045 * clamp01(Math.abs(d) / 0.95);
+    return 0.03 + 0.045 * clamp012(Math.abs(d) / 0.95);
   };
   const pivots = [];
   const bladeTone = Array.from({ length: BLADES }, (_, k) => (k % 2 ? 0.05 : -0.04) + rng.range(-0.05, 0.05) - (heavy ? rng.range(0, 0.12) : 0));
@@ -13716,19 +14262,19 @@ function create76(given = {}) {
     const tone = bladeTone[k];
     withTone(plate2, (x, y, z, nx, ny, nz) => tone + (nz > 0.5 ? 0.14 * (1 - Math.min(1, Math.hypot(x, y) / 1.5)) : -0.1));
     metal.push([place(plate2), k]);
-    const la = new THREE44.Vector2(...polar(1.5, 18 * DEG));
-    const lb = new THREE44.Vector2(...polar(0.32, 92 * DEG));
-    const inset = new THREE44.Vector2(...polar(PX * 0.5, 18 * DEG - Math.PI / 2));
-    const a3 = new THREE44.Vector3(la.x + inset.x, la.y + inset.y, 0);
-    const b3 = new THREE44.Vector3(lb.x + inset.x, lb.y + inset.y, 0);
+    const la = new THREE45.Vector2(...polar(1.5, 18 * DEG));
+    const lb = new THREE45.Vector2(...polar(0.32, 92 * DEG));
+    const inset = new THREE45.Vector2(...polar(PX * 0.5, 18 * DEG - Math.PI / 2));
+    const a3 = new THREE45.Vector3(la.x + inset.x, la.y + inset.y, 0);
+    const b3 = new THREE45.Vector3(lb.x + inset.x, lb.y + inset.y, 0);
     a3.z = bladeFront(a3.x, a3.y) + 4e-3;
     b3.z = bladeFront(b3.x, b3.y) + 4e-3;
-    metal.push([place(withTone(beam(a3, b3, PX, 0.012, 0, new THREE44.Vector3(0, 0, 1)), tone + 0.32)), k]);
+    metal.push([place(withTone(beam(a3, b3, PX, 0.012, 0, new THREE45.Vector3(0, 0, 1)), tone + 0.32)), k]);
     const runs = straightGlyphRuns(glyphRng, 3, 3);
     const cells = [];
-    const gc = new THREE44.Vector2(...polar(1.05, 10 * DEG));
+    const gc = new THREE45.Vector2(...polar(1.05, 10 * DEG));
     const radial = gc.clone().normalize();
-    const tangent = new THREE44.Vector2(-radial.y, radial.x);
+    const tangent = new THREE45.Vector2(-radial.y, radial.x);
     for (const [c, r, n] of runs) {
       const u = (c + n / 2 - 1.5) * PX, v = (1.5 - r - 0.5) * PX;
       const x = gc.x + tangent.x * u + radial.x * v, y = gc.y + tangent.y * u + radial.y * v;
@@ -13742,29 +14288,29 @@ function create76(given = {}) {
     const sector = slantPlate([[0, 0], polar(0.32, sa - 15 * DEG), polar(0.32, sa), polar(0.32, sa + 15 * DEG)], 0.08, () => 0.125);
     metal.push([place(withTone(sector, (x, y, z, nx, ny, nz) => nz > 0.5 ? 0.34 : 0.1)), k]);
     if (k === 0) {
-      const needle = beam(new THREE44.Vector3(...polar(0.07, sa), 0.13), new THREE44.Vector3(...polar(0.28, sa), 0.13), PX * 0.8, 0.012, 0, new THREE44.Vector3(0, 0, 1));
+      const needle = beam(new THREE45.Vector3(...polar(0.07, sa), 0.13), new THREE45.Vector3(...polar(0.28, sa), 0.13), PX * 0.8, 0.012, 0, new THREE45.Vector3(0, 0, 1));
       metal.push([place(withTone(needle, -0.85)), k]);
       addGlow(place(buildBlock([PX * 1.6, PX * 1.6, 0.03], [0, 0, 0.135])), k, "crown", k);
     }
     const [dx, dy] = polar(0.42, sa);
     addGlow(place(buildBlock([PX * 1.2, PX * 1.2, 0.02], [dx, dy, bladeFront(dx, dy) + 0.01])), k, "crown", k);
-    pivots.push(new THREE44.Vector3(...polar(1.6, ak - 18 * DEG), 0).add(new THREE44.Vector3(0, CY, 0)));
+    pivots.push(new THREE45.Vector3(...polar(1.6, ak - 18 * DEG), 0).add(new THREE45.Vector3(0, CY, 0)));
   }
-  const group = new THREE44.Group();
+  const group = new THREE45.Group();
   group.name = meta76.name;
-  const stoneMesh = new THREE44.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
+  const stoneMesh = new THREE45.Mesh(mergeToned(stoneParts), stoneMaterial(stone, { seed: rng.int(0, 96), id: 20, grain: 0.06 }));
   stoneMesh.name = "stone";
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
   group.add(stoneMesh);
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE44.Mesh(metalMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 21, tone: true }));
+  const metalMesh = new THREE45.Mesh(metalMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 21, tone: true }));
   metalMesh.name = "bronze";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
   group.add(metalMesh);
   const glowMerged = mergeParts(glow);
-  const glowMesh = new THREE44.Mesh(glowMerged.geometry, glowMixMaterial(glowLevels(p.glow), { id: 22 }));
+  const glowMesh = new THREE45.Mesh(glowMerged.geometry, glowMixMaterial(glowLevels(p.glow), { id: 22 }));
   glowMesh.name = "glow";
   group.add(glowMesh);
   const metalRig = createRigidParts(metalMerged.geometry, metalMerged.partOf, LOCK0 + 4);
@@ -13774,8 +14320,8 @@ function create76(given = {}) {
   const sense = rng.chance(0.5) ? 1 : -1;
   const bladeStart = Array.from({ length: BLADES }, (_, k) => 0.24 + ((k - firstBlade) * sense + BLADES) % BLADES * 0.042);
   const BLADE_SPAN = 0.3;
-  const center = new THREE44.Vector3(0, CY, 0);
-  const tmp = new THREE44.Matrix4();
+  const center = new THREE45.Vector3(0, CY, 0);
+  const tmp = new THREE45.Matrix4();
   const aroundZ = (m, pivot, angle) => {
     m.makeTranslation(pivot.x, pivot.y, 0);
     m.multiply(tmp.makeRotationZ(angle));
@@ -13785,10 +14331,10 @@ function create76(given = {}) {
   const pose = (s) => {
     if (Math.abs(s - shownPose) < 1e-4) return;
     shownPose = s;
-    const lockT = ease(clamp01(s / 0.11));
-    const ringT = ease(clamp01((s - 0.11) / 0.12));
+    const lockT = ease(clamp012(s / 0.11));
+    const ringT = ease(clamp012((s - 0.11) / 0.12));
     for (const rig of [metalRig, glowRig]) {
-      for (let k = 0; k < BLADES; k++) aroundZ(rig.matrices[k], pivots[k], OPEN_ANGLE * ease(clamp01((s - bladeStart[k]) / BLADE_SPAN)));
+      for (let k = 0; k < BLADES; k++) aroundZ(rig.matrices[k], pivots[k], OPEN_ANGLE * ease(clamp012((s - bladeStart[k]) / BLADE_SPAN)));
       aroundZ(rig.matrices[RING], center, -RING_TURN * ringT);
       locks.forEach((dir, m) => rig.matrices[LOCK0 + m].makeTranslation(dir.x * LOCK_TRAVEL * lockT, dir.y * LOCK_TRAVEL * lockT, 0));
       rig.apply();
@@ -13829,7 +14375,7 @@ function create76(given = {}) {
     setOpen(t) {
       tween = null;
       cycling = false;
-      door.openness = clamp01(t);
+      door.openness = clamp012(t);
       pose(door.openness);
       light(door.openness, sharedUniforms.uTime.value);
     }
@@ -13871,11 +14417,11 @@ __export(vent_grate_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE45 from "three";
+import * as THREE46 from "three";
 var MODELS14 = { wall: "Grille murale (0,8 m)", floor: "Caillebotis droit (2 \xD7 2 m)", "floor-curved": "Caillebotis courbe (anneau)" };
 var LIGHTS = { on: "Allum\xE9e", standby: "En veille", off: "\xC9teinte" };
 var LEVELS7 = { on: 2, standby: 1, off: 0 };
-var params41 = {
+var params42 = {
   seed: seedParam("Change la patine barreau par barreau, les barreaux tordus ou noircis, le plot manquant."),
   model: choiceParam("Mod\xE8le", MODELS14, "Grille d'a\xE9ration murale du Sas, ou caillebotis de sol du C\u0153ur (droit ou courbe)."),
   light: choiceParam("Lueur derri\xE8re", LIGHTS, "La lueur vue au travers : allum\xE9e, en veille ou \xE9teinte (fond sombre)."),
@@ -13926,8 +14472,8 @@ var meta77 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; murale : origine au sol au pied du mur (mur en z = 0, la grille regarde +z), centre \xE0 `height` ; caillebotis : origine au sol, au centre, dessus \xE0 0,06 m ; courbe : l'anneau a son centre en z = +radius + 1 (c\xF4t\xE9 +z)",
   footprint: { radius: 1.45, height: 1.1 },
   animated: [],
-  params: params41,
-  variants: variantsOf("model", params41.model)
+  params: params42,
+  variants: variantsOf("model", params42.model)
 };
 function create77(given = {}) {
   const p = resolveParams(meta77.params, given);
@@ -13960,7 +14506,7 @@ function create77(given = {}) {
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], k) => {
       const pos = [sx * (S / 2 - f / 2), h + sy * (S / 2 - f / 2), zFront];
       if (k === missing) bronze.push(withTone(buildBlock([PX * 0.8, PX * 0.8, 4e-3], [pos[0], pos[1], zFront + 2e-3]), -0.9));
-      else bronze.push(withTone(orient(plain(new THREE45.CylinderGeometry(PX * 0.7, PX * 0.8, 0.03, 6)), [pos[0], pos[1], zFront + 0.015], [0, 0, 1]), 0.35));
+      else bronze.push(withTone(orient(plain(new THREE46.CylinderGeometry(PX * 0.7, PX * 0.8, 0.03, 6)), [pos[0], pos[1], zFront + 0.015], [0, 0, 1]), 0.35));
     });
     glowParts.push(buildBlock([inner, inner, 5e-3], [0, h, 0.03]));
   } else if (p.model === "floor") {
@@ -13991,7 +14537,7 @@ function create77(given = {}) {
     const Rm = (R0 + R1) / 2;
     const span = 2 / Rm;
     const cz = Rm;
-    const point = (r, a, y) => new THREE45.Vector3(Math.sin(a) * r, y, cz - Math.cos(a) * r);
+    const point = (r, a, y) => new THREE46.Vector3(Math.sin(a) * r, y, cz - Math.cos(a) * r);
     const arc = (r, y, w, h, tone, segments) => {
       for (let k = 0; k < segments; k++) {
         const a0 = -span / 2 + k / segments * span, a1 = -span / 2 + (k + 1) / segments * span;
@@ -14021,21 +14567,21 @@ function create77(given = {}) {
       const a = k, b = k + 1, c = 2 * m - 1 - (k + 1), d = 2 * m - 1 - k;
       index.push(a, b, c, a, c, d);
     }
-    const g = new THREE45.BufferGeometry();
-    g.setAttribute("position", new THREE45.Float32BufferAttribute(positions, 3));
-    g.setAttribute("normal", new THREE45.Float32BufferAttribute(normals, 3));
+    const g = new THREE46.BufferGeometry();
+    g.setAttribute("position", new THREE46.Float32BufferAttribute(positions, 3));
+    g.setAttribute("normal", new THREE46.Float32BufferAttribute(normals, 3));
     g.setIndex(index);
     glowParts.push(g);
   }
-  const group = new THREE45.Group();
+  const group = new THREE46.Group();
   group.name = meta77.name;
-  const metal = new THREE45.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metal = new THREE46.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metal.name = "grate";
   metal.castShadow = true;
   metal.receiveShadow = true;
   group.add(metal);
   const level = LEVELS7[p.light];
-  const glow = new THREE45.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level, id: 40 }));
+  const glow = new THREE46.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level, id: 40 }));
   glow.name = "glow";
   if (level === 0) glow.visible = p.model === "wall";
   group.add(glow);
@@ -14053,14 +14599,14 @@ __export(equipment_locker_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE46 from "three";
+import * as THREE47 from "three";
 var MODELS15 = { locker: "Casier (6 compartiments)", "fuse-box": "Armoire \xE0 fusibles (24 fusibles)" };
 var DOORS2 = { closed: "Ferm\xE9es", ajar: "Une entrouverte", open: "Toutes ouvertes" };
 var SWITCHES = { on: "Sous tension", off: "Coup\xE9e" };
 var SIZES5 = { locker: [1.8, 2.2, 0.4], "fuse-box": [0.8, 1.8, 0.3] };
 var OILCLOTH = { ramp: ["#2a2117", "#4f3f2a", "#77623f", "#a08756"], ink: "#140f0a" };
 var PORCELAIN = { ramp: ["#4f4a44", "#8a8274", "#c4baa6", "#ebe2cf"], ink: "#24201b" };
-var params42 = {
+var params43 = {
   seed: seedParam("Change le mat\xE9riel rang\xE9 et les cases vides, les aiguilles, la patine, la porte entrouverte, les fusibles grill\xE9s."),
   model: choiceParam("Mod\xE8le", MODELS15, "Casier d'\xE9quipement du Sas, ou armoire \xE0 fusibles de la salle du C\u0153ur."),
   doors: choiceParam("Portes", DOORS2, "Ferm\xE9es (par d\xE9faut), une entrouverte choisie par la graine, ou toutes ouvertes. Pilotable : group.userData.locker."),
@@ -14111,8 +14657,8 @@ var meta78 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du dos (le mur est en z = 0, les portes regardent +z)",
   footprint: { radius: 1.45, height: 2.2 },
   animated: ["locker"],
-  params: params42,
-  variants: variantsOf("model", params42.model)
+  params: params43,
+  variants: variantsOf("model", params43.model)
 };
 function create78(given = {}) {
   const p = resolveParams(meta78.params, given);
@@ -14151,11 +14697,11 @@ function create78(given = {}) {
         contentParts.push(withTone(buildBlock([w * 0.6, PX * 0.6, 0.11], [x, y + h - 0.16 - h * 0.25, zIn + 0.12]), -0.4));
       } else if (kind === "boots") {
         for (const s of [-1, 1]) contentParts.push(withTone(buildBlock([0.1, 0.24, 0.16], [x + s * 0.08, y + 0.12, zIn + 0.12]), s > 0 ? 0.1 : -0.1));
-        contentParts.push(withTone(orient(plain(new THREE46.CylinderGeometry(0.05, 0.06, 0.16, 6)), [x, y + h * 0.55, zIn + 0.12], [0, 1, 0]), 0.4));
+        contentParts.push(withTone(orient(plain(new THREE47.CylinderGeometry(0.05, 0.06, 0.16, 6)), [x, y + h * 0.55, zIn + 0.12], [0, 1, 0]), 0.4));
       } else if (kind === "coils") {
         const n = rng.int(2, 3);
         for (let i = 0; i < n; i++) {
-          const g = plain(new THREE46.TorusGeometry(0.1, 0.035, 4, 8));
+          const g = plain(new THREE47.TorusGeometry(0.1, 0.035, 4, 8));
           contentParts.push(withTone(orient(g, [x + (i - (n - 1) / 2) * 0.12, y + 0.1 + i * 0.05, zIn + 0.14], [0, 0, 1]), i % 2 ? -0.1 : 0.15));
         }
       }
@@ -14195,7 +14741,7 @@ function create78(given = {}) {
     parts.push(withTone(buildBlock([0.13, 0.2, 0.012], [px, py, zDoor + 0.012]), 0.1));
     const d = dial({ radius: PX * 1.1, position: [px, py + 0.04, zDoor + 0.018], normal: [0, 0, 1], ticks: 6, needle: rng.range(-2, 2), depth: PX * 0.3 });
     parts.push(withTone(d.face, 0.6), withTone(d.marks, -1));
-    parts.push(withTone(orient(plain(new THREE46.CylinderGeometry(PX * 0.6, PX * 0.6, 0.03, 6)), [px, py - 0.05, zDoor + 0.02], [0, 0, 1]), 0.4));
+    parts.push(withTone(orient(plain(new THREE47.CylinderGeometry(PX * 0.6, PX * 0.6, 0.03, 6)), [px, py - 0.05, zDoor + 0.02], [0, 0, 1]), 0.4));
     for (const k of [-1, 1]) parts.push(withTone(buildBlock([PX, PX * 1.6, 0.03], [left, cy + k * dh * 0.36, zDoor]), -0.4));
     const merged = mergeToned(parts.map((g) => g.attributes.aTone ? g : withTone(g, 0)));
     const count = merged.attributes.position.count;
@@ -14209,21 +14755,21 @@ function create78(given = {}) {
     bronzeParts.push(withTone(l.rod, 0.15), withTone(l.knob, -0.5));
     box3([0.24, 0.06, 0.01], [0, H2 - 0.12, D2 + 0.02], 0.3);
   }
-  const group = new THREE46.Group();
+  const group = new THREE47.Group();
   group.name = meta78.name;
-  const body = new THREE46.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const body = new THREE47.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   body.name = "body";
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
   const brassGeometry = mergeToned(brassParts);
-  const doors = new THREE46.Mesh(brassGeometry, metalMaterial(METALS.blackenedBrass, { id: 31, tone: true }));
+  const doors = new THREE47.Mesh(brassGeometry, metalMaterial(METALS.blackenedBrass, { id: 31, tone: true }));
   doors.name = "doors";
   doors.castShadow = true;
   group.add(doors);
   if (contentParts.length) {
     const entry = fuse ? PORCELAIN : OILCLOTH;
-    const content = new THREE46.Mesh(mergeToned(contentParts), createToonMaterial({ ramp: entry.ramp, ink: entry.ink, steps: [0.3, 0.55, 0.8], tone: true, crease: true, id: 32 }));
+    const content = new THREE47.Mesh(mergeToned(contentParts), createToonMaterial({ ramp: entry.ramp, ink: entry.ink, steps: [0.3, 0.55, 0.8], tone: true, crease: true, id: 32 }));
     content.name = "content";
     content.castShadow = true;
     content.receiveShadow = true;
@@ -14233,7 +14779,7 @@ function create78(given = {}) {
   const normal = brassGeometry.attributes.normal;
   const basePos = position.array.slice();
   const baseNormal = normal.array.slice();
-  const MAX = THREE46.MathUtils.degToRad(105);
+  const MAX = THREE47.MathUtils.degToRad(105);
   const open = doorRanges.map(() => 0);
   const pose = (i) => {
     const { start, count, hingeX, hingeZ } = doorRanges[i];
@@ -14254,7 +14800,7 @@ function create78(given = {}) {
     open,
     setOpen(i, value) {
       if (i < 0 || i >= open.length) return;
-      open[i] = THREE46.MathUtils.clamp(value, 0, 1);
+      open[i] = THREE47.MathUtils.clamp(value, 0, 1);
       pose(i);
     },
     setAll(value) {
@@ -14277,19 +14823,19 @@ __export(travel_trunk_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE47 from "three";
+import * as THREE48 from "three";
 var SIZES6 = { standard: "Malle (0,80 m)", small: "Coffret (0,50 m)", large: "Grande malle (1,10 m)" };
 var DIMS = { small: [0.5, 0.32, 0.3], standard: [0.8, 0.5, 0.45], large: [1.1, 0.62, 0.6] };
-var STATES6 = { closed: "Ferm\xE9e", ajar: "Entrouverte", open: "Ouverte" };
+var STATES7 = { closed: "Ferm\xE9e", ajar: "Entrouverte", open: "Ouverte" };
 var OPENNESS = { closed: 0, ajar: 0.22, open: 1 };
 var CONTENTS = { cassettes: "Cassettes de verre", tools: "Outils (lampe, cl\xE9, toile)", empty: "Vide" };
 var OPEN_ANGLE2 = 110 * Math.PI / 180;
 var LID = 0;
 var FIXED6 = 255;
 var OILCLOTH2 = { ramp: ["#2a2117", "#4f3f2a", "#77623f", "#a08756"], ink: "#140f0a" };
-var params43 = {
+var params44 = {
   seed: seedParam("Change les planches et leurs tons, l'usure, l'\xE9tiquette (place et glyphe), une sangle d\xE9tach\xE9e, ce qui manque dans le contenu."),
-  state: choiceParam("Couvercle", STATES6, "Ferm\xE9, entrouvert ou ouvert \xE0 110\xB0. Pilotable : group.userData.trunk.setOpen(t)."),
+  state: choiceParam("Couvercle", STATES7, "Ferm\xE9, entrouvert ou ouvert \xE0 110\xB0. Pilotable : group.userData.trunk.setOpen(t)."),
   size: choiceParam("Taille", SIZES6, "Coffret (0,50 \xD7 0,32 \xD7 0,30 m), malle (0,80 \xD7 0,50 \xD7 0,45 m) ou grande malle (1,10 \xD7 0,62 \xD7 0,60 m)."),
   content: choiceParam("Contenu", CONTENTS, "Ce qu'on voit quand elle est ouverte : des cassettes de verre rang\xE9es, des outils (lampe portative, cl\xE9, rouleau de toile), ou rien.")
 };
@@ -14340,8 +14886,8 @@ var meta79 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; la serrure regarde +z, les charni\xE8res sont derri\xE8re (\u2212z)",
   footprint: { radius: 0.6, height: 0.9 },
   animated: ["trunk"],
-  params: params43,
-  variants: variantsOf("state", params43.state)
+  params: params44,
+  variants: variantsOf("state", params44.state)
 };
 function create79(given = {}) {
   const p = resolveParams(meta79.params, given);
@@ -14356,7 +14902,7 @@ function create79(given = {}) {
   const wood = [];
   const metal = [];
   const content = [];
-  const hinge = new THREE47.Vector3(0, bodyH, -D2 / 2);
+  const hinge = new THREE48.Vector3(0, bodyH, -D2 / 2);
   const planks = rng.int(3, 4);
   const inward = (cx, cz) => (x, y, z, nx, ny, nz) => nx * (x - cx) + nz * (z - cz) < -0.01 ? -0.42 : 0;
   const plankTone = () => rng.range(-0.09, 0.09);
@@ -14383,18 +14929,18 @@ function create79(given = {}) {
   const slats = p.size === "small" ? 4 : 6;
   for (let i = 0; i < slats; i++) {
     const z0 = -D2 / 2 + D2 * i / slats, z1 = -D2 / 2 + D2 * (i + 1) / slats;
-    const a = new THREE47.Vector3(0, archY(z0), z0), b = new THREE47.Vector3(0, archY(z1), z1);
+    const a = new THREE48.Vector3(0, archY(z0), z0), b = new THREE48.Vector3(0, archY(z1), z1);
     const dir = b.clone().sub(a);
     const len = dir.length();
     const slat = buildBlock([W4, t, len + 4e-3], [0, 0, 0], [Math.atan2(-dir.y, dir.z), 0, 0]);
     const mid = a.clone().add(b).multiplyScalar(0.5);
-    const n = new THREE47.Vector3(0, dir.z, -dir.y).normalize();
+    const n = new THREE48.Vector3(0, dir.z, -dir.y).normalize();
     slat.translate(mid.x, mid.y - n.y * t / 2, mid.z - n.z * t / 2);
     const tone = plankTone() + (Math.abs(z0 + z1) < D2 * 0.4 ? 0.05 : 0);
     wood.push([withTone(slat, (x, y, z, nx, ny) => ny < -0.5 ? -0.45 : tone), LID]);
   }
   for (const side of [-1, 1]) {
-    const shape = new THREE47.Shape();
+    const shape = new THREE48.Shape();
     shape.moveTo(-D2 / 2 + t, 0);
     shape.lineTo(D2 / 2 - t, 0);
     for (let k = 0; k <= 8; k++) {
@@ -14402,7 +14948,7 @@ function create79(given = {}) {
       shape.lineTo(z, archY(z) - bodyH - t * 0.8);
     }
     shape.closePath();
-    const cap = plain(new THREE47.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 1 }));
+    const cap = plain(new THREE48.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 1 }));
     cap.rotateY(-Math.PI / 2);
     cap.translate(side > 0 ? W4 / 2 : -W4 / 2 + t, bodyH, 0);
     wood.push([withTone(cap, plankTone()), LID]);
@@ -14443,11 +14989,11 @@ function create79(given = {}) {
       const dz = b[0] - a[0], dy = b[1] - a[1];
       const l = Math.hypot(dz, dy) || 1;
       const nz = -dy / l, ny = dz / l;
-      const off = (pt) => new THREE47.Vector3(x, pt[1] + ny * strapT / 2, pt[0] + nz * strapT / 2);
-      brass2(beam(off(a), off(b), strapT, strapW, 0, new THREE47.Vector3(1, 0, 0)), -0.05, LID);
+      const off = (pt) => new THREE48.Vector3(x, pt[1] + ny * strapT / 2, pt[0] + nz * strapT / 2);
+      brass2(beam(off(a), off(b), strapT, strapW, 0, new THREE48.Vector3(1, 0, 0)), -0.05, LID);
     }
     if (i === detached) {
-      brass2(beam(new THREE47.Vector3(x, bodyH + 0.01, D2 / 2 + strapT), new THREE47.Vector3(x + 0.05, bodyH - 0.16 * s, D2 / 2 + 0.05), strapT, strapW, 0, new THREE47.Vector3(1, 0, 0)), -0.12, LID);
+      brass2(beam(new THREE48.Vector3(x, bodyH + 0.01, D2 / 2 + strapT), new THREE48.Vector3(x + 0.05, bodyH - 0.16 * s, D2 / 2 + 0.05), strapT, strapW, 0, new THREE48.Vector3(1, 0, 0)), -0.12, LID);
     }
   });
   brass2(buildBlock([0.09 * s, 0.1 * s, 0.014], [0, bodyH - 0.06 * s, D2 / 2 + 7e-3]), 0.28);
@@ -14457,7 +15003,7 @@ function create79(given = {}) {
   const lw = 0.13 * s, lh = 0.075 * s;
   const glyph = straightGlyphRuns(rng, 5, 2);
   const label = (cx, cy, cz, rotY) => {
-    const m = new THREE47.Matrix4().makeRotationY(rotY).setPosition(cx, cy, cz);
+    const m = new THREE48.Matrix4().makeRotationY(rotY).setPosition(cx, cy, cz);
     brass2(buildBlock([lw, lh, 8e-3], [0, 0, 0]).applyMatrix4(m), 0.32);
     const cell = (lw - 0.02) / 5;
     for (const [col, row, n] of glyph) {
@@ -14470,7 +15016,7 @@ function create79(given = {}) {
     const x = sx * (W4 / 2 + 0.012);
     if (labelAt === "end" && sx > 0) continue;
     for (const sz of [-1, 1]) brass2(buildBlock([0.025, 0.04, 0.025], [x, bodyH * 0.72, sz * 0.07 * s]), 0.1);
-    brass2(beam(new THREE47.Vector3(x + sx * 0.02, bodyH * 0.72 - 0.02, -0.08 * s), new THREE47.Vector3(x + sx * 0.02, bodyH * 0.72 - 0.02, 0.08 * s), PX * 0.7, PX * 0.7), 0.25);
+    brass2(beam(new THREE48.Vector3(x + sx * 0.02, bodyH * 0.72 - 0.02, -0.08 * s), new THREE48.Vector3(x + sx * 0.02, bodyH * 0.72 - 0.02, 0.08 * s), PX * 0.7, PX * 0.7), 0.25);
   }
   if (rng.chance(0.5)) {
     const y = bodyH * rng.range(0.38, 0.5);
@@ -14502,33 +15048,33 @@ function create79(given = {}) {
     for (let k = 0; k < 2; k++) content.push([withTone(buildBlock([0.03, 0.12 * s, cd], [-W4 / 2 + t + 0.03 + k * 0.045, 0.045 + 0.06 * s, 0]), 0.1 - k * 0.2), FIXED6]);
   } else if (p.content === "tools") {
     contentRamp = OILCLOTH2;
-    const roll = plain(new THREE47.CylinderGeometry(0.05 * s, 0.05 * s, (W4 / 2 - wall) * 0.8, 6));
+    const roll = plain(new THREE48.CylinderGeometry(0.05 * s, 0.05 * s, (W4 / 2 - wall) * 0.8, 6));
     roll.rotateZ(Math.PI / 2);
     roll.translate((wall + W4 / 2) / 2, 0.045 + 0.05 * s, -D2 * 0.22);
     content.push([withTone(roll, (x) => Math.abs(x - (wall + W4 / 2) / 2) % 0.12 < 0.02 ? -0.4 : 0), FIXED6]);
-    const lamp = plain(new THREE47.CylinderGeometry(0.022, 0.022, 0.2 * s, 6));
+    const lamp = plain(new THREE48.CylinderGeometry(0.022, 0.022, 0.2 * s, 6));
     lamp.rotateZ(Math.PI / 2);
     lamp.rotateY(rng.range(-0.4, 0.4));
     lamp.translate((wall + W4 / 2) / 2, 0.06, D2 * 0.12);
     brass2(lamp, -0.3);
-    const head = plain(new THREE47.CylinderGeometry(0.045, 0.035, 0.06, 8));
+    const head = plain(new THREE48.CylinderGeometry(0.045, 0.035, 0.06, 8));
     head.rotateZ(Math.PI / 2);
     head.translate((wall + W4 / 2) / 2 + 0.12 * s, 0.07, D2 * 0.12);
     brass2(head, 0.3);
     const wx = -W4 / 2 + t + 0.06;
-    brass2(beam(new THREE47.Vector3(wx, 0.055, -D2 * 0.25), new THREE47.Vector3(wx + 0.02, 0.055, D2 * 0.2), PX * 0.8, PX * 0.6), 0.05);
+    brass2(beam(new THREE48.Vector3(wx, 0.055, -D2 * 0.25), new THREE48.Vector3(wx + 0.02, 0.055, D2 * 0.2), PX * 0.8, PX * 0.6), 0.05);
     const jaw = ring({ radius: 0.025, height: PX * 0.6, thickness: PX * 0.7, segments: 6 });
     jaw.translate(wx + 0.02, 0.05, D2 * 0.22);
     brass2(jaw, 0.15);
   }
-  const group = new THREE47.Group();
+  const group = new THREE48.Group();
   group.name = meta79.name;
   const woodMerged = mergeParts(wood);
   const woodMat = createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, pattern: "speckle", patternParams: [16, 0.05, 0.12, 1], seed: rng.int(0, 96), id: 20 });
-  const woodMesh = new THREE47.Mesh(woodMerged.geometry, woodMat);
+  const woodMesh = new THREE48.Mesh(woodMerged.geometry, woodMat);
   woodMesh.name = "wood";
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE47.Mesh(metalMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 21, tone: true }));
+  const metalMesh = new THREE48.Mesh(metalMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 21, tone: true }));
   metalMesh.name = "brass";
   for (const mesh of [woodMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -14537,14 +15083,14 @@ function create79(given = {}) {
   }
   if (content.length) {
     const ramp = contentRamp ?? FABRICS.felt;
-    const contentMesh = new THREE47.Mesh(mergeParts(content).geometry, createToonMaterial({ ramp: ramp.ramp, ink: ramp.ink, tone: true, crease: true, id: 22 }));
+    const contentMesh = new THREE48.Mesh(mergeParts(content).geometry, createToonMaterial({ ramp: ramp.ramp, ink: ramp.ink, tone: true, crease: true, id: 22 }));
     contentMesh.name = "content";
     contentMesh.castShadow = true;
     contentMesh.receiveShadow = true;
     group.add(contentMesh);
   }
   const rigs = [createRigidParts(woodMerged.geometry, woodMerged.partOf, 1), createRigidParts(metalMerged.geometry, metalMerged.partOf, 1)];
-  const tmp = new THREE47.Matrix4();
+  const tmp = new THREE48.Matrix4();
   let shown = -1;
   const pose = (u) => {
     if (Math.abs(u - shown) < 1e-4) return;
@@ -14563,7 +15109,7 @@ function create79(given = {}) {
     openness: OPENNESS[p.state],
     setOpen(u) {
       tween = null;
-      trunk.openness = THREE47.MathUtils.clamp(u, 0, 1);
+      trunk.openness = THREE48.MathUtils.clamp(u, 0, 1);
       pose(trunk.openness);
     },
     open() {
@@ -14598,7 +15144,7 @@ __export(copper_pipe_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE48 from "three";
+import * as THREE49 from "three";
 var PIECES2 = { straight: "Droit (2 m)", elbow: "Coude \xE0 90\xB0", tee: "Raccord en T", cap: "Bout bouch\xE9" };
 var SIZES7 = { wall: "Tuyau mural (\xD8 0,12 m)", giant: "Tuyau g\xE9ant (\xD8 0,8 m)" };
 var MOUNTS4 = { wall: "Contre un mur", floor: "Sur des berceaux au sol" };
@@ -14606,7 +15152,7 @@ var SPEC2 = {
   wall: { r: 0.06, sides: 6, bend: 0.25, gap: 0.08 },
   giant: { r: 0.4, sides: 14, bend: 0.9, gap: 0.12 }
 };
-var params44 = {
+var params45 = {
   seed: seedParam("Change la place des coulures, un collier manquant, un manchon de r\xE9paration, les tons du cuivre."),
   piece: choiceParam("Pi\xE8ce", PIECES2, "Droit de 2 m, coude \xE0 90\xB0 (qui monte), raccord en T (branche vers le haut) ou bout bouch\xE9."),
   size: choiceParam("Taille", SIZES7, "Tuyau mural du Sas (colliers de bronze) ou tuyau g\xE9ant de la salle du C\u0153ur (brides de laiton boulonn\xE9es)."),
@@ -14657,8 +15203,8 @@ var meta80 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol (au pied du mur pour la pose murale : le mur est en z = 0) ; l'axe court selon x de \u22121 \xE0 +1 \xE0 la hauteur `height` ; le coude et le T montent vers +y en x = 0",
   footprint: { radius: 1.4, height: 3.3 },
   animated: [],
-  params: params44,
-  variants: variantsOf("piece", params44.piece)
+  params: params45,
+  variants: variantsOf("piece", params45.piece)
 };
 function create80(given = {}) {
   const p = resolveParams(meta80.params, given);
@@ -14667,7 +15213,7 @@ function create80(given = {}) {
   const wear = createRng(p.seed * 7919 + 17);
   const H2 = Math.max(p.height, r + 0.05);
   const zc = p.mount === "wall" ? r + gap : 0;
-  const at = (x, y) => new THREE48.Vector3(x, H2 + y, zc);
+  const at = (x, y) => new THREE49.Vector3(x, H2 + y, zc);
   const runs = [];
   if (p.piece === "straight") runs.push([at(-1, 0), at(1, 0)]);
   else if (p.piece === "cap") runs.push([at(-1, 0), at(0.2, 0)]);
@@ -14688,7 +15234,7 @@ function create80(given = {}) {
     for (let i = 0; i < points.length - 1; i++) {
       const a = points[i], b = points[i + 1];
       const n = Math.max(1, Math.round(a.distanceTo(b) / 0.25));
-      for (let k = 0; k < n; k++) dense.push(new THREE48.Vector3().lerpVectors(a, b, k / n));
+      for (let k = 0; k < n; k++) dense.push(new THREE49.Vector3().lerpVectors(a, b, k / n));
     }
     dense.push(points[points.length - 1]);
     let length = 0;
@@ -14704,15 +15250,15 @@ function create80(given = {}) {
       tone[i] = streak ? -0.3 : 0;
     }
     plain(tube);
-    tube.setAttribute("aTone", new THREE48.BufferAttribute(tone, 1));
+    tube.setAttribute("aTone", new THREE49.BufferAttribute(tone, 1));
     copperParts.push(tube);
   }
   const disc = (center, dir, tone) => {
-    const g = plain(new THREE48.CylinderGeometry(r * 0.98, r * 0.98, PX * 0.4, sides));
+    const g = plain(new THREE49.CylinderGeometry(r * 0.98, r * 0.98, PX * 0.4, sides));
     copperParts.push(withTone(orient(g, center, dir), tone));
   };
   if (p.piece === "cap") {
-    const dome = plain(new THREE48.SphereGeometry(r, sides, 4, 0, Math.PI * 2, 0, Math.PI / 2));
+    const dome = plain(new THREE49.SphereGeometry(r, sides, 4, 0, Math.PI * 2, 0, Math.PI / 2));
     copperParts.push(withTone(orient(dome, at(0.2, 0), [1, 0, 0]), 0.05));
   }
   disc(at(-1 + PX * 0.3, 0), [1, 0, 0], -0.5);
@@ -14735,16 +15281,16 @@ function create80(given = {}) {
   if (giant) {
     const flange = (center, dir) => {
       collar(center, dir, { width: 0.1, thick: 0.07, tone: 0.25 });
-      const d = new THREE48.Vector3(...dir);
-      const u = new THREE48.Vector3(0, 0, 1).cross(d).lengthSq() > 0.01 ? new THREE48.Vector3(0, 0, 1) : new THREE48.Vector3(1, 0, 0);
-      const v = new THREE48.Vector3().crossVectors(d, u);
+      const d = new THREE49.Vector3(...dir);
+      const u = new THREE49.Vector3(0, 0, 1).cross(d).lengthSq() > 0.01 ? new THREE49.Vector3(0, 0, 1) : new THREE49.Vector3(1, 0, 0);
+      const v = new THREE49.Vector3().crossVectors(d, u);
       for (let k = 0; k < 12; k++) {
         const a = k / 12 * Math.PI * 2;
         const pos = center.clone().addScaledVector(u, Math.cos(a) * (r + 0.05)).addScaledVector(v, Math.sin(a) * (r + 0.05));
-        bronzeParts.push(withTone(buildBlock([PX, PX, 0.14], [0, 0, 0]).applyMatrix4(new THREE48.Matrix4().makeBasis(u, v, d).setPosition(pos)), 0.4));
+        bronzeParts.push(withTone(buildBlock([PX, PX, 0.14], [0, 0, 0]).applyMatrix4(new THREE49.Matrix4().makeBasis(u, v, d).setPosition(pos)), 0.4));
       }
     };
-    for (const [c, d] of ends) flange(c.clone().addScaledVector(new THREE48.Vector3(...d), d[0] && c.x < 0 ? 0.05 : -0.05), d);
+    for (const [c, d] of ends) flange(c.clone().addScaledVector(new THREE49.Vector3(...d), d[0] && c.x < 0 ? 0.05 : -0.05), d);
     if (p.piece === "tee") flange(at(0, r + 0.08), [0, 1, 0]);
   } else {
     straightStations.forEach(([c, d], i) => {
@@ -14753,7 +15299,7 @@ function create80(given = {}) {
   }
   if (wear.chance(0.4)) {
     const [c, d] = straightStations[wear.int(0, straightStations.length - 1)];
-    collar(c.clone().add(new THREE48.Vector3(d[1] ? 0 : 0.12, d[1] ? 0.12 : 0, 0)), d, { width: giant ? 0.3 : 0.18, thick: giant ? 0.04 : PX * 0.6, tone: 0.35 });
+    collar(c.clone().add(new THREE49.Vector3(d[1] ? 0 : 0.12, d[1] ? 0.12 : 0, 0)), d, { width: giant ? 0.3 : 0.18, thick: giant ? 0.04 : PX * 0.6, tone: 0.35 });
   }
   const supportXs = p.piece === "elbow" ? [-0.6] : p.piece === "cap" ? [-0.6] : [-0.6, 0.6];
   for (const x of supportXs) {
@@ -14768,14 +15314,14 @@ function create80(given = {}) {
       bronzeParts.push(withTone(buildBlock([w + PX, PX, giant ? r * 1.9 : r * 2.8], [x, PX / 2, zc]), -0.25));
     }
   }
-  const group = new THREE48.Group();
+  const group = new THREE49.Group();
   group.name = meta80.name;
-  const copper = new THREE48.Mesh(mergeToned(copperParts), metalMaterial(METALS.oxidizedCopper, { id: 30, tone: true, steps: [0.28, 0.46, 0.68, 0.95] }));
+  const copper = new THREE49.Mesh(mergeToned(copperParts), metalMaterial(METALS.oxidizedCopper, { id: 30, tone: true, steps: [0.28, 0.46, 0.68, 0.95] }));
   copper.name = "pipe";
   copper.castShadow = true;
   copper.receiveShadow = true;
   group.add(copper);
-  const bronze = new THREE48.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
+  const bronze = new THREE49.Mesh(mergeToned(bronzeParts), metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
   bronze.name = "fittings";
   bronze.castShadow = true;
   group.add(bronze);
@@ -14792,16 +15338,16 @@ __export(wheel_valve_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE49 from "three";
+import * as THREE50 from "three";
 var SIZES8 = { wall: "Murale (\xD8 0,22 m)", giant: "G\xE9ante (roue de \xD8 0,9 m)" };
-var STATES7 = { still: "Immobile", cycle: "Tourne en boucle" };
+var STATES8 = { still: "Immobile", cycle: "Tourne en boucle" };
 var TURNS2 = 2;
 var NEEDLE = 2.2;
-var params45 = {
+var params46 = {
   seed: seedParam("Change l'angle de repos du volant, l'aiguille, l'usure de la poign\xE9e, le num\xE9ro de la plaque, les tons."),
   size: choiceParam("Taille", SIZES8, "Valve murale du Sas, ou valve g\xE9ante de la salle du C\u0153ur."),
   turn: numberParam("Ouverture", 0, 0, 1, "0 = ferm\xE9e, 1 = ouverte (deux tours de volant) ; l'aiguille du cadran suit.", { step: 0.05 }),
-  state: choiceParam("Mouvement", STATES7, "Immobile, ou s'ouvre et se ferme en boucle (pour la regarder)."),
+  state: choiceParam("Mouvement", STATES8, "Immobile, ou s'ouvre et se ferme en boucle (pour la regarder)."),
   height: numberParam("Hauteur", 1.2, 0.6, 3, "Valve murale : hauteur de l'axe du tuyau (commandes \xE0 1,10\u20131,30 m).", { step: 0.05, unit: "m" })
 };
 var meta81 = {
@@ -14852,8 +15398,8 @@ var meta81 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol ; murale : au pied du mur (le mur est en z = 0, le volant regarde +z) ; g\xE9ante : au centre du socle, le tuyau suit l'axe x",
   footprint: { radius: 0.95, height: 1.85 },
   animated: ["valve"],
-  params: params45,
-  variants: variantsOf("size", params45.size)
+  params: params46,
+  variants: variantsOf("size", params46.size)
 };
 function create81(given = {}) {
   const p = resolveParams(meta81.params, given);
@@ -14868,7 +15414,7 @@ function create81(given = {}) {
   if (!giant) {
     const h = p.height;
     const zc = 0.12;
-    const pipe = plain(new THREE49.CylinderGeometry(0.06, 0.06, 0.8, 6));
+    const pipe = plain(new THREE50.CylinderGeometry(0.06, 0.06, 0.8, 6));
     copperParts.push(orient(pipe, [0, h, zc], [1, 0, 0]));
     for (const x of [-0.32, 0.32]) {
       bronzeParts.push(beam([x, h, 0], [x, h, zc], PX * 1.2, PX * 1.4));
@@ -14877,21 +15423,21 @@ function create81(given = {}) {
     bronzeParts.push(withTone(buildBlock([0.35, 0.3, 0.2], [0, h, zc]), wear.range(-0.06, 0.04)));
     for (const s of [-1, 1]) bronzeParts.push(orient(ring({ radius: 0.06, height: 0.04, y: -0.02, thickness: 0.03, segments: 8 }), [s * 0.2, h, zc], [1, 0, 0]));
     bronzeParts.push(orient(buildLathe([[0, 0], [0.07, 0], [0.07, 0.05], [0.04, 0.09], [0, 0.09]], { segments: 8, facets: true }), [0, h, zc + 0.1], [0, 0, 1]));
-    stemAxis = new THREE49.Vector3(0, 0, 1);
-    wheelCenter = new THREE49.Vector3(0, h, zc + 0.3);
+    stemAxis = new THREE50.Vector3(0, 0, 1);
+    wheelCenter = new THREE50.Vector3(0, h, zc + 0.3);
     for (let k = 0; k < 5; k++) {
-      const g = plain(new THREE49.CylinderGeometry(0.018, 0.018, 0.022, 6));
+      const g = plain(new THREE50.CylinderGeometry(0.018, 0.018, 0.022, 6));
       bronzeParts.push(withTone(orient(g, [0, h, zc + 0.19 + k * 0.022], [0, 0, 1]), k % 2 ? -0.35 : 0.1));
     }
-    dialAt = new THREE49.Vector3(0.09, h + 0.15 + PX * 0.3, zc);
-    dialNormal = new THREE49.Vector3(0, 1, 0.55).normalize();
+    dialAt = new THREE50.Vector3(0.09, h + 0.15 + PX * 0.3, zc);
+    dialNormal = new THREE50.Vector3(0, 1, 0.55).normalize();
     dialRadius = 0.055;
     bronzeParts.push(withTone(orient(buildLathe([[0, 0], [0.065, 0], [0.065, 0.03], [0, 0.03]], { segments: 10, facets: true }), dialAt.clone().addScaledVector(dialNormal, -0.03), dialNormal), -0.1));
   } else {
     const yPipe = 0.55;
     bronzeParts.push(withTone(buildBlock([0.95, 0.15, 0.75], [0, 0.075, 0]), -0.25));
     bronzeParts.push(withTone(buildBlock([0.7, 0.8, 0.5], [0, 0.15 + 0.4, 0]), wear.range(-0.06, 0.04)));
-    const pipe = plain(new THREE49.CylinderGeometry(0.15, 0.15, 1.8, 12));
+    const pipe = plain(new THREE50.CylinderGeometry(0.15, 0.15, 1.8, 12));
     copperParts.push(orient(pipe, [0, yPipe, 0], [1, 0, 0]));
     for (const s of [-1, 1]) {
       bronzeParts.push(withTone(orient(ring({ radius: 0.15, height: 0.06, y: -0.03, thickness: 0.06, segments: 12 }), [s * 0.4, yPipe, 0], [1, 0, 0]), 0.2));
@@ -14905,18 +15451,18 @@ function create81(given = {}) {
     for (const s of [-1, 1]) bronzeParts.push(beam([s * 0.14, top + 0.1, 0], [s * 0.14, 1.45, 0], 0.06, 0.08));
     bronzeParts.push(withTone(buildBlock([0.4, 0.08, 0.1], [0, 1.45, 0]), 0.1));
     for (let k = 0; k < 14; k++) {
-      const g = plain(new THREE49.CylinderGeometry(0.035, 0.035, 0.03, 8));
+      const g = plain(new THREE50.CylinderGeometry(0.035, 0.035, 0.03, 8));
       bronzeParts.push(withTone(orient(g, [0, top + 0.17 + k * 0.03, 0], [0, 1, 0]), k % 2 ? -0.35 : 0.12));
     }
-    stemAxis = new THREE49.Vector3(0, 1, 0);
-    wheelCenter = new THREE49.Vector3(0, 1.62, 0);
+    stemAxis = new THREE50.Vector3(0, 1, 0);
+    wheelCenter = new THREE50.Vector3(0, 1.62, 0);
     bronzeParts.push(beam([0, 1.45, 0], [0, 1.6, 0], 0.05, 0.05));
     bronzeParts.push(withTone(ring({ radius: wheelR - 0.04, y: wheelCenter.y - 0.035, height: 0.07, thickness: 0.06, segments: 24 }), 0.15));
     bronzeParts.push(withTone(buildBlock([0.3, 0.16, PX * 0.4], [0, 0.35, 0.25 + PX * 0.2]), 0.3));
     const number = wear.int(1, 6);
     for (let i = 0; i < number; i++) bronzeParts.push(withTone(buildBlock([PX, 0.1, 4e-3], [(i - (number - 1) / 2) * PX * 2, 0.35, 0.25 + PX * 0.4]), -0.9));
-    dialAt = new THREE49.Vector3(0.36 + PX * 0.3, 0.75, 0);
-    dialNormal = new THREE49.Vector3(1, 0, 0);
+    dialAt = new THREE50.Vector3(0.36 + PX * 0.3, 0.75, 0);
+    dialNormal = new THREE50.Vector3(1, 0, 0);
     dialRadius = 0.1;
     bronzeParts.push(withTone(orient(buildLathe([[0, 0], [0.12, 0], [0.12, 0.03], [0, 0.03]], { segments: 12, facets: true }), dialAt.clone().addScaledVector(dialNormal, -0.03), dialNormal), -0.1));
   }
@@ -14943,22 +15489,22 @@ function create81(given = {}) {
   knob.translate(Math.cos(knobA) * (wheelR - 0.02), 0, Math.sin(knobA) * (wheelR - 0.02));
   wheelLocal.push(withTone(knob, wear.chance(0.5) ? 0.35 : 0.15));
   const wheelGeometry = mergeToned(wheelLocal.map((g) => g.attributes.aTone ? g : withTone(g, 0)));
-  const group = new THREE49.Group();
+  const group = new THREE50.Group();
   group.name = meta81.name;
   const bronzeGeometry = mergeToned(bronzeParts);
-  const body = new THREE49.Mesh(bronzeGeometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const body = new THREE50.Mesh(bronzeGeometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   body.name = "body";
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
-  const copper = new THREE49.Mesh(mergeToned(copperParts), metalMaterial(METALS.oxidizedCopper, { id: 31, steps: [0.28, 0.46, 0.68, 0.95] }));
+  const copper = new THREE50.Mesh(mergeToned(copperParts), metalMaterial(METALS.oxidizedCopper, { id: 31, steps: [0.28, 0.46, 0.68, 0.95] }));
   copper.name = "pipe";
   copper.castShadow = true;
   group.add(copper);
-  const wheelPivot = new THREE49.Group();
+  const wheelPivot = new THREE50.Group();
   wheelPivot.position.copy(wheelCenter);
-  wheelPivot.quaternion.setFromUnitVectors(new THREE49.Vector3(0, 1, 0), stemAxis);
-  const wheel = new THREE49.Mesh(wheelGeometry, metalMaterial(METALS.castIron, { id: 32, tone: true }));
+  wheelPivot.quaternion.setFromUnitVectors(new THREE50.Vector3(0, 1, 0), stemAxis);
+  const wheel = new THREE50.Mesh(wheelGeometry, metalMaterial(METALS.castIron, { id: 32, tone: true }));
   wheel.name = "wheel";
   wheel.castShadow = true;
   wheelPivot.add(wheel);
@@ -14967,15 +15513,15 @@ function create81(given = {}) {
   const position = bronzeGeometry.attributes.position;
   const normal = bronzeGeometry.attributes.normal;
   const first = position.count - needleCount;
-  const m = new THREE49.Matrix4();
-  const nm = new THREE49.Matrix3();
-  const v = new THREE49.Vector3();
+  const m = new THREE50.Matrix4();
+  const nm = new THREE50.Matrix3();
+  const v = new THREE50.Vector3();
   let shown = -1;
   const pose = (t) => {
     if (Math.abs(t - shown) < 1e-4) return;
     shown = t;
     wheel.rotation.y = rest - t * TURNS2 * Math.PI * 2;
-    m.copy(dialFrame).multiply(new THREE49.Matrix4().makeRotationZ(-(-NEEDLE + 2 * NEEDLE * t)));
+    m.copy(dialFrame).multiply(new THREE50.Matrix4().makeRotationZ(-(-NEEDLE + 2 * NEEDLE * t)));
     nm.getNormalMatrix(m);
     for (let i = 0; i < needleCount; i++) {
       v.fromArray(needleBase, i * 3).applyMatrix4(m);
@@ -14991,11 +15537,11 @@ function create81(given = {}) {
     setTurn(t) {
       tween = null;
       cycling = false;
-      valve.turn = THREE49.MathUtils.clamp(t, 0, 1);
+      valve.turn = THREE50.MathUtils.clamp(t, 0, 1);
       pose(valve.turn);
     },
     turnTo(t, seconds = 3) {
-      tween = { from: valve.turn, to: THREE49.MathUtils.clamp(t, 0, 1), start: sharedUniforms.uTime.value, seconds };
+      tween = { from: valve.turn, to: THREE50.MathUtils.clamp(t, 0, 1), start: sharedUniforms.uTime.value, seconds };
     }
   };
   let tween = null;
@@ -15034,14 +15580,14 @@ __export(hand_lamp_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE50 from "three";
+import * as THREE51 from "three";
 var POSES2 = { standing: "Debout (lentille en haut)", lying: "Couch\xE9e au sol", hand: "En main (origine au manche)" };
-var STATES8 = { lit: "Allum\xE9e", off: "\xC9teinte" };
+var STATES9 = { lit: "Allum\xE9e", off: "\xC9teinte" };
 var BEAM_LENGTH = 2.6;
-var params46 = {
+var params47 = {
   seed: seedParam("Change la longueur du manche, les bandes de cuir et leur usure, une bague de plus, le crochet du talon."),
   pose: choiceParam("Pose", POSES2, "Debout, couch\xE9e au sol, ou en main : origine au milieu du manche et faisceau vers +z (userData.grip, userData.beamDirection)."),
-  state: choiceParam("\xC9tat", STATES8, "Allum\xE9e (lentille vive) ou \xE9teinte (verre sombre)."),
+  state: choiceParam("\xC9tat", STATES9, "Allum\xE9e (lentille vive) ou \xE9teinte (verre sombre)."),
   glow: glowParam("Couleur de la lentille et de sa lumi\xE8re.", { only: ["amber", "cyan"] }),
   halo: choiceParam("Halo", { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" }, "Allum\xE9e : \xE9claire le d\xE9cor devant elle dans le noir (une des lumi\xE8res de halo du moteur)."),
   beam: choiceParam("Faisceau", { off: "Sans faisceau", on: "C\xF4ne tram\xE9" }, "Allum\xE9e : un c\xF4ne de lumi\xE8re tram\xE9 de 2,6 m, qui s'efface au loin.")
@@ -15091,8 +15637,8 @@ var meta82 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; debout et couch\xE9e : origine au sol ; en main : origine au milieu du manche, faisceau vers +z",
   footprint: { radius: 0.14, height: 0.26 },
   animated: ["glow"],
-  params: params46,
-  variants: variantsOf("pose", params46.pose)
+  params: params47,
+  variants: variantsOf("pose", params47.pose)
 };
 function create82(given = {}) {
   const p = resolveParams(meta82.params, given);
@@ -15131,49 +15677,49 @@ function create82(given = {}) {
   const lens = buildLathe([[0, lensZ - 4e-3], [0.042, lensZ - 4e-3], [0.042, lensZ + 4e-3], [0, lensZ + 4e-3]], { segments: 8, axis: "z", facets: true });
   let beamGeometry = null;
   if (lit5 && p.beam === "on") {
-    const g = plain(new THREE50.CylinderGeometry(0.62, 0.045, BEAM_LENGTH, 10, 6, true));
+    const g = plain(new THREE51.CylinderGeometry(0.62, 0.045, BEAM_LENGTH, 10, 6, true));
     g.rotateX(Math.PI / 2);
     g.translate(0, 0, lensZ + BEAM_LENGTH / 2);
     const pos = g.attributes.position;
     const cover3 = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) cover3[i] = 0.42 * Math.max(0, 1 - (pos.getZ(i) - lensZ) / BEAM_LENGTH) ** 1.4;
-    g.setAttribute("aCover", new THREE50.BufferAttribute(cover3, 1));
+    g.setAttribute("aCover", new THREE51.BufferAttribute(cover3, 1));
     beamGeometry = g;
   }
-  const place = new THREE50.Matrix4();
+  const place = new THREE51.Matrix4();
   if (p.pose === "standing") {
     place.makeRotationX(-Math.PI / 2);
   } else if (p.pose === "lying") {
     const tilt = Math.atan2(0.053 - 0.022, total);
-    place.makeRotationX(-tilt).premultiply(new THREE50.Matrix4().makeTranslation(0, 0.022, -total / 2));
+    place.makeRotationX(-tilt).premultiply(new THREE51.Matrix4().makeTranslation(0, 0.022, -total / 2));
   } else {
     place.makeTranslation(0, 0, -(0.016 + handle / 2));
   }
-  const group = new THREE50.Group();
+  const group = new THREE51.Group();
   group.name = meta82.name;
   const bodyGeometry = mergeToned(parts);
   bodyGeometry.applyMatrix4(place);
-  const body = new THREE50.Mesh(bodyGeometry, metalMaterial(METALS.blackenedBrass, { id: 21, tone: true }));
+  const body = new THREE51.Mesh(bodyGeometry, metalMaterial(METALS.blackenedBrass, { id: 21, tone: true }));
   body.name = "body";
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
   lens.applyMatrix4(place);
   const lensMaterial = glowMaterial(p.glow, { level: lit5 ? 3 : 0, id: 22 });
-  const lensMesh = new THREE50.Mesh(lens, lensMaterial);
+  const lensMesh = new THREE51.Mesh(lens, lensMaterial);
   lensMesh.name = "lens";
   group.add(lensMesh);
   if (beamGeometry) {
     beamGeometry.applyMatrix4(place);
     const color = GLOWS[p.glow].ramp[2];
-    const beamMesh = new THREE50.Mesh(beamGeometry, createToonMaterial({ ramp: [color, color], steps: [0.5], unlit: true, emissive: 0.01, glow: false, outline: false, dither: true, id: 23 }));
+    const beamMesh = new THREE51.Mesh(beamGeometry, createToonMaterial({ ramp: [color, color], steps: [0.5], unlit: true, emissive: 0.01, glow: false, outline: false, dither: true, id: 23 }));
     beamMesh.name = "beam";
     group.add(beamMesh);
   }
   const toPlaced = (v) => v.applyMatrix4(place);
-  const lightPoint = toPlaced(new THREE50.Vector3(0, 0, lensZ));
-  const beamDirection = toPlaced(new THREE50.Vector3(0, 0, lensZ + 1)).sub(lightPoint).normalize();
-  group.userData.grip = toPlaced(new THREE50.Vector3(0, 0, 0.016 + handle / 2));
+  const lightPoint = toPlaced(new THREE51.Vector3(0, 0, lensZ));
+  const beamDirection = toPlaced(new THREE51.Vector3(0, 0, lensZ + 1)).sub(lightPoint).normalize();
+  group.userData.grip = toPlaced(new THREE51.Vector3(0, 0, 0.016 + handle / 2));
   group.userData.beamDirection = beamDirection;
   group.userData.lightPoint = lightPoint;
   if (lit5 && p.halo === "on") {
@@ -15181,7 +15727,7 @@ function create82(given = {}) {
     lensMaterial.addEventListener("dispose", () => halo.release());
     const color = rgb(GLOWS[p.glow].light);
     const at = lightPoint.clone().addScaledVector(beamDirection, 0.6);
-    const world = new THREE50.Vector3();
+    const world = new THREE51.Vector3();
     const baseUpdate = group.updateMatrixWorld.bind(group);
     group.updateMatrixWorld = (force) => {
       baseUpdate(force);
@@ -15193,27 +15739,27 @@ function create82(given = {}) {
 }
 
 // src/fx/lamp-dust.js
-import * as THREE51 from "three";
+import * as THREE52 from "three";
 var COLORS2 = ["#7a3c16", "#c97a2e", "#f2b764"];
 var SHADES = [0.15, 0.5, 0.85];
 var SPECK = { points: [[-1, -1], [1, -1], [1, 1], [-1, 1]], triangles: [0, 1, 2, 0, 2, 3] };
-var TAU = Math.PI * 2;
+var TAU3 = Math.PI * 2;
 var SIZE3 = 0.032;
 function createLampDust(sources, { perLamp = 10, lamps = 6, spread = 0.85, depth = 1.7 } = {}) {
   const rng = createRng(7331);
   const slots = Math.min(lamps, sources.length);
   const grains = [];
   const sprites = [];
-  const origin = new THREE51.Vector3();
+  const origin = new THREE52.Vector3();
   for (let s = 0; s < slots; s++) {
     for (let i = 0; i < perLamp; i++) {
       grains.push({
         slot: s,
-        angle: rng.range(0, TAU),
+        angle: rng.range(0, TAU3),
         distance: Math.sqrt(rng.next()) * spread,
         height: rng.range(-depth, 0.25),
         speed: rng.range(0.25, 0.6),
-        phase: rng.range(0, TAU),
+        phase: rng.range(0, TAU3),
         drift: rng.range(0.08, 0.22)
       });
       sprites.push({ position: origin, ...SPECK, size: SIZE3, occlusion: SHADES[rng.int(0, 2)], phase: rng.next(), flex: 1 });
@@ -15222,11 +15768,11 @@ function createLampDust(sources, { perLamp = 10, lamps = 6, spread = 0.85, depth
   const geometry = buildSpriteGeometry(sprites.length ? sprites : [{ position: origin, ...SPECK, size: 0 }]);
   const positions = geometry.attributes.position;
   const corners = geometry.attributes.aCorner;
-  positions.setUsage(THREE51.DynamicDrawUsage);
-  corners.setUsage(THREE51.DynamicDrawUsage);
+  positions.setUsage(THREE52.DynamicDrawUsage);
+  corners.setUsage(THREE52.DynamicDrawUsage);
   const rest = corners.array.slice();
   const material = createToonMaterial({ ramp: COLORS2, steps: [0.33, 0.66], foliage: true, unlit: true, leafShade: [0, 1], twinkle: 0.5, id: 43, outline: false });
-  const mesh = new THREE51.Mesh(geometry, material);
+  const mesh = new THREE52.Mesh(geometry, material);
   mesh.name = "lamp dust";
   mesh.frustumCulled = false;
   mesh.castShadow = false;
@@ -15248,7 +15794,7 @@ function createLampDust(sources, { perLamp = 10, lamps = 6, spread = 0.85, depth
       if (beat === lastBeat && !camera?.isPerspectiveCamera) return;
       lastBeat = beat;
       const perspective = Boolean(camera?.isPerspectiveCamera);
-      const perMeter = perspective ? 2 * Math.tan(THREE51.MathUtils.degToRad(camera.fov) / 2) / 300 : 0;
+      const perMeter = perspective ? 2 * Math.tan(THREE52.MathUtils.degToRad(camera.fov) / 2) / 300 : 0;
       if (Math.floor(beat * 2) !== lastPick) {
         lastPick = Math.floor(beat * 2);
         order.sort((a, b) => {
@@ -15300,10 +15846,10 @@ function createLampDust(sources, { perLamp = 10, lamps = 6, spread = 0.85, depth
 }
 
 // src/worlds/kit/sky.js
-import * as THREE53 from "three";
+import * as THREE54 from "three";
 
 // src/assets/nature/sky/cloud.js
-import * as THREE52 from "three";
+import * as THREE53 from "three";
 var KINDS4 = {
   cumulus: {
     label: "Cumulus",
@@ -15333,7 +15879,7 @@ var KINDS4 = {
     depth: 0.85
   }
 };
-var params47 = {
+var params48 = {
   seed: seedParam("Change la silhouette : nombre, taille et place des boules, tours qui montent, longueur du nuage."),
   kind: choiceParam("Type", KINDS4, "Cumulus blanc et bomb\xE9, stratus en long banc plat, ou nuage d'orage sombre et haut."),
   size: numberParam("Longueur", 5, 2.5, 9, "Longueur du nuage ; toute la forme garde ses proportions.", { step: 0.5, unit: "m" })
@@ -15371,21 +15917,21 @@ var meta83 = {
   units: "1 unit\xE9 = 1 m\xE8tre (taille de pr\xE9sentation : un monde l'agrandit et le place haut) ; l'origine est au sol, le dessous du nuage flotte \xE0 1,2 m",
   footprint: { radius: 3, height: 4 },
   animated: [],
-  params: params47,
-  variants: variantsOf("kind", params47.kind)
+  params: params48,
+  variants: variantsOf("kind", params48.kind)
 };
 
 // src/worlds/kit/sky.js
-var WORLD_UP = new THREE53.Vector3(0, 1, 0);
-function createDaylight({ azimuth = THREE53.MathUtils.degToRad(-17), elevation = THREE53.MathUtils.degToRad(44), mapSize = 1024 } = {}) {
-  const light = new THREE53.DirectionalLight(16777215, 1);
+var WORLD_UP = new THREE54.Vector3(0, 1, 0);
+function createDaylight({ azimuth = THREE54.MathUtils.degToRad(-17), elevation = THREE54.MathUtils.degToRad(44), mapSize = 1024 } = {}) {
+  const light = new THREE54.DirectionalLight(16777215, 1);
   light.castShadow = true;
   light.shadow.mapSize.set(mapSize, mapSize);
   light.shadow.bias = -15e-4;
   light.shadow.normalBias = 0.05;
-  const direction = new THREE53.Vector3();
-  const right = new THREE53.Vector3();
-  const up = new THREE53.Vector3();
+  const direction = new THREE54.Vector3();
+  const right = new THREE54.Vector3();
+  const up = new THREE54.Vector3();
   const DISTANCE = 140;
   let radius = 0;
   const daylight = {
@@ -15412,7 +15958,7 @@ function createDaylight({ azimuth = THREE53.MathUtils.degToRad(-17), elevation =
      * @param {number} reach rayon à couvrir (m)
      */
     update(target, reach) {
-      const wanted = Math.ceil(THREE53.MathUtils.clamp(reach, 16, 90) / 8) * 8;
+      const wanted = Math.ceil(THREE54.MathUtils.clamp(reach, 16, 90) / 8) * 8;
       const camera = light.shadow.camera;
       if (wanted !== radius) {
         radius = wanted;
@@ -15442,11 +15988,11 @@ function createDaylight({ azimuth = THREE53.MathUtils.degToRad(-17), elevation =
 }
 
 // src/worlds/ancient-complex-archives.js
-import * as THREE62 from "three";
+import * as THREE63 from "three";
 
 // src/assets/furniture/tables/card-catalogue.js
-import * as THREE54 from "three";
-var STATES9 = { tidy: "Rang\xE9", consulted: "Consult\xE9 (tiroirs tir\xE9s, cassettes sur le plateau)", dusty: "Abandonn\xE9 (poussi\xE8re)" };
+import * as THREE55 from "three";
+var STATES10 = { tidy: "Rang\xE9", consulted: "Consult\xE9 (tiroirs tir\xE9s, cassettes sur le plateau)", dusty: "Abandonn\xE9 (poussi\xE8re)" };
 var LAMPS = { lit: "Allum\xE9e", dim: "En veille", off: "\xC9teinte", none: "Sans lampe" };
 var HALOS4 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var LIVES = { on: "Le pupitre tourne, un tiroir sort de temps en temps", off: "Immobile" };
@@ -15463,9 +16009,9 @@ var FIXED7 = 255;
 var GLOW_COLORS = [["amber", 2], [DATA_GLOWS.amber, 2], [DATA_GLOWS.cyan, 2], [DATA_GLOWS.green, 2], [DATA_GLOWS.red, 2], ["amber", 0]];
 var G_GLYPH = 0;
 var G_DIM = 5;
-var params48 = {
+var params49 = {
   seed: seedParam("Change les tiroirs tir\xE9s, le contenu des casiers (couleurs, vides), les tons des dalles et des plaques, les glyphes, la pose de la lampe, le rythme de la vie."),
-  state: choiceParam("\xC9tat", STATES9, "Rang\xE9, consult\xE9 (deux ou trois tiroirs tir\xE9s, cassettes et carnet pos\xE9s sur le plateau), ou abandonn\xE9 (poussi\xE8re, lampe \xE9teinte, glyphes \xE9teints, casiers \xE0 moiti\xE9 vides)."),
+  state: choiceParam("\xC9tat", STATES10, "Rang\xE9, consult\xE9 (deux ou trois tiroirs tir\xE9s, cassettes et carnet pos\xE9s sur le plateau), ou abandonn\xE9 (poussi\xE8re, lampe \xE9teinte, glyphes \xE9teints, casiers \xE0 moiti\xE9 vides)."),
   lamp: choiceParam("Lampe", LAMPS, "La lampe de lecture articul\xE9e suspendue au-dessus : allum\xE9e, en veille, \xE9teinte, ou pas de lampe (le monde en pose une \xE0 part)."),
   halo: choiceParam("Halo", HALOS4, "La lampe \xE9claire le d\xE9cor autour d'elle dans le noir (une des lumi\xE8res de halo de la sc\xE8ne)."),
   stem: numberParam("Tige", 0.6, 0.2, 4.2, "Longueur de la tige de la lampe, de son attache (2,8 m) au plafond (4,2 m sous la vo\xFBte des Archives).", { step: 0.1, unit: "m" }),
@@ -15522,22 +16068,22 @@ var meta84 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol au centre ; plateau \xE0 0,98 m, pupitre \xE0 1,6 m, lampe attach\xE9e \xE0 2,8 m",
   footprint: { radius: 2.1, height: 3.2 },
   animated: ["life"],
-  params: params48,
-  variants: variantsOf("state", params48.state)
+  params: params49,
+  variants: variantsOf("state", params49.state)
 };
 function create84(given = {}) {
   const p = resolveParams(meta84.params, given);
   const rng = createRng(p.seed * 7919 + 233);
   const dusty = p.state === "dusty";
-  const at = (r, a, y) => new THREE54.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
+  const at = (r, a, y) => new THREE55.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
   const stone = [], bronze = [], glow = [];
   const sector = Math.PI * 2 / SECTORS;
   const pil = 0.09 / RD;
-  const socle = plain(new THREE54.CylinderGeometry(1.48, 1.52, 0.22, 24));
+  const socle = plain(new THREE55.CylinderGeometry(1.48, 1.52, 0.22, 24));
   socle.translate(0, 0.11, 0);
   stone.push([withTone(socle, (x, y, z, nx, ny) => ny > 0.5 ? -0.15 : -0.32), FIXED7]);
   bronze.push([withTone(ring({ radius: RD - 0.04, height: 0.1, y: 0.22, thickness: 0.07, segments: 24 }), -0.1), FIXED7]);
-  const core = plain(new THREE54.CylinderGeometry(RD - 0.035, RD - 0.035, 0.42, 24, 1, true));
+  const core = plain(new THREE55.CylinderGeometry(RD - 0.035, RD - 0.035, 0.42, 24, 1, true));
   core.translate(0, 0.32 + 0.21, 0);
   bronze.push([withTone(core, -0.75), FIXED7]);
   for (let s = 0; s < SECTORS; s++) {
@@ -15603,7 +16149,7 @@ function create84(given = {}) {
       }
     }
   });
-  const turntable = plain(new THREE54.CylinderGeometry(0.58, 0.58, 0.04, 16));
+  const turntable = plain(new THREE55.CylinderGeometry(0.58, 0.58, 0.04, 16));
   turntable.translate(0, TOP3 + 0.02, 0);
   bronze.push([withTone(turntable, 0.05), ROT]);
   const octo = (r, y0, y1, tone) => {
@@ -15650,10 +16196,10 @@ function create84(given = {}) {
   }
   octo(0.52 / Math.cos(sector / 2), B1, B1 + 0.05, 0.12);
   octo(0.3 / Math.cos(sector / 2), B1 + 0.05, B1 + 0.09, -0.05);
-  const knob = plain(new THREE54.SphereGeometry(0.07, 8, 5));
+  const knob = plain(new THREE55.SphereGeometry(0.07, 8, 5));
   knob.translate(0, B1 + 0.16, 0);
   bronze.push([withTone(knob, 0.45), ROT]);
-  const stemK = plain(new THREE54.CylinderGeometry(0.025, 0.035, 0.08, 6));
+  const stemK = plain(new THREE55.CylinderGeometry(0.025, 0.035, 0.08, 6));
   stemK.translate(0, B1 + 0.11, 0);
   bronze.push([withTone(stemK, 0.2), ROT]);
   const pulledAtStart = p.state === "consulted" ? [rng.int(0, 47), rng.int(0, 47), ...rng.chance(0.5) ? [rng.int(0, 47)] : []] : dusty ? [rng.int(24, 47)] : [];
@@ -15680,16 +16226,16 @@ function create84(given = {}) {
       bronze.push([g, FIXED7]);
     }
   }
-  const group = new THREE54.Group();
+  const group = new THREE55.Group();
   group.name = meta84.name;
   const order = (list) => [...list.filter(([, k]) => k === FIXED7), ...list.filter(([, k]) => k !== FIXED7)];
-  const stoneMesh = new THREE54.Mesh(mergeParts(stone).geometry, stoneMaterial(STONES.smoked, { seed: p.seed, id: 20 }));
+  const stoneMesh = new THREE55.Mesh(mergeParts(stone).geometry, stoneMaterial(STONES.smoked, { seed: p.seed, id: 20 }));
   stoneMesh.name = "stone";
   const bronzeMerged = mergeParts(order(bronze));
-  const bronzeMesh = new THREE54.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const bronzeMesh = new THREE55.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronzeMesh.name = "bronze";
   const glowMerged = mergeParts(order(glow));
-  const glowMesh = new THREE54.Mesh(glowMerged.geometry, glowMixMaterial(GLOW_COLORS, { id: 40 }));
+  const glowMesh = new THREE55.Mesh(glowMerged.geometry, glowMixMaterial(GLOW_COLORS, { id: 40 }));
   glowMesh.name = "glow";
   for (const mesh of [stoneMesh, bronzeMesh]) {
     mesh.castShadow = true;
@@ -15725,18 +16271,18 @@ function create84(given = {}) {
     setDrawer(i, u) {
       const d = drawerInfo[i];
       if (!d) return;
-      d.u = THREE54.MathUtils.clamp(u, 0, 1);
+      d.u = THREE55.MathUtils.clamp(u, 0, 1);
       d.tween = null;
       dirty = true;
     },
     slide(i, u, seconds = 1) {
       const d = drawerInfo[i];
       if (!d) return;
-      d.tween = { from: d.u, to: THREE54.MathUtils.clamp(u, 0, 1), start: time(), seconds, then: null };
+      d.tween = { from: d.u, to: THREE55.MathUtils.clamp(u, 0, 1), start: time(), seconds, then: null };
     },
     /** Tourne le pupitre jusqu'au casier k (0..7) face à +z. */
     turnTo(k, seconds = 1.2) {
-      const cur = turn.from + (turn.to - turn.from) * ease2(THREE54.MathUtils.clamp((time() - turn.start) / Math.max(1e-3, turn.seconds), 0, 1));
+      const cur = turn.from + (turn.to - turn.from) * ease2(THREE55.MathUtils.clamp((time() - turn.start) / Math.max(1e-3, turn.seconds), 0, 1));
       let target = -((k % 8 + 8) % 8) * sector;
       while (target - cur > Math.PI) target -= Math.PI * 2;
       while (cur - target > Math.PI) target += Math.PI * 2;
@@ -15764,7 +16310,7 @@ function create84(given = {}) {
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
   let lastAngle = NaN;
-  const m = new THREE54.Matrix4();
+  const m = new THREE55.Matrix4();
   group.updateMatrixWorld = (force) => {
     const now = time();
     if (now !== lastTime || dirty) {
@@ -15784,7 +16330,7 @@ function create84(given = {}) {
       }
       drawerInfo.forEach((d, i) => {
         if (d.tween) {
-          const k = THREE54.MathUtils.clamp((now - d.tween.start) / d.tween.seconds, 0, 1);
+          const k = THREE55.MathUtils.clamp((now - d.tween.start) / d.tween.seconds, 0, 1);
           d.u = d.tween.from + (d.tween.to - d.tween.from) * ease2(k);
           if (k >= 1) {
             const then = d.tween.then;
@@ -15795,7 +16341,7 @@ function create84(given = {}) {
         const out = at(d.u * TRAVEL2, d.angle, 0);
         for (const rig of rigs) rig.matrices[i].makeTranslation(out.x, 0, out.z);
       });
-      const tk = THREE54.MathUtils.clamp((now - turn.start) / Math.max(1e-3, turn.seconds), 0, 1);
+      const tk = THREE55.MathUtils.clamp((now - turn.start) / Math.max(1e-3, turn.seconds), 0, 1);
       const angle = turn.from + (turn.to - turn.from) * ease2(tk);
       for (const rig of rigs) rig.matrices[ROT].copy(m.makeRotationY(angle));
       if (dirty || angle !== lastAngle) {
@@ -15823,14 +16369,14 @@ __export(rolling_ladder_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE55 from "three";
+import * as THREE56 from "three";
 var RAILS3 = { on: "Avec son rail (3 m)", off: "Sans rail" };
 var PITCH = 0.3;
 var HALF2 = 0.27;
 var RAIL_Z = 0.1;
 var LADDER = 0;
 var FIXED8 = 255;
-var params49 = {
+var params50 = {
   seed: seedParam("Change l'inclinaison (9 \xE0 12\xB0), la marche us\xE9e, la place de l'\xE9chelle sur le rail, la patine du laiton."),
   height: numberParam("Hauteur", 5, 2.4, 5, "Hauteur du haut de l'\xE9chelle ; le rail est 0,2 m plus haut (5,2 m pour les rayonnages de 5,5 m).", { step: 0.3, unit: "m" }),
   rail: choiceParam("Rail", RAILS3, "Avec son tron\xE7on de rail de 3 m et ses pattes (pos\xE9 sur la fa\xE7ade du rayonnage), ou l'\xE9chelle seule."),
@@ -15879,7 +16425,7 @@ var meta85 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol au pied de la fa\xE7ade du rayonnage (z = 0), au milieu du rail ; l'\xE9chelle avance vers +z",
   footprint: { radius: 1.6, height: 5.25 },
   animated: [],
-  params: params49,
+  params: params50,
   variants: [
     { id: "full", name: "Grande, sur son rail", params: {} },
     { id: "short", name: "Courte (2,4 m)", params: { height: 2.4 } },
@@ -15891,26 +16437,26 @@ function create85(given = {}) {
   const rng = createRng(p.seed * 7919 + 101);
   const H2 = p.height;
   const railY = H2 + 0.2;
-  const lean = THREE55.MathUtils.degToRad(rng.range(9, 12));
+  const lean = THREE56.MathUtils.degToRad(rng.range(9, 12));
   const wheelR = 0.05;
   const topZ = RAIL_Z + 0.05;
   const footZ = topZ + (H2 - wheelR) * Math.tan(lean);
   const zAt = (y) => footZ + (topZ - footZ) * (y - wheelR) / (H2 - wheelR);
   const brass2 = [], iron = [];
   for (const s of [-1, 1]) {
-    const upright = beam([s * HALF2, wheelR, footZ], [s * HALF2, H2, topZ], 0.06, 0.04, 0, new THREE55.Vector3(1, 0, 0));
-    brass2.push([withTone(upright, (x, y) => (y < 0.4 ? -0.12 : 0) - 0.12 * THREE55.MathUtils.smoothstep(y, 2, H2)), LADDER]);
+    const upright = beam([s * HALF2, wheelR, footZ], [s * HALF2, H2, topZ], 0.06, 0.04, 0, new THREE56.Vector3(1, 0, 0));
+    brass2.push([withTone(upright, (x, y) => (y < 0.4 ? -0.12 : 0) - 0.12 * THREE56.MathUtils.smoothstep(y, 2, H2)), LADDER]);
     brass2.push([withTone(buildBlock([0.08, 0.08, 0.1], [s * HALF2, wheelR + 0.04, footZ]), -0.2), LADDER]);
-    const wheel = plain(new THREE55.CylinderGeometry(wheelR, wheelR, 0.035, 8));
+    const wheel = plain(new THREE56.CylinderGeometry(wheelR, wheelR, 0.035, 8));
     wheel.rotateZ(Math.PI / 2);
     wheel.translate(s * HALF2, wheelR, footZ + 0.01);
     iron.push([withTone(wheel, (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.1 : 0.15), LADDER]);
-    const a = new THREE55.Vector3(s * HALF2, H2 - 0.02, topZ);
-    const b = new THREE55.Vector3(s * HALF2, railY + 0.07, topZ - 0.01);
-    const c = new THREE55.Vector3(s * HALF2, railY + 0.07, RAIL_Z - 0.06);
-    const d = new THREE55.Vector3(s * HALF2, railY - 0.03, RAIL_Z - 0.06);
+    const a = new THREE56.Vector3(s * HALF2, H2 - 0.02, topZ);
+    const b = new THREE56.Vector3(s * HALF2, railY + 0.07, topZ - 0.01);
+    const c = new THREE56.Vector3(s * HALF2, railY + 0.07, RAIL_Z - 0.06);
+    const d = new THREE56.Vector3(s * HALF2, railY - 0.03, RAIL_Z - 0.06);
     for (const [u, v] of [[a, b], [b, c], [c, d]]) brass2.push([withTone(beam(u, v, PX * 0.9, PX * 0.9), 0.08), LADDER]);
-    const roller = plain(new THREE55.CylinderGeometry(0.035, 0.035, 0.03, 8));
+    const roller = plain(new THREE56.CylinderGeometry(0.035, 0.035, 0.03, 8));
     roller.rotateZ(Math.PI / 2);
     roller.translate(s * HALF2, railY + 0.035 + PX * 0.4, RAIL_Z);
     iron.push([withTone(roller, 0.1), LADDER]);
@@ -15933,13 +16479,13 @@ function create85(given = {}) {
     }
     for (const x of [-1.5, 1.5]) iron.push([withTone(buildBlock([0.04, 0.07, 0.05], [x, railY, RAIL_Z]), 0.1), FIXED8]);
   }
-  const group = new THREE55.Group();
+  const group = new THREE56.Group();
   group.name = meta85.name;
   const brassMerged = mergeParts(brass2);
   const ironMerged = mergeParts(iron);
-  const brassMesh = new THREE55.Mesh(brassMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 30, tone: true }));
+  const brassMesh = new THREE56.Mesh(brassMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 30, tone: true }));
   brassMesh.name = "brass";
-  const ironMesh = new THREE55.Mesh(ironMerged.geometry, metalMaterial(METALS.castIron, { id: 31, tone: true }));
+  const ironMesh = new THREE56.Mesh(ironMerged.geometry, metalMaterial(METALS.castIron, { id: 31, tone: true }));
   ironMesh.name = "iron";
   for (const mesh of [brassMesh, ironMesh]) {
     mesh.castShadow = true;
@@ -15948,13 +16494,13 @@ function create85(given = {}) {
   }
   const rigs = [createRigidParts(brassMerged.geometry, brassMerged.partOf, 1), createRigidParts(ironMerged.geometry, ironMerged.partOf, 1)];
   const ladder = {
-    foot: new THREE55.Vector3(0, 0, footZ),
-    top: new THREE55.Vector3(0, H2, topZ),
+    foot: new THREE56.Vector3(0, 0, footZ),
+    top: new THREE56.Vector3(0, H2, topZ),
     rungs,
     railY,
     slide: 0,
     setSlide(x) {
-      ladder.slide = THREE55.MathUtils.clamp(x, -1.2, 1.2);
+      ladder.slide = THREE56.MathUtils.clamp(x, -1.2, 1.2);
       for (const rig of rigs) {
         rig.matrices[LADDER].makeTranslation(ladder.slide, 0, 0);
         rig.apply();
@@ -15976,12 +16522,12 @@ __export(bronze_stool_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE56 from "three";
+import * as THREE57 from "three";
 var MODELS16 = {
   reading: "Lecture (cuir clout\xE9, pieds crois\xE9s)",
   workshop: "Atelier (bois, repose-pieds)"
 };
-var params50 = {
+var params51 = {
   seed: seedParam("Change l'\xE9cart et l'orientation des pieds, la hauteur, l'usure du cuir et les clous qui manquent, ou les planches et la fente du bois."),
   model: choiceParam("Mod\xE8le", MODELS16, "Tabouret de lecture des Archives (cuir clout\xE9, trois pieds crois\xE9s) ou d'atelier (assise ronde de bois, repose-pieds).")
 };
@@ -16032,8 +16578,8 @@ var meta86 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, sous le centre de l'assise ; on s'y assoit face \xE0 +z",
   footprint: { radius: 0.3, height: 0.66 },
   animated: [],
-  params: params50,
-  variants: variantsOf("model", params50.model)
+  params: params51,
+  variants: variantsOf("model", params51.model)
 };
 function create86(given = {}) {
   const p = resolveParams(meta86.params, given);
@@ -16077,12 +16623,12 @@ function create86(given = {}) {
       bronze.push(withTone(beam(from, to, leg, leg, a), i % 2 ? 0.05 : -0.05));
       bronze.push(withTone(buildBlock([0.05, 0.02, 0.05], [to[0], 0.01, to[2]], [0, -a, 0]), -0.15));
     }
-    bronze.push(withTone(plain(new THREE56.CylinderGeometry(0.035, 0.035, 0.06, 8)).translate(0, cross, 0), 0.25));
+    bronze.push(withTone(plain(new THREE57.CylinderGeometry(0.035, 0.035, 0.06, 8)).translate(0, cross, 0), 0.25));
   } else {
     const R3 = 0.175, thick = 0.05;
     const planks = rng.int(2, 3);
     const cut = rng.range(0, Math.PI);
-    const dir = new THREE56.Vector2(Math.cos(cut), Math.sin(cut));
+    const dir = new THREE57.Vector2(Math.cos(cut), Math.sin(cut));
     const crack = rng.chance(0.5) ? rng.int(0, planks - 1) : -1;
     const plankTone = Array.from({ length: planks }, () => rng.range(-0.1, 0.1));
     const disc = buildLathe([[0, H2 - thick], [R3, H2 - thick], [R3, H2 - thick * 0.25], [R3 - 0.012, H2], [0, H2]], { segments: 14, facets: true });
@@ -16104,7 +16650,7 @@ function create86(given = {}) {
       const len = rng.range(0.08, 0.14);
       seat.push(withTone(buildBlock([len, 4e-3, PX * 0.3], [dir.x * off + dir.y * 0.04, H2 + 2e-3, dir.y * off - dir.x * 0.04], [0, -cut + Math.PI / 2, 0]), -0.6));
     }
-    bronze.push(withTone(plain(new THREE56.CylinderGeometry(0.09, 0.09, 0.03, 9)).translate(0, H2 - thick - 0.015, 0), -0.1));
+    bronze.push(withTone(plain(new THREE57.CylinderGeometry(0.09, 0.09, 0.03, 9)).translate(0, H2 - thick - 0.015, 0), -0.1));
     const splay = rng.range(0.21, 0.26);
     const topR = 0.07;
     const footY = 0.25 + rng.range(-0.02, 0.03);
@@ -16122,19 +16668,19 @@ function create86(given = {}) {
     const rr = Math.hypot(legAt(0, footY)[0], legAt(0, footY)[2]);
     bronze.push(withTone(ring({ radius: rr - PX * 0.3, height: PX * 0.55, y: footY - PX * 0.27, thickness: PX * 0.6, segments: 12 }), (x, y) => y > footY ? 0.3 : 0.05));
   }
-  const group = new THREE56.Group();
+  const group = new THREE57.Group();
   group.name = meta86.name;
-  const bronzeMesh = new THREE56.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const bronzeMesh = new THREE57.Mesh(mergeToned(bronze), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronzeMesh.name = "frame";
   const seatMaterial = reading ? createToonMaterial({ ramp: FABRICS.tarredLeather.ramp, ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, crease: true, id: 31 }) : createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, id: 31 });
-  const seatMesh = new THREE56.Mesh(mergeToned(seat), seatMaterial);
+  const seatMesh = new THREE57.Mesh(mergeToned(seat), seatMaterial);
   seatMesh.name = "seat";
   for (const mesh of [bronzeMesh, seatMesh]) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  group.userData.seats = [{ position: new THREE56.Vector3(0, H2, 0), facing: new THREE56.Vector3(0, 0, 1) }];
+  group.userData.seats = [{ position: new THREE57.Vector3(0, H2, 0), facing: new THREE57.Vector3(0, 0, 1) }];
   group.userData.asset = { id: meta86.id, params: p };
   return group;
 }
@@ -16148,7 +16694,7 @@ __export(display_case_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE57 from "three";
+import * as THREE58 from "three";
 var MODELS17 = {
   conservation: "De conservation (Archives, 1,2 m)",
   specimen: "Cuve \xE0 \xE9chantillon (salle 6)"
@@ -16156,7 +16702,7 @@ var MODELS17 = {
 var CONTENTS2 = { tablet: "Tablette grav\xE9e", rolls: "Rouleaux-bandes", empty: "Vide" };
 var WALL2 = 0.36;
 var LIQUID = 0.48;
-var params51 = {
+var params52 = {
   seed: seedParam("Change le contenu et sa disposition, les glyphes de la tablette, le niveau du liquide, la forme du fruit, l'aiguille du cadran, les tons de la pierre."),
   model: choiceParam("Mod\xE8le", MODELS17, "Vitrine de conservation des Archives, ou cuve \xE0 \xE9chantillon de la salle de l'Arbre de M\xE9moire."),
   content: choiceParam("Contenu", CONTENTS2, "Vitrine de conservation : une tablette grav\xE9e sur son lutrin, des rouleaux-bandes, ou rien."),
@@ -16219,7 +16765,7 @@ var meta87 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre (vitrine) ou sous le rang de cuves (\xE0 poser sur une table) ; face avant vers +z",
   footprint: { radius: 0.75, height: 1 },
   animated: [],
-  params: params51,
+  params: params52,
   variants: [
     { id: "tablet", name: "Conservation, tablette", params: {} },
     { id: "rolls", name: "Conservation, rouleaux", params: { content: "rolls" } },
@@ -16229,13 +16775,13 @@ var meta87 = {
 };
 function cover2(geometry, value) {
   const n = geometry.attributes.position.count;
-  geometry.setAttribute("aCover", new THREE57.BufferAttribute(new Float32Array(n).fill(value), 1));
+  geometry.setAttribute("aCover", new THREE58.BufferAttribute(new Float32Array(n).fill(value), 1));
   return geometry;
 }
 function create87(given = {}) {
   const p = resolveParams(meta87.params, given);
   const rng = createRng(p.seed * 7919 + 607);
-  const group = new THREE57.Group();
+  const group = new THREE58.Group();
   group.name = meta87.name;
   if (p.model === "specimen") buildSpecimens(group, p, rng);
   else buildConservation(group, p, rng);
@@ -16294,9 +16840,9 @@ function buildConservation(group, p, rng) {
       pts.push([s * gw / 2, y1, 0], [s * gw / 2, ya, za], [s * gw / 2, yb, zb]);
     }
     for (const q of pts) pos.push(...q);
-    const g = new THREE57.BufferGeometry();
-    g.setAttribute("position", new THREE57.BufferAttribute(new Float32Array(pos), 3));
-    g.setAttribute("normal", new THREE57.BufferAttribute(new Float32Array(pos.length).map((_, k) => k % 3 === 0 ? s : 0), 3));
+    const g = new THREE58.BufferGeometry();
+    g.setAttribute("position", new THREE58.BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute("normal", new THREE58.BufferAttribute(new Float32Array(pos.length).map((_, k) => k % 3 === 0 ? s : 0), 3));
     plain(g);
     if (s < 0) g.index.array.reverse();
     glass.push(cover2(g, WALL2));
@@ -16312,10 +16858,10 @@ function buildConservation(group, p, rng) {
     const tx = rng.range(-0.15, 0.15), yaw = rng.range(-0.25, 0.25);
     const tilt = 0.55;
     const tw = rng.range(0.38, 0.48), th = rng.range(0.24, 0.3);
-    const m = new THREE57.Matrix4().makeTranslation(tx, floor, 0).multiply(new THREE57.Matrix4().makeRotationY(yaw));
+    const m = new THREE58.Matrix4().makeTranslation(tx, floor, 0).multiply(new THREE58.Matrix4().makeRotationY(yaw));
     const stand = [buildBlock([tw * 0.7, 0.03, 0.2], [0, 0.015, -0.02]), beam([0, 0.03, -0.1], [0, 0.03 + Math.cos(tilt) * th * 0.6, -0.1 - Math.sin(tilt) * th * 0.3], 0.04, 0.03)];
     for (const g of stand) metal.push(withTone(g.applyMatrix4(m), -0.1));
-    const pose = new THREE57.Matrix4().makeTranslation(0, 0.03 + Math.cos(tilt) * th / 2, 0.02 - Math.sin(tilt) * th / 2).multiply(new THREE57.Matrix4().makeRotationX(-tilt));
+    const pose = new THREE58.Matrix4().makeTranslation(0, 0.03 + Math.cos(tilt) * th / 2, 0.02 - Math.sin(tilt) * th / 2).multiply(new THREE58.Matrix4().makeRotationX(-tilt));
     const slab = buildBlock([tw, th, 0.035]).applyMatrix4(pose).applyMatrix4(m);
     stone.push(withTone(slab, (x, y, z, nx, ny, nz) => 0.35 + (nz > 0.3 ? 0.1 : -0.15)));
     const marks = [];
@@ -16333,10 +16879,10 @@ function buildConservation(group, p, rng) {
     for (let i = 0; i < n; i++) {
       const z = -gd / 2 + 0.12 + i * (gd - 0.24) / Math.max(1, n - 1) + rng.range(-0.02, 0.02);
       const x = rng.range(-0.15, 0.15), r = rng.range(0.035, 0.05), len = rng.range(0.32, 0.42);
-      const coil = plain(new THREE57.CylinderGeometry(r, r, len, 10)).rotateZ(Math.PI / 2).translate(x, floor + 0.02 + r, z);
+      const coil = plain(new THREE58.CylinderGeometry(r, r, len, 10)).rotateZ(Math.PI / 2).translate(x, floor + 0.02 + r, z);
       metal.push(withTone(coil, (xx) => 0.2 + (Math.abs((xx - x) / (PX * 2) % 1) < 0.2 ? -0.3 : 0)));
       for (const s of [-1, 1]) {
-        const cap = plain(new THREE57.CylinderGeometry(r + 0.012, r + 0.012, 0.016, 8)).rotateZ(Math.PI / 2).translate(x + s * (len / 2 + 8e-3), floor + 0.02 + r, z);
+        const cap = plain(new THREE58.CylinderGeometry(r + 0.012, r + 0.012, 0.016, 8)).rotateZ(Math.PI / 2).translate(x + s * (len / 2 + 8e-3), floor + 0.02 + r, z);
         stone.push(withTone(cap, -0.3));
         stone.push(withTone(buildBlock([0.05, 0.02, 0.06], [x + s * len * 0.3, floor + 0.01, z]), -0.45));
       }
@@ -16349,9 +16895,9 @@ function buildConservation(group, p, rng) {
       }
     }
   }
-  const stoneMesh = new THREE57.Mesh(mergeToned(stone), stoneMaterial(STONES.smoked, { seed: rng.int(0, 96), id: 20 }));
+  const stoneMesh = new THREE58.Mesh(mergeToned(stone), stoneMaterial(STONES.smoked, { seed: rng.int(0, 96), id: 20 }));
   stoneMesh.name = "stone";
-  const metalMesh = new THREE57.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE58.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "bronze";
   for (const mesh of [stoneMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -16368,38 +16914,38 @@ function buildSpecimens(group, p, rng) {
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * spacing;
     const r = 0.12, base = 0.05, h = 0.48;
-    const foot = plain(new THREE57.CylinderGeometry(r + 0.02, r + 0.03, base, 12)).translate(x, base / 2, 0);
+    const foot = plain(new THREE58.CylinderGeometry(r + 0.02, r + 0.03, base, 12)).translate(x, base / 2, 0);
     metal.push(withTone(foot, (xx, y, z, nx, ny) => ny > 0.5 ? 0.1 : -0.1));
-    const lid = plain(new THREE57.CylinderGeometry(r + 0.015, r + 0.015, 0.035, 12)).translate(x, base + h + 0.0175, 0);
+    const lid = plain(new THREE58.CylinderGeometry(r + 0.015, r + 0.015, 0.035, 12)).translate(x, base + h + 0.0175, 0);
     metal.push(withTone(lid, (xx, y, z, nx, ny) => ny > 0.5 ? 0.15 : 0));
-    metal.push(withTone(plain(new THREE57.CylinderGeometry(0.02, 0.025, 0.03, 6)).translate(x, base + h + 0.05, 0), 0.3));
+    metal.push(withTone(plain(new THREE58.CylinderGeometry(0.02, 0.025, 0.03, 6)).translate(x, base + h + 0.05, 0), 0.3));
     metal.push(withTone(buildQuads([{ position: [x, base * 0.5, r + 0.026], size: [0.1, 0.03], normal: [0, 0.2, 1] }]), 0.7));
     const level = rng.range(0.55, 0.85) * h;
-    const liquid = plain(new THREE57.CylinderGeometry(r - 8e-3, r - 8e-3, level, 12)).translate(x, base + level / 2, 0);
+    const liquid = plain(new THREE58.CylinderGeometry(r - 8e-3, r - 8e-3, level, 12)).translate(x, base + level / 2, 0);
     glass.push(cover2(withTone(liquid, (xx, y, z, nx, ny) => ny > 0.5 ? 0.25 : -0.2), LIQUID));
-    const wall = plain(new THREE57.CylinderGeometry(r, r, h, 14, 1, true)).translate(x, base + h / 2, 0);
+    const wall = plain(new THREE58.CylinderGeometry(r, r, h, 14, 1, true)).translate(x, base + h / 2, 0);
     glass.push(cover2(withTone(wall, 0.1), WALL2));
     const fy = base + rng.range(0.16, 0.24);
     const len = rng.range(0.12, 0.17);
-    const dir = new THREE57.Vector3(rng.range(-0.25, 0.25), 1, rng.range(-0.25, 0.25)).normalize();
-    glow.push(plain(buildGem({ length: len, radius: len * rng.range(0.32, 0.42), sides: rng.int(5, 6), waist: rng.range(0.38, 0.5), position: new THREE57.Vector3(x, fy, 0), direction: dir, spin: rng.range(0, 1) })));
+    const dir = new THREE58.Vector3(rng.range(-0.25, 0.25), 1, rng.range(-0.25, 0.25)).normalize();
+    glow.push(plain(buildGem({ length: len, radius: len * rng.range(0.32, 0.42), sides: rng.int(5, 6), waist: rng.range(0.38, 0.5), position: new THREE58.Vector3(x, fy, 0), direction: dir, spin: rng.range(0, 1) })));
     if (rng.chance(0.4)) {
       const l2 = len * 0.5;
-      glow.push(plain(buildGem({ length: l2, radius: l2 * 0.4, sides: 5, position: new THREE57.Vector3(x + rng.range(-0.05, 0.05), fy + len * 0.5, rng.range(-0.04, 0.04)), direction: new THREE57.Vector3(rng.range(-0.6, 0.6), 1, 0.2).normalize() })));
+      glow.push(plain(buildGem({ length: l2, radius: l2 * 0.4, sides: 5, position: new THREE58.Vector3(x + rng.range(-0.05, 0.05), fy + len * 0.5, rng.range(-0.04, 0.04)), direction: new THREE58.Vector3(rng.range(-0.6, 0.6), 1, 0.2).normalize() })));
     }
     metal.push(withTone(beam([x, base, 0], [x, fy - len * 0.4, 0], 0.016, 0.016), -0.2));
   }
-  const metalMesh = new THREE57.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE58.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "bronze";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
-  const fruit = new THREE57.Mesh(mergeToned(glow), glowMaterial("cyan", { level: 3, id: 40 }));
+  const fruit = new THREE58.Mesh(mergeToned(glow), glowMaterial("cyan", { level: 3, id: 40 }));
   fruit.name = "fruit";
   group.add(metalMesh, fruit, glassMesh(glass));
   group.userData.surface = null;
 }
 function glassMesh(parts) {
-  const mesh = new THREE57.Mesh(
+  const mesh = new THREE58.Mesh(
     mergeToned(parts),
     createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.8], tone: true, dither: true, outline: false, id: 32 })
   );
@@ -16417,7 +16963,7 @@ __export(drawer_archive_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE58 from "three";
+import * as THREE59 from "three";
 var DRAWERS = { few: "Quelques tiroirs sortis", closed: "Tous ferm\xE9s", many: "Beaucoup de tiroirs sortis" };
 var GEARS = { on: "Rouages qui tournent", off: "Rouages \xE0 l'arr\xEAt" };
 var DEPTH7 = 0.8;
@@ -16428,7 +16974,7 @@ var SIDE = 0.07;
 var POOL = 6;
 var TRAVEL3 = 0.7;
 var FIXED9 = 255;
-var params52 = {
+var params53 = {
   seed: seedParam("Change les tiroirs sortis, les tons des colonnes, les tiroirs plus clairs ou plus sombres, la place et la taille des rouages, leur cadence."),
   width: numberParam("Largeur", 3, 1, 3, "Largeur du rayonnage (une colonne de tiroirs par 0,25 m ; 3 m = 12 colonnes).", { step: 0.25, unit: "m" }),
   height: numberParam("Hauteur", 5.5, 2, 5.5, "Hauteur totale, corniche comprise (5,5 m = 23 rang\xE9es ; les rangs hauts se lisent depuis la mezzanine).", { step: 0.1, unit: "m" }),
@@ -16484,7 +17030,7 @@ var meta88 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au milieu du dos (le mur est en z = 0, la fa\xE7ade regarde +z)",
   footprint: { radius: 2, height: 5.5 },
   animated: ["gears", "drawers"],
-  params: params52,
+  params: params53,
   variants: [
     { id: "monumental", name: "Monumental (3 \xD7 5,5 m)", params: {} },
     { id: "low", name: "Bas (2 \xD7 2,4 m)", params: { width: 2, height: 2.4, drawers: "many" } },
@@ -16505,7 +17051,7 @@ function create88(given = {}) {
   const cols = Math.max(2, Math.round(innerW / 0.24));
   const rows = Math.max(3, Math.round(gridH / 0.198));
   const pitchX = innerW / cols, pitchY = gridH / rows;
-  const soot2 = (y) => -0.22 * THREE58.MathUtils.smoothstep(y, H2 * 0.45, H2);
+  const soot2 = (y) => -0.22 * THREE59.MathUtils.smoothstep(y, H2 * 0.45, H2);
   for (const s of [-1, 1]) {
     const side = buildBlock([SIDE, H2 - PLINTH + 0.02, D2 + 0.02], [s * (W4 / 2 - SIDE / 2), (H2 + PLINTH) / 2 - 0.01, (D2 + 0.02) / 2]);
     add(withTone(side, (x, y, z, nx) => (Math.abs(nx) > 0.5 ? -0.1 : 0.05) + soot2(y)));
@@ -16580,7 +17126,7 @@ function create88(given = {}) {
       if (prev) {
         const dist = prev.radius + radius;
         const lo = fc - 0.16 + radius, hi = fc + 0.14 - radius;
-        y = THREE58.MathUtils.clamp(prev.y + rng.range(-0.5, 0.5) * dist, Math.min(lo, hi), Math.max(lo, hi));
+        y = THREE59.MathUtils.clamp(prev.y + rng.range(-0.5, 0.5) * dist, Math.min(lo, hi), Math.max(lo, hi));
         const dy = y - prev.y;
         x = prev.x + Math.sqrt(Math.max(0, dist * dist - dy * dy));
         if (x + radius > -innerW / 2 + span * (t + 1) - 0.04) break;
@@ -16592,7 +17138,7 @@ function create88(given = {}) {
       g.translate(x, y, z);
       const part = POOL + gears.length;
       add(g, (t + i) % 2 ? 0.22 : 0.08, part);
-      const disc = plain(new THREE58.CylinderGeometry(radius * 0.62, radius * 0.62, 6e-3, 8));
+      const disc = plain(new THREE59.CylinderGeometry(radius * 0.62, radius * 0.62, 6e-3, 8));
       disc.rotateX(Math.PI / 2);
       disc.rotateZ(rng.range(0, 1));
       disc.translate(x, y, z + 0.022);
@@ -16608,12 +17154,12 @@ function create88(given = {}) {
   const plinth = gridBlock([W4 - 0.04, PLINTH, D2 - 0.04], [0, PLINTH / 2, (D2 - 0.04) / 2], { cell: 0.25 });
   withTone(plinth, (x, y, z, nx, ny, nz) => nz > 0.5 && y < 0.08 ? -0.25 : ny > 0.5 ? -0.12 : rng.range(-0.06, 0.06));
   const plinthTop = buildBlock([W4 - 0.02, 0.04, D2 - 0.02], [0, PLINTH - 0.02, (D2 - 0.02) / 2]);
-  const group = new THREE58.Group();
+  const group = new THREE59.Group();
   group.name = meta88.name;
   const bronzeMerged = mergeParts(bronze);
-  const bronzeMesh = new THREE58.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const bronzeMesh = new THREE59.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronzeMesh.name = "bronze";
-  const stoneMesh = new THREE58.Mesh(mergeToned([plinth, withTone(plinthTop, 0.1)]), stoneMaterial(STONES.blackBasalt, { seed: p.seed % 97, id: 20 }));
+  const stoneMesh = new THREE59.Mesh(mergeToned([plinth, withTone(plinthTop, 0.1)]), stoneMaterial(STONES.blackBasalt, { seed: p.seed % 97, id: 20 }));
   stoneMesh.name = "plinth";
   for (const m of [bronzeMesh, stoneMesh]) {
     m.castShadow = true;
@@ -16621,14 +17167,14 @@ function create88(given = {}) {
     group.add(m);
   }
   const glowMerged = mergeParts(glow);
-  const glowMesh = new THREE58.Mesh(glowMerged.geometry, glowMaterial(p.glow, { level: 2, id: 40 }));
+  const glowMesh = new THREE59.Mesh(glowMerged.geometry, glowMaterial(p.glow, { level: 2, id: 40 }));
   glowMesh.name = "cassettes";
   group.add(glowMesh);
   const rigs = [createRigidParts(bronzeMerged.geometry, bronzeMerged.partOf, POOL + gears.length), createRigidParts(glowMerged.geometry, glowMerged.partOf, POOL)];
   const positions = bronzeMerged.geometry.attributes.position;
   const frontBase = positions.array.slice(frontStart * 3, (frontStart + fronts.length * 4) * 3);
   const slots = Array.from({ length: POOL }, () => ({ cell: null, u: 0, tween: null }));
-  const cellCenter = (c, r) => new THREE58.Vector3(-innerW / 2 + (c + 0.5) * pitchX, gridY0 + (r + 0.5) * pitchY, 0);
+  const cellCenter = (c, r) => new THREE59.Vector3(-innerW / 2 + (c + 0.5) * pitchX, gridY0 + (r + 0.5) * pitchY, 0);
   const showFront = (key, visible) => {
     const q = cellQuad.get(key);
     const start = (frontStart + q * 4) * 3, count = 8 * 3;
@@ -16675,14 +17221,14 @@ function create88(given = {}) {
     setDrawer(c, r, u) {
       if (!valid(c, r)) return;
       const k = slotOf(c, r, true);
-      slots[k].u = THREE58.MathUtils.clamp(u, 0, 1);
+      slots[k].u = THREE59.MathUtils.clamp(u, 0, 1);
       slots[k].tween = null;
       dirty = true;
     },
     slide(c, r, u, seconds = 1) {
       if (!valid(c, r)) return;
       const k = slotOf(c, r, true);
-      slots[k].tween = { from: slots[k].u, to: THREE58.MathUtils.clamp(u, 0, 1), start: sharedUniforms.uTime.value, seconds };
+      slots[k].tween = { from: slots[k].u, to: THREE59.MathUtils.clamp(u, 0, 1), start: sharedUniforms.uTime.value, seconds };
     }
   };
   const pulled = { closed: 0, few: rng.int(1, 3), many: rng.int(5, 6) }[p.drawers];
@@ -16694,7 +17240,7 @@ function create88(given = {}) {
   const gearAngles = gears.map(() => NaN);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let lastTime = -1;
-  const tmp = new THREE58.Matrix4();
+  const tmp = new THREE59.Matrix4();
   group.updateMatrixWorld = (force) => {
     const time = sharedUniforms.uTime.value;
     if (time !== lastTime || dirty) {
@@ -16741,14 +17287,14 @@ __export(data_cassette_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE59 from "three";
+import * as THREE60 from "three";
 var KINDS5 = { cassette: "Cassette de verre", roll: "Rouleau-bande de cuivre" };
 var POSES3 = { lying: "Couch\xE9e", standing: "Debout sur sa tranche", stack: "En pile" };
 var WEARS2 = { used: "Servie", new: "Neuve", worn: "Us\xE9e" };
 var L = 0.18;
 var Wd = 0.1;
 var T = 0.024;
-var params53 = {
+var params54 = {
   seed: seedParam("Change le code lumineux de la tranche, l'\xE9raflure du verre, le d\xE9sordre d'une pile ; pour le rouleau, la longueur du bout, les traits grav\xE9s, la bande restante."),
   kind: choiceParam("Objet", KINDS5, "Cassette de verre sertie de cuivre (ARC-03), ou rouleau-bande de cuivre sur bobine de bois (ARC-12)."),
   color: choiceParam("Tranche", DATA_GLOWS, "Couleur de classement de la tranche lumineuse (cassette)."),
@@ -16804,7 +17350,7 @@ var meta89 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de l'objet (la tranche lumineuse regarde +z, ou le haut debout)",
   footprint: { radius: 0.32, height: 0.12 },
   animated: [],
-  params: params53,
+  params: params54,
   variants: [
     { id: "lying", name: "Cassette couch\xE9e", params: {} },
     { id: "standing", name: "Cassette debout", params: { pose: "standing", color: "cyan" } },
@@ -16815,7 +17361,7 @@ var meta89 = {
 function create89(given = {}) {
   const p = resolveParams(meta89.params, given);
   const rng = createRng(p.seed * 7919 + 83);
-  const group = new THREE59.Group();
+  const group = new THREE60.Group();
   group.name = meta89.name;
   if (p.kind === "roll") buildRolls(group, p, rng);
   else buildCassettes(group, p, rng);
@@ -16830,13 +17376,13 @@ function buildCassettes(group, p, rng) {
   const copper = [], glass = [], light = [];
   const count = p.pose === "stack" ? Math.round(p.count) : 1;
   for (let i = 0; i < count; i++) {
-    const m = new THREE59.Matrix4();
+    const m = new THREE60.Matrix4();
     if (p.pose === "standing") {
-      m.makeRotationY(rng.range(-0.3, 0.3)).multiply(new THREE59.Matrix4().makeTranslation(0, Wd / 2, 0)).multiply(new THREE59.Matrix4().makeRotationX(-Math.PI / 2));
+      m.makeRotationY(rng.range(-0.3, 0.3)).multiply(new THREE60.Matrix4().makeTranslation(0, Wd / 2, 0)).multiply(new THREE60.Matrix4().makeRotationX(-Math.PI / 2));
     } else {
       const spin = p.pose === "stack" ? rng.range(-0.12, 0.12) + (rng.chance(0.15) ? Math.PI : 0) : rng.range(-0.3, 0.3);
       m.makeTranslation(p.pose === "stack" ? rng.range(-0.012, 0.012) : 0, T / 2 + i * T, p.pose === "stack" ? rng.range(-0.01, 0.01) : 0);
-      m.multiply(new THREE59.Matrix4().makeRotationY(spin));
+      m.multiply(new THREE60.Matrix4().makeRotationY(spin));
     }
     copper.push(withTone(buildBlock([L, T, Wd]).applyMatrix4(m), wear + (i % 2 ? -0.06 : 0)));
     const faces = [
@@ -16854,11 +17400,11 @@ function buildCassettes(group, p, rng) {
     }
     light.push(buildQuads(segs).applyMatrix4(m));
   }
-  const copperMesh = new THREE59.Mesh(mergeToned(copper), metalMaterial(METALS.copper, { id: 30, tone: true }));
+  const copperMesh = new THREE60.Mesh(mergeToned(copper), metalMaterial(METALS.copper, { id: 30, tone: true }));
   copperMesh.name = "rim";
-  const glassMesh2 = new THREE59.Mesh(mergeToned(glass), createToonMaterial({ ramp: GLASSES.smoky.ramp, ink: GLASSES.smoky.ink, steps: [0.3, 0.55, 0.85], tone: true, crease: true, id: 31 }));
+  const glassMesh2 = new THREE60.Mesh(mergeToned(glass), createToonMaterial({ ramp: GLASSES.smoky.ramp, ink: GLASSES.smoky.ink, steps: [0.3, 0.55, 0.85], tone: true, crease: true, id: 31 }));
   glassMesh2.name = "glass";
-  const slice = new THREE59.Mesh(mergeToned(light), glowMaterial(DATA_GLOWS[p.color], { level: p.wear === "worn" ? 1 : p.wear === "new" ? 3 : 2, id: 40 }));
+  const slice = new THREE60.Mesh(mergeToned(light), glowMaterial(DATA_GLOWS[p.color], { level: p.wear === "worn" ? 1 : p.wear === "new" ? 3 : 2, id: 40 }));
   slice.name = "slice";
   for (const mesh of [copperMesh, glassMesh2]) {
     mesh.castShadow = true;
@@ -16877,17 +17423,17 @@ function buildRolls(group, p, rng) {
     const turn = rng.range(0, Math.PI);
     const r = rng.range(0.034, 0.05);
     for (const s of [-1, 1]) {
-      const g = plain(new THREE59.CylinderGeometry(flange, flange, 0.02, 8));
+      const g = plain(new THREE60.CylinderGeometry(flange, flange, 0.02, 8));
       g.rotateZ(Math.PI / 2);
       g.rotateX(turn);
       g.translate(x + s * (axle / 2 - 0.01), y, z);
       wood.push(withTone(g, (px, py, pz, nx) => Math.abs(nx) > 0.5 ? 0.05 : -0.1));
-      const hub = plain(new THREE59.CylinderGeometry(0.016, 0.016, 0.03, 6));
+      const hub = plain(new THREE60.CylinderGeometry(0.016, 0.016, 0.03, 6));
       hub.rotateZ(Math.PI / 2);
       hub.translate(x + s * (axle / 2 + 5e-3), y, z);
       wood.push(withTone(hub, 0.2));
     }
-    const coil = plain(new THREE59.CylinderGeometry(r, r, axle - 0.04, 10));
+    const coil = plain(new THREE60.CylinderGeometry(r, r, axle - 0.04, 10));
     coil.rotateZ(Math.PI / 2);
     coil.rotateX(turn);
     coil.translate(x, y, z);
@@ -16930,9 +17476,9 @@ function buildRolls(group, p, rng) {
     if (engraved.length) tape.push(buildQuads(engraved));
   });
   const woodEntry = WOODS.blackenedOak;
-  const woodMesh = new THREE59.Mesh(mergeToned(wood), createToonMaterial({ ramp: woodEntry.ramp, ink: woodEntry.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, id: 20 }));
+  const woodMesh = new THREE60.Mesh(mergeToned(wood), createToonMaterial({ ramp: woodEntry.ramp, ink: woodEntry.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, id: 20 }));
   woodMesh.name = "spool";
-  const tapeMesh = new THREE59.Mesh(mergeToned(tape), metalMaterial(METALS.copper, { id: 30, tone: true, steps: [0.34, 0.56, 0.8, 0.97] }));
+  const tapeMesh = new THREE60.Mesh(mergeToned(tape), metalMaterial(METALS.copper, { id: 30, tone: true, steps: [0.34, 0.56, 0.8, 0.97] }));
   tapeMesh.name = "tape";
   for (const mesh of [woodMesh, tapeMesh]) {
     mesh.castShadow = true;
@@ -16950,21 +17496,21 @@ __export(crank_recorder_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE60 from "three";
+import * as THREE61 from "three";
 var KINDS6 = {
   viewer: "Visionneuse (fen\xEAtre ambre, oculaires)",
   drum: "Enregistreur \xE0 tambour (papier enfum\xE9)",
   cylinder: "Enregistreur \xE0 cylindre (cire, pavillon)"
 };
-var STATES10 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
+var STATES11 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
 var PAPER = { ramp: ["#2c2d36", "#8a8c96", "#b8b8bc", "#e2e0d8"], ink: "#24252c" };
 var WAX = { ramp: ["#4e3020", "#86562f", "#b88447", "#e0b778"], ink: "#2a180f" };
 var FIXED10 = 255;
 var TURN = Math.PI * 2 / 1.6;
-var params54 = {
+var params55 = {
   seed: seedParam("Change la trace du tambour, les traits de la bande, l'orientation du pavillon, la place du stylet, la manivelle \xE0 l'arr\xEAt, les tons du bois."),
   kind: choiceParam("Appareil", KINDS6, "Visionneuse des Archives, enregistreur \xE0 tambour du kit d'\xE9tude, ou enregistreur \xE0 cylindre de la salle 4."),
-  state: choiceParam("\xC9tat", STATES10, "\xC0 l'arr\xEAt, ou en marche : la manivelle tourne, le tambour ou le cylindre aussi, la bande d\xE9file.")
+  state: choiceParam("\xC9tat", STATES11, "\xC0 l'arr\xEAt, ou en marche : la manivelle tourne, le tambour ou le cylindre aussi, la bande d\xE9file.")
 };
 var meta90 = {
   id: "props/machines/crank-recorder",
@@ -17023,7 +17569,7 @@ var meta90 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au centre du dessous (\xE0 poser sur un plateau) ; face avant vers +z, manivelle c\xF4t\xE9 +x",
   footprint: { radius: 0.42, height: 0.6 },
   animated: ["crank"],
-  params: params54,
+  params: params55,
   variants: [
     { id: "viewer", name: "Visionneuse", params: {} },
     { id: "drum", name: "Tambour", params: { kind: "drum" } },
@@ -17034,17 +17580,17 @@ function create90(given = {}) {
   const p = resolveParams(meta90.params, given);
   const rng = createRng(p.seed * 7919 + 503);
   const metal = [], body = [], wax = [], glow = [];
-  const rotor = new THREE60.Vector3();
-  const crank = new THREE60.Vector3();
+  const rotor = new THREE61.Vector3();
+  const crank = new THREE61.Vector3();
   const reels = [];
   const stripes = [];
   let strip = null;
   const addCrank = (at, arm = 0.15, part = 7) => {
     crank.copy(at);
-    const hub = plain(new THREE60.CylinderGeometry(0.026, 0.026, 0.03, 8)).rotateZ(Math.PI / 2).translate(at.x + 0.015, at.y, at.z);
+    const hub = plain(new THREE61.CylinderGeometry(0.026, 0.026, 0.03, 8)).rotateZ(Math.PI / 2).translate(at.x + 0.015, at.y, at.z);
     metal.push([withTone(hub, 0.2), part]);
     metal.push([withTone(beam([at.x + 0.032, at.y, at.z], [at.x + 0.032, at.y - arm, at.z], 0.02, 0.018), 0.05), part]);
-    const knob = plain(new THREE60.CylinderGeometry(0.016, 0.018, 0.06, 6)).rotateZ(Math.PI / 2).translate(at.x + 0.07, at.y - arm, at.z);
+    const knob = plain(new THREE61.CylinderGeometry(0.016, 0.018, 0.06, 6)).rotateZ(Math.PI / 2).translate(at.x + 0.07, at.y - arm, at.z);
     metal.push([withTone(knob, -0.55), part]);
   };
   if (p.kind === "viewer") {
@@ -17056,19 +17602,19 @@ function create90(given = {}) {
     }
     metal.push([withTone(buildBlock([0.41, 0.025, 0.31], [0, 0.39, 0]), 0.1), FIXED10]);
     body.push([withTone(buildBlock([0.3, 0.07, 0.19], [0, 0.437, 0.02]), woodTone + 0.05), FIXED10]);
-    const eyeDir = new THREE60.Vector3(0, 0.55, 0.83).normalize();
+    const eyeDir = new THREE61.Vector3(0, 0.55, 0.83).normalize();
     for (const s of [-1, 1]) {
-      const base = new THREE60.Vector3(s * 0.055, 0.46, 0.085);
+      const base = new THREE61.Vector3(s * 0.055, 0.46, 0.085);
       const tip = base.clone().addScaledVector(eyeDir, 0.09);
       metal.push([withTone(beam(base, tip, 0.05, 0.05), 0.15), FIXED10]);
-      const cup = plain(new THREE60.CylinderGeometry(0.028, 0.028, 0.02, 8));
-      cup.applyQuaternion(new THREE60.Quaternion().setFromUnitVectors(new THREE60.Vector3(0, 1, 0), eyeDir)).translate(tip.x, tip.y, tip.z);
+      const cup = plain(new THREE61.CylinderGeometry(0.028, 0.028, 0.02, 8));
+      cup.applyQuaternion(new THREE61.Quaternion().setFromUnitVectors(new THREE61.Vector3(0, 1, 0), eyeDir)).translate(tip.x, tip.y, tip.z);
       metal.push([withTone(cup, (x, y, z, nx, ny, nz) => nx * eyeDir.x + ny * eyeDir.y + nz * eyeDir.z > 0.7 ? -0.95 : -0.2), FIXED10]);
     }
     [-1, 1].forEach((s, k) => {
-      const c = new THREE60.Vector3(s * 0.1, 0.5, -0.1);
+      const c = new THREE61.Vector3(s * 0.1, 0.5, -0.1);
       reels.push(c);
-      const disc = plain(new THREE60.CylinderGeometry(0.075, 0.075, 0.025, 12)).rotateX(Math.PI / 2).translate(c.x, c.y, c.z);
+      const disc = plain(new THREE61.CylinderGeometry(0.075, 0.075, 0.025, 12)).rotateX(Math.PI / 2).translate(c.x, c.y, c.z);
       metal.push([withTone(disc, (x, y, z, nx, ny, nz) => Math.abs(nz) > 0.5 ? -0.05 : 0.1), 5 + k]);
       const holes = [];
       for (let i = 0; i < 3; i++) {
@@ -17090,7 +17636,7 @@ function create90(given = {}) {
       metal.push([withTone(buildBlock([PX * (rng.chance(0.4) ? 0.7 : 0.35), wh - 0.012, 4e-3], [0, wy, wz + 5e-3]), -0.95), 1 + i]);
     }
     metal.push([withTone(buildBlock([0.12, 0.035, 8e-3], [0, 0.14, wz + 4e-3]), 0.2), FIXED10]);
-    addCrank(new THREE60.Vector3(0.2, 0.26, 0.02), 0.13);
+    addCrank(new THREE61.Vector3(0.2, 0.26, 0.02), 0.13);
   } else if (p.kind === "drum") {
     metal.push([withTone(buildBlock([0.6, 0.04, 0.36], [0, 0.03, 0]), (x, y, z, nx, ny) => ny > 0.5 ? 0 : -0.15), FIXED10]);
     for (const sx2 of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(buildBlock([0.06, 0.012, 0.06], [sx2 * 0.26, 6e-3, sz * 0.14]), -0.3), FIXED10]);
@@ -17098,12 +17644,12 @@ function create90(given = {}) {
     rotor.set(0, ay, 0);
     for (const sx2 of [-1, 1]) {
       metal.push([withTone(buildBlock([0.03, ay - 0.05 + 0.03, 0.07], [sx2 * 0.2, (ay + 0.05) / 2 + 0.01, 0], [0, 0, 0], { taper: 0.3 }), -0.05), FIXED10]);
-      metal.push([withTone(plain(new THREE60.CylinderGeometry(0.03, 0.03, 0.04, 8)).rotateZ(Math.PI / 2).translate(sx2 * 0.2, ay, 0), 0.15), FIXED10]);
+      metal.push([withTone(plain(new THREE61.CylinderGeometry(0.03, 0.03, 0.04, 8)).rotateZ(Math.PI / 2).translate(sx2 * 0.2, ay, 0), 0.15), FIXED10]);
     }
-    const drum2 = plain(new THREE60.CylinderGeometry(R3, R3, 2 * half2, 20, 1, true)).rotateZ(Math.PI / 2).translate(0, ay, 0);
+    const drum2 = plain(new THREE61.CylinderGeometry(R3, R3, 2 * half2, 20, 1, true)).rotateZ(Math.PI / 2).translate(0, ay, 0);
     body.push([withTone(drum2, 0.1), 0]);
     for (const sx2 of [-1, 1]) {
-      const cheek = plain(new THREE60.CylinderGeometry(R3 + 8e-3, R3 + 8e-3, 0.016, 20)).rotateZ(Math.PI / 2).translate(sx2 * (half2 + 8e-3), ay, 0);
+      const cheek = plain(new THREE61.CylinderGeometry(R3 + 8e-3, R3 + 8e-3, 0.016, 20)).rotateZ(Math.PI / 2).translate(sx2 * (half2 + 8e-3), ay, 0);
       metal.push([withTone(cheek, (x, y, z, nx) => Math.abs(nx) > 0.5 ? 0.12 : 0.2), 0]);
     }
     metal.push([withTone(beam([-0.24, ay, 0], [0.22, ay, 0], 0.018, 0.018, Math.PI / 4), 0.1), 0]);
@@ -17115,24 +17661,24 @@ function create90(given = {}) {
       let w = 0.018 * Math.sin(a * f1 / turns + ph) + 0.01 * Math.sin(a * f2 / turns);
       for (const [sa, h] of spikes) w += h * Math.max(0, 1 - Math.abs(a - sa) / 0.12);
       const x = -half2 + 0.03 + t * (2 * half2 - 0.06) + w;
-      return new THREE60.Vector3(x, ay + Math.cos(a) * (R3 + 2e-3), Math.sin(a) * (R3 + 2e-3));
+      return new THREE61.Vector3(x, ay + Math.cos(a) * (R3 + 2e-3), Math.sin(a) * (R3 + 2e-3));
     };
     const pts = [], nrm = [];
     for (let i = 0; i <= steps; i++) {
       const q = at(i / steps);
       pts.push(q);
-      nrm.push(new THREE60.Vector3(0, q.y - ay, q.z).normalize());
+      nrm.push(new THREE61.Vector3(0, q.y - ay, q.z).normalize());
     }
     body.push([withTone(buildRibbon(pts, nrm, 0.03), -1.2), 0]);
     const sx = rng.range(-0.08, 0.08);
-    const pivot = new THREE60.Vector3(sx, ay + R3 + 0.07, -0.17);
+    const pivot = new THREE61.Vector3(sx, ay + R3 + 0.07, -0.17);
     metal.push([withTone(beam([sx, 0.05, -0.17], [sx, pivot.y + 0.02, -0.17], 0.03, 0.03), 0), FIXED10]);
-    const tipPoint = new THREE60.Vector3(sx, ay + R3 + 8e-3, 0.012);
-    metal.push([withTone(beam(pivot, tipPoint.clone().add(new THREE60.Vector3(0, 0.012, -0.01)), 0.014, 0.012), 0.3), FIXED10]);
-    metal.push([withTone(beam(tipPoint.clone().add(new THREE60.Vector3(0, 0.02, -0.012)), tipPoint, PX * 0.3, PX * 0.3), 0.5), FIXED10]);
+    const tipPoint = new THREE61.Vector3(sx, ay + R3 + 8e-3, 0.012);
+    metal.push([withTone(beam(pivot, tipPoint.clone().add(new THREE61.Vector3(0, 0.012, -0.01)), 0.014, 0.012), 0.3), FIXED10]);
+    metal.push([withTone(beam(tipPoint.clone().add(new THREE61.Vector3(0, 0.02, -0.012)), tipPoint, PX * 0.3, PX * 0.3), 0.5), FIXED10]);
     metal.push([withTone(beam(pivot, [sx, pivot.y + 0.02, -0.26], 0.014, 0.012), 0.2), FIXED10]);
-    metal.push([withTone(plain(new THREE60.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(sx, pivot.y + 0.025, -0.27), -0.6), FIXED10]);
-    addCrank(new THREE60.Vector3(0.235, ay, 0), 0.15);
+    metal.push([withTone(plain(new THREE61.CylinderGeometry(0.03, 0.03, 0.06, 8)).rotateX(Math.PI / 2).translate(sx, pivot.y + 0.025, -0.27), -0.6), FIXED10]);
+    addCrank(new THREE61.Vector3(0.235, ay, 0), 0.15);
   } else {
     const woodTone = rng.range(-0.06, 0.08);
     body.push([withTone(buildBlock([0.45, 0.11, 0.3], [0, 0.055, 0]), (x, y, z, nx, ny) => woodTone + (ny > 0.5 ? 0.12 : 0)), FIXED10]);
@@ -17143,37 +17689,37 @@ function create90(given = {}) {
       metal.push([withTone(buildBlock([0.025, ay - 0.11 + 0.02, 0.05], [sx * 0.15, (ay + 0.11) / 2 + 0.01, rotor.z]), 0), FIXED10]);
     }
     metal.push([withTone(beam([-0.16, ay, rotor.z], [0.16, ay, rotor.z], 0.016, 0.016, Math.PI / 4), 0.15), 0]);
-    const cylinder2 = plain(new THREE60.CylinderGeometry(R3, R3, 2 * half2, 14, 12)).rotateZ(Math.PI / 2).translate(0, ay, rotor.z);
+    const cylinder2 = plain(new THREE61.CylinderGeometry(R3, R3, 2 * half2, 14, 12)).rotateZ(Math.PI / 2).translate(0, ay, rotor.z);
     wax.push([withTone(cylinder2, (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.15 : Math.abs((x + half2) / 0.033 % 1 - 0.5) < 0.17 ? -0.3 : 0.05), 0]);
     wax.push([buildQuads([{ position: [-half2 + 0.04, ay + R3 + 2e-3, rotor.z], size: [0.05, PX * 0.6], normal: [0, 1, 0], tone: 0.5 }]), 0]);
     const hx = rng.range(-0.05, 0.05);
-    const head = new THREE60.Vector3(hx, ay + R3 + 0.025, rotor.z);
+    const head = new THREE61.Vector3(hx, ay + R3 + 0.025, rotor.z);
     metal.push([withTone(beam([hx, 0.11, -0.12], [hx, head.y + 0.01, -0.12], 0.025, 0.025), 0), FIXED10]);
     metal.push([withTone(beam([hx, head.y + 0.01, -0.12], [hx, head.y + 0.01, head.z - 0.02], 0.02, 0.018), 0.1), FIXED10]);
-    metal.push([withTone(plain(new THREE60.CylinderGeometry(0.035, 0.035, 0.022, 10)).translate(head.x, head.y, head.z), 0.2), FIXED10]);
+    metal.push([withTone(plain(new THREE61.CylinderGeometry(0.035, 0.035, 0.022, 10)).translate(head.x, head.y, head.z), 0.2), FIXED10]);
     const horn = buildLathe([[0.012, 0], [0.018, 0.08], [0.03, 0.15], [0.06, 0.21], [0.095, 0.24], [0.088, 0.245], [0.052, 0.215], [0.022, 0.15], [6e-3, 0.08], [4e-3, 0]], { segments: 12, facets: true });
-    horn.applyMatrix4(new THREE60.Matrix4().makeRotationX(-0.75).premultiply(new THREE60.Matrix4().makeRotationY(rng.range(-0.6, 0.6))));
+    horn.applyMatrix4(new THREE61.Matrix4().makeRotationX(-0.75).premultiply(new THREE61.Matrix4().makeRotationY(rng.range(-0.6, 0.6))));
     horn.translate(head.x, head.y + 0.01, head.z);
     metal.push([withTone(horn, (x, y, z, nx, ny) => ny < -0.2 ? -0.5 : 0.1), FIXED10]);
-    addCrank(new THREE60.Vector3(0.225, 0.06, 0.02), 0.11);
+    addCrank(new THREE61.Vector3(0.225, 0.06, 0.02), 0.11);
   }
-  const group = new THREE60.Group();
+  const group = new THREE61.Group();
   group.name = meta90.name;
   const metalMerged = mergeParts(metal);
   const metalEntry = p.kind === "cylinder" ? METALS.blackenedBrass : METALS.patinatedBronze;
-  const metalMesh = new THREE60.Mesh(metalMerged.geometry, metalMaterial(metalEntry, { id: 30, tone: true }));
+  const metalMesh = new THREE61.Mesh(metalMerged.geometry, metalMaterial(metalEntry, { id: 30, tone: true }));
   metalMesh.name = "metal";
   const rigs = [createRigidParts(metalMerged.geometry, metalMerged.partOf, 8)];
   const meshes = [metalMesh];
   const bodyMerged = mergeParts(body);
   const bodyMaterial = p.kind === "drum" ? createToonMaterial({ ramp: PAPER.ramp, ink: PAPER.ink, steps: [0.3, 0.52, 0.78], tone: true, id: 31 }) : createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.28, 0.5, 0.76], tone: true, crease: true, id: 31 });
-  const bodyMesh = new THREE60.Mesh(bodyMerged.geometry, bodyMaterial);
+  const bodyMesh = new THREE61.Mesh(bodyMerged.geometry, bodyMaterial);
   bodyMesh.name = p.kind === "drum" ? "paper" : "wood";
   meshes.push(bodyMesh);
   rigs.push(createRigidParts(bodyMerged.geometry, bodyMerged.partOf, 8));
   if (wax.length) {
     const waxMerged = mergeParts(wax);
-    const waxMesh = new THREE60.Mesh(waxMerged.geometry, createToonMaterial({ ramp: WAX.ramp, ink: WAX.ink, steps: [0.28, 0.5, 0.78], tone: true, id: 32 }));
+    const waxMesh = new THREE61.Mesh(waxMerged.geometry, createToonMaterial({ ramp: WAX.ramp, ink: WAX.ink, steps: [0.28, 0.5, 0.78], tone: true, id: 32 }));
     waxMesh.name = "wax";
     meshes.push(waxMesh);
     rigs.push(createRigidParts(waxMerged.geometry, waxMerged.partOf, 8));
@@ -17181,7 +17727,7 @@ function create90(given = {}) {
   let glowGeometry = null;
   if (glow.length) {
     glowGeometry = mergeParts(glow.map((g) => [withShade(g, 1, 4), FIXED10])).geometry;
-    const glowMesh = new THREE60.Mesh(glowGeometry, glowMixMaterial(glowLevels("amber"), { id: 40 }));
+    const glowMesh = new THREE61.Mesh(glowGeometry, glowMixMaterial(glowLevels("amber"), { id: 40 }));
     glowMesh.name = "window";
     meshes.push(glowMesh);
   }
@@ -17192,9 +17738,9 @@ function create90(given = {}) {
     }
     group.add(mesh);
   }
-  const tmp = new THREE60.Matrix4();
+  const tmp = new THREE61.Matrix4();
   const turnAbout = (m, point, rotation) => m.identity().multiply(tmp.makeTranslation(point.x, point.y, point.z)).multiply(rotation).multiply(tmp.makeTranslation(-point.x, -point.y, -point.z));
-  const rot = new THREE60.Matrix4();
+  const rot = new THREE61.Matrix4();
   const recorder = {
     running: p.state === "running",
     angle: rng.range(0, Math.PI * 2),
@@ -17257,7 +17803,7 @@ __export(arm_magnifier_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE61 from "three";
+import * as THREE62 from "three";
 var KINDS7 = {
   reading: "Lecture (\xD8 0,20 m, bras de 0,6 m)",
   binocular: "Binoculaire (horloger, bras de 0,4 m)",
@@ -17270,7 +17816,7 @@ var SIZES9 = {
   observation: { post: 0.22, boom: 0.35, lens: 0.075, back: 0.13 }
 };
 var FIXED11 = 255;
-var params55 = {
+var params56 = {
   seed: seedParam("Change l'orientation et la plong\xE9e du bras, l'inclinaison de la lentille, le jaunissement du verre, la patine de la monture."),
   kind: choiceParam("Mod\xE8le", KINDS7, "Loupe de lecture des Archives, loupe binoculaire de l'\xE9tabli d'horloger, ou loupe de la table d'observation."),
   mount: choiceParam("Pose", MOUNTS5, "Sur un socle lest\xE9, ou serr\xE9e par un \xE9tau au bord d'une table (origine au ras du plateau, le plateau du c\xF4t\xE9 z < 0).")
@@ -17327,7 +17873,7 @@ var meta91 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine sous le socle (sur le plateau), ou au ras du bord de la table pour l'\xE9tau (le plateau est en y = 0, c\xF4t\xE9 z < 0) ; le bras part vers +z avant la rotation de la graine",
   footprint: { radius: 0.8, height: 0.5 },
   animated: ["arm"],
-  params: params55,
+  params: params56,
   variants: [
     { id: "reading", name: "Lecture, sur socle", params: {} },
     { id: "binocular", name: "Binoculaire, \xE0 l'\xE9tau", params: { kind: "binocular", mount: "clamp" } },
@@ -17351,34 +17897,34 @@ function create91(given = {}) {
   } else {
     const r = p.kind === "reading" ? 0.11 : 0.085;
     metal.push([withTone(buildLathe([[0, 0], [r, 0], [r, 0.03], [r * 0.7, 0.05], [0, 0.05]], { segments: 10, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.35 : -0.55), FIXED11]);
-    metal.push([withTone(plain(new THREE61.CylinderGeometry(0.03, 0.035, 0.03, 8)).translate(0, 0.06, 0), 0.15), FIXED11]);
+    metal.push([withTone(plain(new THREE62.CylinderGeometry(0.03, 0.035, 0.03, 8)).translate(0, 0.06, 0), 0.15), FIXED11]);
     p0y = 0.07;
   }
-  const Q = new THREE61.Vector3(0, p0y + S.post, 0);
+  const Q = new THREE62.Vector3(0, p0y + S.post, 0);
   metal.push([withTone(beam([0, p0y - 0.01, 0], [0, Q.y - 0.02, 0], PX * 0.7, PX * 0.7), 0), FIXED11]);
-  metal.push([withTone(plain(new THREE61.CylinderGeometry(0.025, 0.025, 0.02, 8)).translate(0, Q.y - 0.03, 0), 0.25), FIXED11]);
-  const end = new THREE61.Vector3(0, Q.y, S.boom);
-  const knuckle = plain(new THREE61.CylinderGeometry(PX * 0.75, PX * 0.75, 0.06, 8));
+  metal.push([withTone(plain(new THREE62.CylinderGeometry(0.025, 0.025, 0.02, 8)).translate(0, Q.y - 0.03, 0), 0.25), FIXED11]);
+  const end = new THREE62.Vector3(0, Q.y, S.boom);
+  const knuckle = plain(new THREE62.CylinderGeometry(PX * 0.75, PX * 0.75, 0.06, 8));
   knuckle.rotateZ(Math.PI / 2);
   knuckle.translate(0, Q.y, 0);
   metal.push([withTone(knuckle, 0.2), 0]);
   metal.push([withTone(beam([0, Q.y, -S.back + 0.03], [0, Q.y, S.boom - 0.02], rod, rod), 0.05), 0]);
-  const weight = plain(new THREE61.CylinderGeometry(0.04, 0.04, 0.1, 8));
+  const weight = plain(new THREE62.CylinderGeometry(0.04, 0.04, 0.1, 8));
   weight.rotateX(Math.PI / 2);
   weight.translate(0, Q.y, -S.back);
   metal.push([withTone(weight, -0.6), 0]);
-  metal.push([withTone(plain(new THREE61.CylinderGeometry(0.043, 0.043, 0.012, 8)).rotateX(Math.PI / 2).translate(0, Q.y, -S.back + 0.05), 0.1), 0]);
+  metal.push([withTone(plain(new THREE62.CylinderGeometry(0.043, 0.043, 0.012, 8)).rotateX(Math.PI / 2).translate(0, Q.y, -S.back + 0.05), 0.1), 0]);
   const head = 1;
-  const yoke = plain(new THREE61.CylinderGeometry(PX * 0.65, PX * 0.65, 0.05, 8));
+  const yoke = plain(new THREE62.CylinderGeometry(PX * 0.65, PX * 0.65, 0.05, 8));
   yoke.rotateZ(Math.PI / 2);
   yoke.translate(end.x, end.y, end.z);
   metal.push([withTone(yoke, 0.25), head]);
-  const lensCenter = new THREE61.Vector3();
+  const lensCenter = new THREE62.Vector3();
   const rim = (cx, cz, r, t, d) => {
     metal.push([withTone(buildLathe([[r, -d / 2], [r + t, -d / 2], [r + t, d / 2], [r, d / 2]], { segments: r > 0.06 ? 14 : 10, facets: true }).translate(cx, end.y, cz), (x, y) => y > end.y ? 0.25 : -0.15), head]);
   };
   const lens = (cx, cz, r) => {
-    const disc = plain(new THREE61.CylinderGeometry(r, r, 0.012, r > 0.06 ? 14 : 10));
+    const disc = plain(new THREE62.CylinderGeometry(r, r, 0.012, r > 0.06 ? 14 : 10));
     disc.translate(cx, end.y, cz);
     glass.push([withTone(disc, (x, y, z) => -0.25 * Math.hypot(x - cx, z - cz) / r), head]);
     glass.push([buildQuads([{ position: [cx - r * 0.38, end.y + 65e-4, cz - r * 0.38], size: [PX * 0.75, PX * 0.75], normal: [0, 1, 0], tone: 0.9 }]), head]);
@@ -17391,10 +17937,10 @@ function create91(given = {}) {
       const x = s * 0.052;
       rim(x, cz, S.lens, 0.012, 0.02);
       lens(x, cz, S.lens);
-      const eye = plain(new THREE61.CylinderGeometry(0.02, 0.024, 0.07, 8));
+      const eye = plain(new THREE62.CylinderGeometry(0.02, 0.024, 0.07, 8));
       eye.translate(x, end.y + 0.065, cz);
       metal.push([withTone(eye, (xx, y) => y > end.y + 0.09 ? 0.3 : -0.1), head]);
-      metal.push([withTone(plain(new THREE61.CylinderGeometry(0.014, 0.014, 4e-3, 8)).translate(x, end.y + 0.1, cz), -0.85), head]);
+      metal.push([withTone(plain(new THREE62.CylinderGeometry(0.014, 0.014, 4e-3, 8)).translate(x, end.y + 0.1, cz), -0.85), head]);
     }
     lensCenter.set(0, end.y, cz);
   } else {
@@ -17405,29 +17951,29 @@ function create91(given = {}) {
     lens(0, cz, r);
     lensCenter.set(0, end.y, cz);
   }
-  const group = new THREE61.Group();
+  const group = new THREE62.Group();
   group.name = meta91.name;
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE61.Mesh(metalMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 30, tone: true }));
+  const metalMesh = new THREE62.Mesh(metalMerged.geometry, metalMaterial(METALS.blackenedBrass, { id: 30, tone: true }));
   metalMesh.name = "arm";
   const yellow = rng.range(-0.08, 0.1);
   const glassMerged = mergeParts(glass.map(([g, k]) => [withTone(g, yellow), k]));
-  const glassMesh2 = new THREE61.Mesh(glassMerged.geometry, createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.8], tone: true, crease: true, id: 31 }));
+  const glassMesh2 = new THREE62.Mesh(glassMerged.geometry, createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.8], tone: true, crease: true, id: 31 }));
   glassMesh2.name = "lens";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
   glassMesh2.receiveShadow = true;
   group.add(metalMesh, glassMesh2);
   const rigs = [createRigidParts(metalMerged.geometry, metalMerged.partOf, 2), createRigidParts(glassMerged.geometry, glassMerged.partOf, 2)];
-  const tmp = new THREE61.Matrix4();
-  const lensInfo = { center: new THREE61.Vector3(), normal: new THREE61.Vector3() };
+  const tmp = new THREE62.Matrix4();
+  const lensInfo = { center: new THREE62.Vector3(), normal: new THREE62.Vector3() };
   const arm = {
     yaw: 0,
     pitch: 0,
     tilt: 0,
     setPose({ yaw = arm.yaw, pitch: pitch2 = arm.pitch, tilt = arm.tilt } = {}) {
       Object.assign(arm, { yaw, pitch: pitch2, tilt });
-      const boom = new THREE61.Matrix4().makeTranslation(Q.x, Q.y, Q.z).multiply(tmp.makeRotationY(yaw)).multiply(tmp.makeRotationX(pitch2)).multiply(tmp.makeTranslation(-Q.x, -Q.y, -Q.z));
+      const boom = new THREE62.Matrix4().makeTranslation(Q.x, Q.y, Q.z).multiply(tmp.makeRotationY(yaw)).multiply(tmp.makeRotationX(pitch2)).multiply(tmp.makeTranslation(-Q.x, -Q.y, -Q.z));
       const tip = boom.clone().multiply(tmp.makeTranslation(end.x, end.y, end.z)).multiply(tmp.makeRotationX(tilt)).multiply(tmp.makeTranslation(-end.x, -end.y, -end.z));
       for (const rig of rigs) {
         rig.matrices[0].copy(boom);
@@ -17462,7 +18008,7 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
   const rng = createRng(seed * 7919 + 777);
   const r = ARCHIVES;
   const kit = new InteriorKit();
-  const group = new THREE62.Group();
+  const group = new THREE63.Group();
   group.name = "Archives";
   const objects = [];
   const asleep = state === "asleep";
@@ -17595,8 +18141,8 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
   addBox(CATALOGUE.x, CATALOGUE.z, 0, [1.5, 3.3]);
   addBox(CATALOGUE.x, CATALOGUE.z, 0, [2.5, 2.5]);
   if (!asleep) {
-    const light = catalogue.userData.lightPoint.clone().applyAxisAngle(new THREE62.Vector3(0, 1, 0), catalogue.rotation.y);
-    sources.push({ position: new THREE62.Vector3(CATALOGUE.x + light.x, light.y - 0.4, CATALOGUE.z + light.z), color: AMBER3, radius: 3.4, strength: 0.7, dust: 8 });
+    const light = catalogue.userData.lightPoint.clone().applyAxisAngle(new THREE63.Vector3(0, 1, 0), catalogue.rotation.y);
+    sources.push({ position: new THREE63.Vector3(CATALOGUE.x + light.x, light.y - 0.4, CATALOGUE.z + light.z), color: AMBER3, radius: 3.4, strength: 0.7, dust: 8 });
   }
   counts.furniture += 1;
   const SMALL = { castShadow: false };
@@ -17620,7 +18166,7 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
       put("stool", x + dx, z + 0.95 * side, facing + Math.PI + rng.range(-0.3, 0.3), [0.45, 0.45]);
     }
     if (!asleep) {
-      sources.push({ position: new THREE62.Vector3(x + 0.85 - 0.2, TOP4 + 0.35, z - 0.25 * side + 0.2 * side), color: AMBER3, radius: 2.2, strength: 0.55, dust: 3 });
+      sources.push({ position: new THREE63.Vector3(x + 0.85 - 0.2, TOP4 + 0.35, z - 0.25 * side + 0.2 * side), color: AMBER3, radius: 2.2, strength: 0.55, dust: 3 });
     }
     counts.furniture += 5;
   });
@@ -17637,16 +18183,16 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
     const z = -5;
     put("lantern", x, z, 0);
     hooks.add(`${x},${z}`);
-    const light = lantern.userData.lightPoint ?? new THREE62.Vector3(0, 3.4, 0);
-    if (!asleep) sources.push({ position: new THREE62.Vector3(x + light.x, light.y - 0.8, z + light.z), color: AMBER3, radius: 4.2, strength: 0.62, dust: 8 });
+    const light = lantern.userData.lightPoint ?? new THREE63.Vector3(0, 3.4, 0);
+    if (!asleep) sources.push({ position: new THREE63.Vector3(x + light.x, light.y - 0.8, z + light.z), color: AMBER3, radius: 4.2, strength: 0.62, dust: 8 });
     counts.lamps += 1;
   }
   kit.model("sconce", filament_lamp_exports, { seed: seed + 812, mount: "wall", height: 6, state: asleep ? "off" : "lit" }, { cut: WALL_CUT2 });
   const sconce = kit.models.get("sconce").prototype;
   for (const x of [1.3, 7, 12.7]) {
     put("sconce", x, northFace, 0);
-    const light = sconce.userData.lightPoint ?? new THREE62.Vector3(0, 6, 0.2);
-    if (!asleep) sources.push({ position: new THREE62.Vector3(x + light.x, light.y - 1.6, northFace + light.z + 0.9), color: AMBER3, radius: 3.8, strength: 0.6, dust: 4 });
+    const light = sconce.userData.lightPoint ?? new THREE63.Vector3(0, 6, 0.2);
+    if (!asleep) sources.push({ position: new THREE63.Vector3(x + light.x, light.y - 1.6, northFace + light.z + 0.9), color: AMBER3, radius: 3.8, strength: 0.6, dust: 4 });
     counts.lamps += 1;
   }
   kit.build();
@@ -17706,7 +18252,7 @@ function buildArchives({ seed, state, colliders, walk, sources, counts, cutObjec
 }
 
 // src/worlds/ancient-complex-atelier.js
-import * as THREE72 from "three";
+import * as THREE73 from "three";
 
 // src/assets/buildings/structure/riveted-beam.js
 var riveted_beam_exports = {};
@@ -17717,7 +18263,7 @@ __export(riveted_beam_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE63 from "three";
+import * as THREE64 from "three";
 var MODELS18 = { beam: "Poutre en I", "beam-rail": "Poutre-rail (aile basse pour un palan)", rail: "Rail de laiton (profil en T)" };
 var SUPPORTS = {
   corbels: "Corbeaux de pierre aux bouts",
@@ -17732,7 +18278,7 @@ var BEAM_METAL = { new: METALS.bronze, patinated: METALS.patinatedBronze, verdig
 var RAIL_METAL = { new: METALS.gold, patinated: METALS.blackenedBrass, verdigris: METALS.oxidizedCopper };
 var WALL3 = 0.42;
 var HANG = 0.5;
-var params56 = {
+var params57 = {
   seed: seedParam("Change la place des joints et des \xE9clisses, le pas des raidisseurs, le ton de chaque tron\xE7on, les coulures de vert-de-gris, quelques rivets manquants."),
   model: choiceParam("Mod\xE8le", MODELS18, "Poutre en I de 0,2 \xD7 0,4 m, poutre-rail \xE0 aile basse \xE9largie et polie (un palan y roule), ou rail de laiton en T de 0,12 m (pont roulant, potence \xE0 sonde)."),
   length: numberParam("Longueur", 12, 2, 24, "Longueur de la poutre ou du rail.", { step: 0.5, unit: "m" }),
@@ -17793,7 +18339,7 @@ var meta92 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol sous le milieu de la poutre, qui suit x ; `height` = dessous du profil ; les bouts (corbeaux, consoles de bout) entrent dans des murs en x = \xB1longueur/2 ; le mur des consoles est en z = \u22120,42",
   footprint: { radius: 6.1, height: 5.6 },
   animated: [],
-  params: params56,
+  params: params57,
   variants: [
     { id: "beam", name: "Poutre sur corbeaux", params: {} },
     { id: "beam-rail", name: "Poutre-rail, consoles", params: { model: "beam-rail", length: 8, support: "brackets" } },
@@ -17931,13 +18477,13 @@ function create92(given = {}) {
   const lift = p.support === "floor" && !rail ? 0.08 : 0;
   if (rivets.length) metal.push(buildQuads(rivets));
   const ramp = (rail ? RAIL_METAL : BEAM_METAL)[p.patina];
-  const group = new THREE63.Group();
+  const group = new THREE64.Group();
   group.name = meta92.name;
   const add = (name, geometries, material) => {
     if (!geometries.length) return;
     const geometry = mergeToned(geometries);
     if (lift) geometry.translate(0, lift, 0);
-    const mesh = new THREE63.Mesh(geometry, material);
+    const mesh = new THREE64.Mesh(geometry, material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -17947,8 +18493,8 @@ function create92(given = {}) {
   add("stone", stone, stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 }));
   const y = running + lift;
   group.userData.rail = {
-    start: new THREE63.Vector3(-L2 / 2, y, 0),
-    end: new THREE63.Vector3(L2 / 2, y, 0),
+    start: new THREE64.Vector3(-L2 / 2, y, 0),
+    end: new THREE64.Vector3(L2 / 2, y, 0),
     running: y,
     underside: y0 + lift,
     top: top + lift,
@@ -17980,7 +18526,7 @@ __export(tool_rack_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE64 from "three";
+import * as THREE65 from "three";
 var FILLS2 = {
   some: "Quelques outils pris",
   full: "Plein",
@@ -18007,7 +18553,7 @@ var TOOLS2 = {
 };
 var ORDER = ["hammer", "mallet", "wrench", "pliers", "saw", "screwdriver", "file", "chisel", "compass", "square", "snips", "caliper"];
 var WIDTH = { saw: 0.44, square: 0.3 };
-var params57 = {
+var params58 = {
   seed: seedParam("Change l'ordre des emplacements, les outils manquants, les tons des planches, l'usure de la peinture, le pench\xE9 des outils."),
   fill: choiceParam("Garni", FILLS2, "Tous les outils \xE0 leur place, quelques-uns pris (leur silhouette peinte reste vide), ou presque tous pris.")
 };
@@ -18068,8 +18614,8 @@ var meta93 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au pied du mur, au milieu de la planche ; le dos contre le mur (z = 0), les outils vers +z ; le bas de la planche \xE0 1,0 m",
   footprint: { radius: 1.05, height: 2.2 },
   animated: [],
-  params: params57,
-  variants: variantsOf("fill", params57.fill)
+  params: params58,
+  variants: variantsOf("fill", params58.fill)
 };
 function create93(given = {}) {
   const p = resolveParams(meta93.params, given);
@@ -18096,7 +18642,7 @@ function create93(given = {}) {
     const w = rng.range(0.1, 0.2);
     if (rng.chance(0.55)) {
       const h = rng.range(0.05, 0.1);
-      if (rng.chance(0.35)) metal.push(withTone(plain(new THREE64.CylinderGeometry(0.045, 0.045, h + 0.03, 6)).translate(bx + 0.045, shelfY + 0.015 + (h + 0.03) / 2, z0 + 0.08), (x, y, z, nx, ny) => ny > 0.5 ? -0.6 : 0.05));
+      if (rng.chance(0.35)) metal.push(withTone(plain(new THREE65.CylinderGeometry(0.045, 0.045, h + 0.03, 6)).translate(bx + 0.045, shelfY + 0.015 + (h + 0.03) / 2, z0 + 0.08), (x, y, z, nx, ny) => ny > 0.5 ? -0.6 : 0.05));
       else wood.push(withTone(buildBlock([w, h, 0.11], [bx + w / 2, shelfY + 0.015 + h / 2, z0 + 0.075]), (x, y, z, nx, ny) => ny > 0.5 ? 0.2 : 0.02));
     }
     bx += w + rng.range(0.05, 0.15);
@@ -18124,7 +18670,7 @@ function create93(given = {}) {
       const index = r * 6 + i;
       const present = !gone.has(index);
       const tilt = present ? rng.range(-0.06, 0.06) : 0;
-      const m = new THREE64.Matrix4().makeRotationZ(tilt).setPosition(cx, hookY, 0);
+      const m = new THREE65.Matrix4().makeRotationZ(tilt).setPosition(cx, hookY, 0);
       const paintTone = wear(index);
       for (const [w2, h2, px, py, a, mat] of TOOLS2[tool]) {
         const s = buildBlock([w2 + PX * 1.1, h2 + PX * 1.1, 3e-3], [cx + px, hookY + py, z0 + 15e-4], [0, 0, a]);
@@ -18136,15 +18682,15 @@ function create93(given = {}) {
       }
       metal.push(withTone(beam([cx, hookY + 0.045, z0], [cx, hookY + 0.045, z0 + 0.06], PX * 0.5, PX * 0.5), 0.3));
       metal.push(withTone(beam([cx, hookY + 0.04, z0 + 0.055], [cx, hookY + 0.08, z0 + 0.055], PX * 0.45, PX * 0.45), 0.4));
-      slots.push({ tool, present, hook: new THREE64.Vector3(cx, hookY + 0.06, z0 + 0.06) });
+      slots.push({ tool, present, hook: new THREE65.Vector3(cx, hookY + 0.06, z0 + 0.06) });
     });
   });
   const flecks = [];
   for (let i = 0; i < rng.int(3, 7); i++) flecks.push({ position: [rng.range(-0.95, 0.95), BOTTOM + rng.range(0.1, 1.1), z0 + 1e-3], size: [PX * 0.4, PX * rng.range(0.4, 1)], normal: [0, 0, 1], tone: -0.2 });
   paint.push(buildQuads(flecks));
-  const group = new THREE64.Group();
+  const group = new THREE65.Group();
   group.name = meta93.name;
-  const woodMesh = new THREE64.Mesh(mergeToned(wood), createToonMaterial({
+  const woodMesh = new THREE65.Mesh(mergeToned(wood), createToonMaterial({
     ramp: WOODS.blackenedOak.ramp,
     ink: WOODS.blackenedOak.ink,
     steps: [0.26, 0.48, 0.74],
@@ -18156,9 +18702,9 @@ function create93(given = {}) {
     id: 20
   }));
   woodMesh.name = "wood";
-  const metalMesh = new THREE64.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE65.Mesh(mergeToned(metal), metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "bronze";
-  const paintMesh = new THREE64.Mesh(mergeToned(paint), createToonMaterial({ ramp: PAINT2.ramp, steps: [0.25, 0.5, 0.75], tone: true, outline: false, id: 21 }));
+  const paintMesh = new THREE65.Mesh(mergeToned(paint), createToonMaterial({ ramp: PAINT2.ramp, steps: [0.25, 0.5, 0.75], tone: true, outline: false, id: 21 }));
   paintMesh.name = "paint";
   for (const mesh of [woodMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -18180,13 +18726,13 @@ __export(light_table_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE65 from "three";
-var STATES11 = { on: "Allum\xE9e", off: "\xC9teinte" };
+import * as THREE66 from "three";
+var STATES12 = { on: "Allum\xE9e", off: "\xC9teinte" };
 var HALOS5 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var MILKY = { ramp: ["#45484e", "#6c7074", "#999b98", "#c2c2ba"], ink: "#24262a" };
-var params58 = {
+var params59 = {
   seed: seedParam("Change les feuilles de cuivre (nombre, place, dessin grav\xE9), la r\xE8gle et le compas, les tons du bronze."),
-  state: choiceParam("Lumi\xE8re", STATES11, "Verre \xE9clair\xE9 par-dessous en ambre p\xE2le, ou \xE9teint (gris laiteux)."),
+  state: choiceParam("Lumi\xE8re", STATES12, "Verre \xE9clair\xE9 par-dessous en ambre p\xE2le, ou \xE9teint (gris laiteux)."),
   tilt: numberParam("Inclinaison", 10, 0, 20, "Le plateau se rel\xE8ve vers l'arri\xE8re, charni\xE8re \xE0 l'avant.", { step: 1, unit: "\xB0" }),
   halo: choiceParam("Halo", HALOS5, "Allum\xE9e, la table \xE9claire le d\xE9cor autour d'elle dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne).")
 };
@@ -18246,7 +18792,7 @@ var meta94 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre ; l'avant (charni\xE8re) vers +z",
   footprint: { radius: 0.92, height: 1.25 },
   animated: [],
-  params: params58,
+  params: params59,
   variants: [
     { id: "on", name: "Allum\xE9e", params: {} },
     { id: "flat", name: "Plateau \xE0 plat", params: { tilt: 0 } },
@@ -18293,8 +18839,8 @@ function create94(given = {}) {
   const rng = createRng(p.seed * 5281 + 443);
   const bronze = [], copper = [], glass = [];
   const tone = rng.range(-0.06, 0.06);
-  const a = THREE65.MathUtils.degToRad(p.tilt);
-  const top = new THREE65.Matrix4().makeTranslation(0, HINGE, D / 2).multiply(new THREE65.Matrix4().makeRotationX(a));
+  const a = THREE66.MathUtils.degToRad(p.tilt);
+  const top = new THREE66.Matrix4().makeTranslation(0, HINGE, D / 2).multiply(new THREE66.Matrix4().makeRotationX(a));
   const tb = [], tc = [], tg = [];
   tb.push(withTone(buildBlock([W3, 0.03, 0.05], [0, -0.015, -0.025]), lit3(tone - 0.12)));
   tb.push(withTone(buildBlock([W3, 0.03, 0.05], [0, -0.015, -D + 0.025]), lit3(tone - 0.12)));
@@ -18310,7 +18856,7 @@ function create94(given = {}) {
   const sheets = rng.int(1, 4);
   for (let k = 0; k < sheets; k++) {
     const w = rng.range(0.42, 0.62), d = rng.range(0.32, 0.46);
-    const m = new THREE65.Matrix4().makeTranslation(rng.range(-0.4, 0.4), 2e-3 + k * 3e-3, -D / 2 + rng.range(-0.2, 0.2)).multiply(new THREE65.Matrix4().makeRotationY(rng.range(-0.25, 0.25)));
+    const m = new THREE66.Matrix4().makeTranslation(rng.range(-0.4, 0.4), 2e-3 + k * 3e-3, -D / 2 + rng.range(-0.2, 0.2)).multiply(new THREE66.Matrix4().makeRotationY(rng.range(-0.25, 0.25)));
     const t = rng.range(-0.08, 0.08);
     tc.push(withTone(buildBlock([w, 3e-3, d], [0, 0, 0]).applyMatrix4(m), (x, y, z, nx, ny) => t + (ny > 0.5 ? -0.3 : -0.45)));
     if (k === sheets - 1 || rng.chance(0.5)) {
@@ -18325,7 +18871,7 @@ function create94(given = {}) {
       tb.push(withTone(buildBlock([0.03, 0.016, 0.04], [x, 0.03, z + (z > -0.5 ? 0.012 : -0.012)]), lit3(0.25)));
     }
   }
-  const ruler = new THREE65.Matrix4().makeTranslation(rng.range(-0.3, 0.3), 6e-3, -0.12 - rng.range(0, 0.12)).multiply(new THREE65.Matrix4().makeRotationY(rng.range(-0.3, 0.3)));
+  const ruler = new THREE66.Matrix4().makeTranslation(rng.range(-0.3, 0.3), 6e-3, -0.12 - rng.range(0, 0.12)).multiply(new THREE66.Matrix4().makeRotationY(rng.range(-0.3, 0.3)));
   tb.push(withTone(buildBlock([0.7, 8e-3, 0.06], [0, 0, 0]).applyMatrix4(ruler), lit3(0.35)));
   for (let i = 1; i < 14; i++) tb.push(withTone(buildBlock([8e-3, 3e-3, i % 2 ? 0.014 : 0.026], [-0.35 + i * 0.05, 5e-3, 0.03 - (i % 2 ? 7e-3 : 0.013)]).applyMatrix4(ruler), -0.8));
   const cx = rng.range(-0.55, 0.55), cz = -D / 2 + rng.range(-0.25, 0.25), open = rng.range(0.15, 0.4), turn = rng.range(0, Math.PI * 2);
@@ -18345,15 +18891,15 @@ function create94(given = {}) {
     bronze.push(withTone(buildBlock([0.08, 0.02, 0.08], [sx * 0.66, 0.01, 0.42]), -0.2));
     bronze.push(withTone(buildBlock([0.08, 0.02, 0.08], [sx * 0.66, 0.01, -0.42]), -0.2));
     if (a > 0.01) {
-      const foot = new THREE65.Vector3(sx * 0.6, legTop - 0.03, -0.4);
-      const under = new THREE65.Vector3(sx * 0.6, -BOX, -D * 0.8).applyMatrix4(top);
+      const foot = new THREE66.Vector3(sx * 0.6, legTop - 0.03, -0.4);
+      const under = new THREE66.Vector3(sx * 0.6, -BOX, -D * 0.8).applyMatrix4(top);
       bronze.push(withTone(beam(foot, under, 0.025, 0.025), lit3(0.05)));
     }
   }
   for (const sz of [-1, 1]) bronze.push(withTone(buildBlock([1.32, 0.05, 0.04], [0, legTop - 0.03, sz * 0.42]), lit3(tone)));
   bronze.push(withTone(buildBlock([1.32, 0.03, 0.03], [0, 0.16, 0]), lit3(tone - 0.1)));
   for (const x of [-0.5, 0.5]) bronze.push(withTone(buildBlock([0.1, 0.035, 0.035], [x, HINGE - 0.02, D / 2 + 5e-3]), lit3(0.2)));
-  const group = new THREE65.Group();
+  const group = new THREE66.Group();
   group.name = meta94.name;
   const on = p.state === "on";
   const glassMaterial = on ? glowMaterial("amber", { level: 3, id: 40 }) : createToonMaterial({ ramp: MILKY.ramp, ink: MILKY.ink, steps: [0.25, 0.5, 0.78], id: 40 });
@@ -18362,18 +18908,18 @@ function create94(given = {}) {
     ["sheets", copper, metalMaterial(METALS.copper, { id: 31, tone: true, steps: [0.28, 0.46, 0.68, 0.94] }), false],
     ["glass", glass, glassMaterial, false]
   ]) {
-    const mesh = new THREE65.Mesh(mergeToned(list), material);
+    const mesh = new THREE66.Mesh(mergeToned(list), material);
     mesh.name = name;
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  const lightPoint = new THREE65.Vector3(0, 0.25, -D / 2).applyMatrix4(top);
+  const lightPoint = new THREE66.Vector3(0, 0.25, -D / 2).applyMatrix4(top);
   const halo = p.halo === "on" && on ? createGlowLight() : null;
   if (halo) {
     glassMaterial.addEventListener("dispose", () => halo.release());
     const color = rgb(GLOWS.amber.light);
-    const world = new THREE65.Vector3();
+    const world = new THREE66.Vector3();
     const baseUpdate = group.updateMatrixWorld.bind(group);
     group.updateMatrixWorld = (force) => {
       baseUpdate(force);
@@ -18396,7 +18942,7 @@ __export(workbench_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE66 from "three";
+import * as THREE67 from "three";
 var KINDS8 = {
   central: "\xC9tabli central (2,6 m, \xE9tau, plaque de bronze)",
   watchmaker: "\xC9tabli d'horloger (plateau en U, mini-tiroirs, loupe)"
@@ -18410,7 +18956,7 @@ var SIZES10 = { central: [2.6, 0.9, 0.92, 0.08], watchmaker: [1.2, 0.7, 0.95, 0.
 var FIXED12 = 255;
 var JAW = 0;
 var HANDLE = 1;
-var params59 = {
+var params60 = {
   seed: seedParam("Change les tons des planches, le c\xF4t\xE9 de l'\xE9tau, les taches d'huile, le tiroir entrouvert, la place des outils et des pi\xE8ces."),
   kind: choiceParam("Mod\xE8le", KINDS8, "\xC9tabli central de l'Atelier, ou \xE9tabli d'horloger du coin sud-est."),
   clutter: choiceParam("Encombrement", CLUTTERS, "Ce qui tra\xEEne dessus : rien, quelques outils et une pi\xE8ce serr\xE9e dans l'\xE9tau, ou tout un chantier.")
@@ -18468,7 +19014,7 @@ var meta95 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de l'\xE9tabli ; l'avant (tiroirs, \xE9tau, \xE9chancrure) regarde +z",
   footprint: { radius: 1.45, height: 1.4 },
   animated: ["vise"],
-  params: params59,
+  params: params60,
   variants: [
     { id: "central", name: "Central, servi", params: {} },
     { id: "central-busy", name: "Central, en plein travail", params: { clutter: "busy" } },
@@ -18587,7 +19133,7 @@ function create95(given = {}) {
   const vx = watch ? viseSide * (W4 / 2 - 0.12) : viseSide * (W4 / 2 - 0.42);
   const jw = 0.3 * vs, jh = 0.15 * vs, jt = 0.07 * vs, drop = 0.14 * vs;
   const jawZ = front + 0.04 * vs;
-  const vise = { open: 0, jaws: new THREE66.Vector3(vx, H2 + jh / 2, jawZ), minGap: watch ? 6e-3 : 0.012, maxGap: 0.16 * vs };
+  const vise = { open: 0, jaws: new THREE67.Vector3(vx, H2 + jh / 2, jawZ), minGap: watch ? 6e-3 : 0.012, maxGap: 0.16 * vs };
   const brass2 = (top, side) => (x, y, z, nx, ny) => ny > 0.5 ? top : side;
   metal.push([withTone(buildBlock([0.16 * vs, 0.045 * vs, 0.3 * vs], [vx, H2 + 0.0225 * vs, jawZ - 0.15 * vs]), brass2(0.05, -0.3)), FIXED12]);
   metal.push([withTone(buildBlock([jw, jh, jt], [vx, H2 + jh / 2, jawZ - jt / 2]), brass2(0.45, 0.18)), FIXED12]);
@@ -18596,11 +19142,11 @@ function create95(given = {}) {
   const screwY = H2 - drop / 2;
   metal.push([withTone(buildBlock([jw, jh + drop, jt], [vx, H2 + (jh - drop) / 2, jz]), (x, y, z, nx, ny, nzz) => ny > 0.5 ? 0.45 : nzz > 0.5 ? 0.25 : 0.05), JAW]);
   metal.push([withTone(buildBlock([jw + 0.01, PX * 0.6, jt + 0.01], [vx, H2 - drop * 0.15, jz]), -0.5), JAW]);
-  const hub = new THREE66.Vector3(vx, screwY, jz + jt / 2 + 0.12 * vs);
+  const hub = new THREE67.Vector3(vx, screwY, jz + jt / 2 + 0.12 * vs);
   metal.push([withTone(beam([vx, screwY, jz + jt / 2], hub, PX * 0.7 * Math.max(vs, 0.7), PX * 0.7 * Math.max(vs, 0.7), Math.PI / 4), 0.3), JAW]);
-  metal.push([withTone(plain(new THREE66.CylinderGeometry(0.03 * vs + 6e-3, 0.03 * vs + 6e-3, 0.04 * vs, 8)).rotateX(Math.PI / 2).translate(hub.x, hub.y, hub.z), 0.15), HANDLE]);
+  metal.push([withTone(plain(new THREE67.CylinderGeometry(0.03 * vs + 6e-3, 0.03 * vs + 6e-3, 0.04 * vs, 8)).rotateX(Math.PI / 2).translate(hub.x, hub.y, hub.z), 0.15), HANDLE]);
   metal.push([withTone(beam([vx - 0.18 * vs, hub.y, hub.z], [vx + 0.18 * vs, hub.y, hub.z], PX * 0.6, PX * 0.6), 0.35), HANDLE]);
-  for (const s of [-1, 1]) metal.push([withTone(plain(new THREE66.SphereGeometry(0.022 * vs + 8e-3, 6, 4)).translate(vx + s * 0.19 * vs, hub.y, hub.z), -0.45), HANDLE]);
+  for (const s of [-1, 1]) metal.push([withTone(plain(new THREE67.SphereGeometry(0.022 * vs + 8e-3, 6, 4)).translate(vx + s * 0.19 * vs, hub.y, hub.z), -0.45), HANDLE]);
   const handleSpin = rng.range(0.6, 1.2);
   const tools = [];
   const free = (x0, x1, z0, z1, r) => {
@@ -18674,10 +19220,10 @@ function create95(given = {}) {
     }
     filings(vx, jawZ + 0.05, watch ? 4 : 9, 0.1 * vs);
   }
-  const group = new THREE66.Group();
+  const group = new THREE67.Group();
   group.name = meta95.name;
   const woodMerged = mergeParts(wood);
-  const woodMesh = new THREE66.Mesh(woodMerged.geometry, createToonMaterial({
+  const woodMesh = new THREE67.Mesh(woodMerged.geometry, createToonMaterial({
     ramp: WOODS.blackenedOak.ramp,
     ink: WOODS.blackenedOak.ink,
     steps: [0.26, 0.48, 0.74],
@@ -18690,7 +19236,7 @@ function create95(given = {}) {
   }));
   woodMesh.name = "wood";
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE66.Mesh(metalMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
+  const metalMesh = new THREE67.Mesh(metalMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   metalMesh.name = "bronze";
   for (const mesh of [woodMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -18705,7 +19251,7 @@ function create95(given = {}) {
     loupe.userData.arm.setPose({ yaw: viseSide * rng.range(0.45, 0.75), pitch: 0.5, tilt: -0.5 });
     group.add(loupe);
   }
-  const tmp = new THREE66.Matrix4();
+  const tmp = new THREE67.Matrix4();
   const time = () => sharedUniforms.uTime.value;
   let tween = null;
   const pose = (g) => {
@@ -18716,8 +19262,8 @@ function create95(given = {}) {
     vise.gap = g;
   };
   vise.setOpen = (t, seconds = 0) => {
-    const target = vise.minGap + THREE66.MathUtils.clamp(t, 0, 1) * (vise.maxGap - vise.minGap);
-    vise.open = THREE66.MathUtils.clamp(t, 0, 1);
+    const target = vise.minGap + THREE67.MathUtils.clamp(t, 0, 1) * (vise.maxGap - vise.minGap);
+    vise.open = THREE67.MathUtils.clamp(t, 0, 1);
     if (seconds > 0) tween = { from: vise.gap, to: target, start: time(), seconds };
     else {
       tween = null;
@@ -18729,7 +19275,7 @@ function create95(given = {}) {
   const baseUpdate = group.updateMatrixWorld.bind(group);
   group.updateMatrixWorld = (force) => {
     if (tween) {
-      const u = THREE66.MathUtils.clamp((time() - tween.start) / tween.seconds, 0, 1);
+      const u = THREE67.MathUtils.clamp((time() - tween.start) / tween.seconds, 0, 1);
       pose(tween.from + (tween.to - tween.from) * u * u * (3 - 2 * u));
       if (u >= 1) tween = null;
     }
@@ -18750,12 +19296,12 @@ __export(cable_reel_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE67 from "three";
+import * as THREE68 from "three";
 var FILLS3 = { full: "Plein", half: "\xC0 moiti\xE9", low: "Presque vide" };
 var POSES4 = { standing: "Debout (sur la tranche)", lying: "Couch\xE9 sur une joue" };
 var CABLES = { copper: "Cuivre nu", sheathed: "Gain\xE9 de tissu goudronn\xE9" };
 var SHEATH2 = { ramp: ["#141016", "#2a2226", "#463a36", "#6a5848"], ink: "#0a0809" };
-var params60 = {
+var params61 = {
   seed: seedParam("Change le trac\xE9 du bout libre, les tons des planches, le tour du touret (boulons), les spires du dessus."),
   fill: choiceParam("C\xE2ble", FILLS3, "Touret plein, \xE0 moiti\xE9, ou presque vide (le f\xFBt de bois appara\xEEt)."),
   pose: choiceParam("Pose", POSES4, "Debout sur la tranche (il peut rouler) ou couch\xE9 \xE0 plat sur une joue."),
@@ -18809,7 +19355,7 @@ var meta96 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol sous le centre du touret ; debout, l'axe suit x et le bout libre part vers +z",
   footprint: { radius: 2.1, height: 1.25 },
   animated: [],
-  params: params60,
+  params: params61,
   variants: [
     { id: "full", name: "Plein, debout", params: {} },
     { id: "half", name: "\xC0 moiti\xE9", params: { fill: "half" } },
@@ -18849,19 +19395,19 @@ function create96(given = {}) {
       iron.push(withTone(buildBlock([0.025, 0.02, 0.025], [Math.cos(a) * 0.32, y + side * (FLANGE / 2 + 0.01), Math.sin(a) * 0.32]), 0.25));
     }
   }
-  wood.push(withTone(plain(new THREE67.CylinderGeometry(CORE2, CORE2, 2 * (HALF3 - FLANGE), 10)), -0.2));
+  wood.push(withTone(plain(new THREE68.CylinderGeometry(CORE2, CORE2, 2 * (HALF3 - FLANGE), 10)), -0.2));
   const n = 12, inner = HALF3 - FLANGE, step = 2 * inner / n;
   const short = rng.int(0, 5);
   for (let i = 0; i < n; i++) {
     const r = radius - (i >= n - short ? rng.range(0.02, 0.045) : 0);
-    const g = plain(new THREE67.CylinderGeometry(r, r, step, 16));
+    const g = plain(new THREE68.CylinderGeometry(r, r, step, 16));
     g.translate(0, -inner + step * (i + 0.5), 0);
     wire.push(withTone(g, (x, y, z, nx, ny) => (i % 2 ? 0.08 : -0.12) + (Math.abs(ny) > 0.5 ? -0.25 : 0)));
   }
   const spin = rng.range(0, Math.PI * 2);
-  const place = new THREE67.Matrix4();
-  if (p.pose === "lying") place.makeTranslation(0, LIFT, 0).multiply(new THREE67.Matrix4().makeRotationY(spin));
-  else place.makeTranslation(0, R2 + 0.022, 0).multiply(new THREE67.Matrix4().makeRotationZ(Math.PI / 2)).multiply(new THREE67.Matrix4().makeRotationY(spin));
+  const place = new THREE68.Matrix4();
+  if (p.pose === "lying") place.makeTranslation(0, LIFT, 0).multiply(new THREE68.Matrix4().makeRotationY(spin));
+  else place.makeTranslation(0, R2 + 0.022, 0).multiply(new THREE68.Matrix4().makeRotationZ(Math.PI / 2)).multiply(new THREE68.Matrix4().makeRotationY(spin));
   for (const list of [wood, iron, wire]) for (const g of list) g.applyMatrix4(place);
   const cr = PX * 0.45;
   const points = [];
@@ -18880,19 +19426,19 @@ function create96(given = {}) {
     const along = 1.3 * t;
     points.push([last[0] + Math.sin(phase + t * 5) * amp * t + Math.sin(turn) * along, cr, last[2] + Math.cos(turn) * along]);
   }
-  const freeEnd = new THREE67.Vector3(...points[points.length - 1]);
+  const freeEnd = new THREE68.Vector3(...points[points.length - 1]);
   const free = withTone(cable(points, { radius: cr, sides: 5, segments: 40 }), 0.1);
-  const tip = withTone(plain(new THREE67.CylinderGeometry(cr * 1.5, cr * 1.5, 0.08, 6)), 0.3);
-  const dir = new THREE67.Vector3().subVectors(freeEnd, new THREE67.Vector3(...points[points.length - 2])).normalize();
-  tip.applyQuaternion(new THREE67.Quaternion().setFromUnitVectors(new THREE67.Vector3(0, 1, 0), dir));
+  const tip = withTone(plain(new THREE68.CylinderGeometry(cr * 1.5, cr * 1.5, 0.08, 6)), 0.3);
+  const dir = new THREE68.Vector3().subVectors(freeEnd, new THREE68.Vector3(...points[points.length - 2])).normalize();
+  tip.applyQuaternion(new THREE68.Quaternion().setFromUnitVectors(new THREE68.Vector3(0, 1, 0), dir));
   tip.translate(freeEnd.x, freeEnd.y, freeEnd.z);
   iron.push(tip);
-  const center = new THREE67.Vector3(0, p.pose === "lying" ? LIFT : R2 + 0.022, 0);
-  const axis = p.pose === "lying" ? new THREE67.Vector3(0, 1, 0) : new THREE67.Vector3(1, 0, 0);
+  const center = new THREE68.Vector3(0, p.pose === "lying" ? LIFT : R2 + 0.022, 0);
+  const axis = p.pose === "lying" ? new THREE68.Vector3(0, 1, 0) : new THREE68.Vector3(1, 0, 0);
   const woodParts = mergeParts(wood.map((g) => [g, 0]));
   const ironParts = mergeParts([[tip, 255], ...iron.filter((g) => g !== tip).map((g) => [g, 0])]);
   const wireParts = mergeParts([[free, 255], ...wire.map((g) => [g, 0])]);
-  const group = new THREE67.Group();
+  const group = new THREE68.Group();
   group.name = meta96.name;
   const cableMaterial = p.cable === "sheathed" ? createToonMaterial({ ramp: SHEATH2.ramp, ink: SHEATH2.ink, steps: [0.25, 0.48, 0.75], tone: true, id: 32 }) : metalMaterial(METALS.copper, { id: 32, tone: true, steps: [0.28, 0.46, 0.68, 0.95] });
   const meshes = [
@@ -18900,16 +19446,16 @@ function create96(given = {}) {
     ["iron", ironParts, metalMaterial(METALS.iron, { id: 30, tone: true })],
     ["cable", wireParts, cableMaterial]
   ].map(([name, parts, material]) => {
-    const mesh = new THREE67.Mesh(parts.geometry, material);
+    const mesh = new THREE68.Mesh(parts.geometry, material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
     return createRigidParts(mesh.geometry, parts.partOf, 1);
   });
-  const rotation = new THREE67.Matrix4();
+  const rotation = new THREE68.Matrix4();
   const setTurn = (angle) => {
-    rotation.makeTranslation(center.x, center.y, center.z).multiply(new THREE67.Matrix4().makeRotationAxis(axis, angle)).multiply(new THREE67.Matrix4().makeTranslation(-center.x, -center.y, -center.z));
+    rotation.makeTranslation(center.x, center.y, center.z).multiply(new THREE68.Matrix4().makeRotationAxis(axis, angle)).multiply(new THREE68.Matrix4().makeTranslation(-center.x, -center.y, -center.z));
     for (const rig of meshes) {
       rig.matrices[0].copy(rotation);
       rig.apply();
@@ -18929,16 +19475,16 @@ __export(coil_furnace_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE68 from "three";
-var STATES12 = { full: "\xC0 plein feu", standby: "En veille (braises)", off: "\xC9teint" };
+import * as THREE69 from "three";
+var STATES13 = { full: "\xC0 plein feu", standby: "En veille (braises)", off: "\xC9teint" };
 var HALOS6 = { off: "Sans halo", on: "\xC9claire le d\xE9cor (dans le noir)" };
 var FIREBRICK = { ramp: ["#3a2524", "#6e4734", "#a07250", "#cfa474"], ink: "#21141a" };
 var FIXED13 = 255;
 var NEEDLE2 = 0;
 var HEAT = { off: 0, standby: 1, full: 2 };
-var params61 = {
+var params62 = {
   seed: seedParam("Change les tons et les \xE9cornures des briques, la suie, le c\xF4t\xE9 de la pince et du creuset, les lingots au pied."),
-  state: choiceParam("\xC9tat", STATES12, "\xC0 plein feu (bouche qui palpite, chambre port\xE9e au rouge), en veille (braises sourdes), ou \xE9teint."),
+  state: choiceParam("\xC9tat", STATES13, "\xC0 plein feu (bouche qui palpite, chambre port\xE9e au rouge), en veille (braises sourdes), ou \xE9teint."),
   halo: choiceParam("Halo", HALOS6, "La bouche \xE9claire le d\xE9cor en orange dans le noir (une des 12 lumi\xE8res de halo de la sc\xE8ne).")
 };
 var meta97 = {
@@ -19008,7 +19554,7 @@ var meta97 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de la cuve ; la bouche regarde +z",
   footprint: { radius: 1.1, height: 1.8 },
   animated: ["fire"],
-  params: params61,
+  params: params62,
   variants: [
     { id: "full", name: "\xC0 plein feu", params: {} },
     { id: "standby", name: "En veille", params: { state: "standby" } },
@@ -19066,11 +19612,11 @@ function create97(given = {}) {
   brick.push([withTone(buildBlock([mouth.w + 0.24, 0.06, 0.12], [0, mouth.y0 - 0.03, half2 + 0.05]), (x, y, z, nx, ny) => ny > 0.5 ? -0.2 : 0.05), FIXED13]);
   for (const s of [-1, 1]) brick.push([withTone(buildBlock([0.03, mouth.y1 - mouth.y0, mouth.depth], [s * (mouth.w / 2 + 0.015), (mouth.y0 + mouth.y1) / 2, half2 - mouth.depth / 2]), -0.55), FIXED13]);
   brick.push([withTone(buildBlock([mouth.w, 0.03, mouth.depth], [0, mouth.y1 + 0.015, half2 - mouth.depth / 2]), -0.8), FIXED13]);
-  const mouthCenter = new THREE68.Vector3(0, (mouth.y0 + mouth.y1) / 2, half2 - mouth.depth + 0.02);
+  const mouthCenter = new THREE69.Vector3(0, (mouth.y0 + mouth.y1) / 2, half2 - mouth.depth + 0.02);
   fire.push([withShade(buildQuads([{ position: [0, mouthCenter.y, half2 - mouth.depth + 6e-3], size: [mouth.w, mouth.y1 - mouth.y0], normal: [0, 0, 1] }]), 0, 2), 0]);
   fire.push([withShade(buildQuads([{ position: [0, mouth.y0 + 0.01, half2 - mouth.depth / 2], size: [mouth.w, mouth.depth], normal: [0, 1, 0] }]), 0, 2), 1]);
   const coilY0 = baseH + 0.1, coilY1 = baseH + 0.6, coilR = 0.4;
-  fire.push([withShade(plain(new THREE68.CylinderGeometry(0.31, 0.31, coilY1 - coilY0 + 0.04, 12, 1, true)).translate(0, (coilY0 + coilY1) / 2, 0), 0, 2), 2]);
+  fire.push([withShade(plain(new THREE69.CylinderGeometry(0.31, 0.31, coilY1 - coilY0 + 0.04, 12, 1, true)).translate(0, (coilY0 + coilY1) / 2, 0), 0, 2), 2]);
   brick.push([withTone(buildLathe([[0.33, coilY0 - 0.12], [0.46, coilY0 - 0.12], [0.46, coilY0 - 0.06], [0.33, coilY0 - 0.06]], { segments: 12, facets: true }), (x, y, z, nx, ny) => ny > 0.5 ? -0.05 : 0.08), FIXED13]);
   for (let k = 0; k < 12; k++) {
     const y = coilY0 + k / 11 * (coilY1 - coilY0);
@@ -19080,20 +19626,20 @@ function create97(given = {}) {
   for (const s of [-1, 1]) {
     const z = s * 0.08;
     metal.push([withTone(beam([coilR + 0.01, s > 0 ? coilY1 : coilY0, z], [0.58, baseH + 0.22, z], PX * 0.6, PX * 0.6), 0.2), FIXED13]);
-    metal.push([withTone(plain(new THREE68.CylinderGeometry(0.035, 0.045, 0.16, 6)).translate(0.58, baseH + 0.14, z), -0.65), FIXED13]);
+    metal.push([withTone(plain(new THREE69.CylinderGeometry(0.035, 0.045, 0.16, 6)).translate(0.58, baseH + 0.14, z), -0.65), FIXED13]);
   }
   const hoodY0 = coilY1 + 0.14, hoodY1 = 1.74;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(beam([sx * 0.56, baseH + 0.06, sz * 0.56], [sx * 0.5, hoodY0 + 0.02, sz * 0.5], 0.04, 0.04), (x, y) => -0.45 - 0.25 * THREE68.MathUtils.smoothstep(y, 1.2, 1.5)), FIXED13]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) metal.push([withTone(beam([sx * 0.56, baseH + 0.06, sz * 0.56], [sx * 0.5, hoodY0 + 0.02, sz * 0.5], 0.04, 0.04), (x, y) => -0.45 - 0.25 * THREE69.MathUtils.smoothstep(y, 1.2, 1.5)), FIXED13]);
   metal.push([withTone(buildPrism([[-0.58, -0.58], [0.58, -0.58], [0.58, 0.58], [-0.58, 0.58]], hoodY0, () => hoodY0 + 0.05), (x, y, z, nx, ny) => ny < -0.5 ? -0.9 : -0.35), FIXED13]);
   const hood = buildLathe([[0.82, hoodY0 + 0.05], [0.25, hoodY1 - 0.08], [0.15, hoodY1 - 0.08], [0.15, hoodY0 + 0.02]], { segments: 4, facets: true, start: Math.PI / 4 });
-  metal.push([withTone(hood, (x, y) => -0.35 - 0.45 * THREE68.MathUtils.smoothstep(y, hoodY0, hoodY1)), FIXED13]);
+  metal.push([withTone(hood, (x, y) => -0.35 - 0.45 * THREE69.MathUtils.smoothstep(y, hoodY0, hoodY1)), FIXED13]);
   metal.push([withTone(buildLathe([[0.16, hoodY1 - 0.1], [0.19, hoodY1 - 0.1], [0.19, 1.8], [0.16, 1.8]], { segments: 8, facets: true }), -0.85), FIXED13]);
   const dialAt = [0.42, 0.64, half2 + 0.012];
   const gauge = dial({ radius: 0.07, position: dialAt, normal: [0, 0, 1], ticks: 8, needle: null, depth: 0.02 });
   metal.push([withTone(gauge.face, (x, y, z, nx, ny, nz) => nz > 0.5 ? 0.55 : 0.1), FIXED13]);
   metal.push([withTone(gauge.marks, -0.8), FIXED13]);
   metal.push([withTone(buildBlock([0.11, 0.16, 0.012], [dialAt[0], dialAt[1] - 0.03, half2 + 6e-3]), -0.3), FIXED13]);
-  const needleAt = new THREE68.Vector3(dialAt[0], dialAt[1], half2 + 0.036);
+  const needleAt = new THREE69.Vector3(dialAt[0], dialAt[1], half2 + 0.036);
   metal.push([withTone(buildBlock([PX * 0.45, 0.055, 6e-3], [needleAt.x, needleAt.y + 0.0275, needleAt.z]), -0.95), NEEDLE2]);
   const side = rng.chance(0.5) ? 1 : -1;
   const cx = side * 0.95, cz = rng.range(0.1, 0.45);
@@ -19105,9 +19651,9 @@ function create97(given = {}) {
   for (let i = 0; i < ingots; i++) {
     metal.push([withTone(buildBlock([0.2, 0.05, 0.08], [-side * 0.92 + rng.range(-0.04, 0.04), 0.025 + (i > 1 ? 0.05 : 0), 0.3 + i % 2 * 0.1 - (i > 1 ? 0.05 : 0)], [0, rng.range(-0.3, 0.3) + (i > 1 ? Math.PI / 2 : 0), 0], { taper: 0.15 }), (x, y, z, nx, ny) => ny > 0.5 ? 0.35 : 0.1), FIXED13]);
   }
-  const group = new THREE68.Group();
+  const group = new THREE69.Group();
   group.name = meta97.name;
-  const brickMesh = new THREE68.Mesh(mergeParts(brick).geometry, createToonMaterial({
+  const brickMesh = new THREE69.Mesh(mergeParts(brick).geometry, createToonMaterial({
     ramp: FIREBRICK.ramp,
     ink: FIREBRICK.ink,
     steps: [0.28, 0.5, 0.76],
@@ -19120,7 +19666,7 @@ function create97(given = {}) {
   }));
   brickMesh.name = "brick";
   const metalMerged = mergeParts(metal);
-  const metalMesh = new THREE68.Mesh(metalMerged.geometry, metalMaterial(METALS.copper, { id: 30, tone: true, steps: [0.28, 0.46, 0.68, 0.95] }));
+  const metalMesh = new THREE69.Mesh(metalMerged.geometry, metalMaterial(METALS.copper, { id: 30, tone: true, steps: [0.28, 0.46, 0.68, 0.95] }));
   metalMesh.name = "metal";
   for (const mesh of [brickMesh, metalMesh]) {
     mesh.castShadow = true;
@@ -19130,7 +19676,7 @@ function create97(given = {}) {
   const fireMerged = mergeParts(fire.map(([g]) => [g, FIXED13]));
   const fireGeometry = fireMerged.geometry;
   const fireMaterial = glowMixMaterial([0, 1, 2, 3].map((level) => [FORGE_GLOW, level]), { id: 40 });
-  const fireMesh = new THREE68.Mesh(fireGeometry, fireMaterial);
+  const fireMesh = new THREE69.Mesh(fireGeometry, fireMaterial);
   fireMesh.name = "fire";
   group.add(fireMesh);
   const ranges = [];
@@ -19145,9 +19691,9 @@ function create97(given = {}) {
   const halo = p.halo === "on" ? createGlowLight() : null;
   if (halo) fireMaterial.addEventListener("dispose", () => halo.release());
   const haloColor = rgb(FORGE_GLOW.light);
-  const haloAt = new THREE68.Vector3(0, mouthCenter.y, half2 + 0.25);
+  const haloAt = new THREE69.Vector3(0, mouthCenter.y, half2 + 0.25);
   const shade = fireGeometry.attributes.aShade;
-  const tmp = new THREE68.Matrix4();
+  const tmp = new THREE69.Matrix4();
   const furnace = {
     heat: p.state,
     mouth: haloAt.clone(),
@@ -19193,7 +19739,7 @@ function create97(given = {}) {
   furnace.setHeat(p.state);
   const baseUpdate = group.updateMatrixWorld.bind(group);
   let last = -1;
-  const haloWorld = new THREE68.Vector3();
+  const haloWorld = new THREE69.Vector3();
   group.updateMatrixWorld = (force) => {
     const time = sharedUniforms.uTime.value;
     if (time !== last) {
@@ -19222,8 +19768,8 @@ __export(metal_lathe_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE69 from "three";
-var STATES13 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
+import * as THREE70 from "three";
+var STATES14 = { idle: "\xC0 l'arr\xEAt", running: "En marche" };
 var WORKS = { bar: "Une barre", gear: "Une roue dent\xE9e", none: "Rien" };
 var FIXED14 = 255;
 var SPINDLE = 0;
@@ -19231,9 +19777,9 @@ var DRIVE = 1;
 var TAIL_WHEEL = 2;
 var SPEED = Math.PI * 2 * 0.8;
 var RATIO = 1.8;
-var params62 = {
+var params63 = {
   seed: seedParam("Change la place du chariot et de la contre-pointe, l'usure de la fonte, les copeaux, l'angle de d\xE9part du mandrin."),
-  state: choiceParam("\xC9tat", STATES13, "\xC0 l'arr\xEAt, ou en marche : le mandrin, la pi\xE8ce et les poulies tournent, la courroie d\xE9file."),
+  state: choiceParam("\xC9tat", STATES14, "\xC0 l'arr\xEAt, ou en marche : le mandrin, la pi\xE8ce et les poulies tournent, la courroie d\xE9file."),
   work: choiceParam("Pi\xE8ce", WORKS, "Ce qui est serr\xE9 dans le mandrin : une barre tenue par la contre-pointe, une roue dent\xE9e, ou rien.")
 };
 var meta98 = {
@@ -19293,7 +19839,7 @@ var meta98 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre du banc ; l'axe de la broche suit x (poup\xE9e vers \u2212x), l'op\xE9rateur se tient c\xF4t\xE9 +z",
   footprint: { radius: 0.95, height: 1.25 },
   animated: ["spindle"],
-  params: params62,
+  params: params63,
   variants: [
     { id: "bar", name: "Une barre", params: {} },
     { id: "gear", name: "Une roue, en marche", params: { work: "gear", state: "running" } },
@@ -19325,11 +19871,11 @@ function create98(given = {}) {
   const axisY = 1.05, headX0 = -0.78, headX1 = -0.4;
   iron.push([withTone(buildBlock([headX1 - headX0, 0.3, 0.3], [(headX0 + headX1) / 2, bedTop + 0.15, 0]), ironTone(0.12, 0)), FIXED14]);
   iron.push([withTone(buildBlock([headX1 - headX0 + 0.02, 0.03, 0.32], [(headX0 + headX1) / 2, bedTop + 0.315, 0]), ironTone(0.2, 0.05)), FIXED14]);
-  bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.02, 0.026, 0.05, 6)).translate(-0.5, bedTop + 0.355, 0.06), 0.3), FIXED14]);
+  bronze.push([withTone(plain(new THREE70.CylinderGeometry(0.02, 0.026, 0.05, 6)).translate(-0.5, bedTop + 0.355, 0.06), 0.3), FIXED14]);
   for (const x of [headX0 + 5e-3, headX1 - 5e-3]) {
-    bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.05, 0.05, 0.02, 8)).rotateZ(Math.PI / 2).translate(x, axisY, 0), 0.2), FIXED14]);
+    bronze.push([withTone(plain(new THREE70.CylinderGeometry(0.05, 0.05, 0.02, 8)).rotateZ(Math.PI / 2).translate(x, axisY, 0), 0.2), FIXED14]);
   }
-  const spindleAt = new THREE69.Vector3(0, axisY, 0);
+  const spindleAt = new THREE70.Vector3(0, axisY, 0);
   const chuckX = headX1 + 0.01, chuckR = 0.1;
   bronze.push([withTone(buildLathe([[0.03, 0], [chuckR, 0], [chuckR, 0.07], [chuckR - 0.015, 0.09], [0.03, 0.09]], { segments: 12, facets: true }).rotateZ(-Math.PI / 2).translate(chuckX, axisY, 0), (x, y, z, nx) => nx > 0.5 ? 0.15 : 0), SPINDLE]);
   for (let k = 0; k < 3; k++) {
@@ -19342,17 +19888,17 @@ function create98(given = {}) {
   const steps = [0.13, 0.1, 0.07];
   steps.forEach((r, i) => {
     const x0 = headX0 - 0.03 - i * 0.05;
-    bronze.push([withTone(plain(new THREE69.CylinderGeometry(r, r, 0.04, 14)).rotateZ(Math.PI / 2).translate(x0 - 0.02, axisY, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.05 + i * 0.05 : 0.15), SPINDLE]);
-    bronze.push([withTone(plain(new THREE69.CylinderGeometry(r - 0.02, r - 0.02, 0.012, 14)).rotateZ(Math.PI / 2).translate(x0 - 0.046, axisY, 0), -0.6), SPINDLE]);
+    bronze.push([withTone(plain(new THREE70.CylinderGeometry(r, r, 0.04, 14)).rotateZ(Math.PI / 2).translate(x0 - 0.02, axisY, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.05 + i * 0.05 : 0.15), SPINDLE]);
+    bronze.push([withTone(plain(new THREE70.CylinderGeometry(r - 0.02, r - 0.02, 0.012, 14)).rotateZ(Math.PI / 2).translate(x0 - 0.046, axisY, 0), -0.6), SPINDLE]);
   });
   bronze.push([buildQuads([{ position: [headX0 - 0.031, axisY + 0.085, 0], size: [PX * 0.8, PX * 0.8], normal: [1, 0, 0], tone: 0.8 }]), SPINDLE]);
   const tipX = chuckX + 0.13;
   let workEnd = tipX;
   if (p.work === "bar") {
     workEnd = rng.range(0.2, 0.42);
-    bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.035, 0.035, workEnd - chuckX - 0.05, 8)).rotateZ(Math.PI / 2).translate((chuckX + 0.05 + workEnd) / 2, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.4 : -0.05), SPINDLE]);
+    bronze.push([withTone(plain(new THREE70.CylinderGeometry(0.035, 0.035, workEnd - chuckX - 0.05, 8)).rotateZ(Math.PI / 2).translate((chuckX + 0.05 + workEnd) / 2, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.4 : -0.05), SPINDLE]);
     const gx = rng.range(chuckX + 0.25, workEnd - 0.1);
-    bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.037, 0.037, 0.03, 8)).rotateZ(Math.PI / 2).translate(gx, axisY, 0), -0.55), SPINDLE]);
+    bronze.push([withTone(plain(new THREE70.CylinderGeometry(0.037, 0.037, 0.03, 8)).rotateZ(Math.PI / 2).translate(gx, axisY, 0), -0.55), SPINDLE]);
     bronze.push([buildQuads([{ position: [(chuckX + workEnd) / 2, axisY + 0.0365, 0], size: [0.06, PX * 0.5], normal: [0, 1, 0], tone: 0.9 }]), SPINDLE]);
   } else if (p.work === "gear") {
     const g = gearWheel({ teeth: 14, module: 0.022, depth: 0.05, spokes: 4 });
@@ -19372,11 +19918,11 @@ function create98(given = {}) {
   const tailX = p.work === "bar" ? workEnd + 0.14 : rng.range(0.5, 0.62);
   iron.push([withTone(buildBlock([0.24, 0.05, 0.26], [tailX, bedTop + 0.025, 0]), ironTone(0.12, 0)), FIXED14]);
   iron.push([withTone(buildBlock([0.2, axisY - bedTop - 0.02, 0.17], [tailX, bedTop + 0.05 + (axisY - bedTop - 0.05) / 2, 0], [0, 0, 0], { taper: 0.15 }), ironTone(0.1, 0.02)), FIXED14]);
-  iron.push([withTone(plain(new THREE69.CylinderGeometry(0.06, 0.06, 0.22, 10)).rotateZ(Math.PI / 2).translate(tailX + 0.01, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.15 : -0.05), FIXED14]);
+  iron.push([withTone(plain(new THREE70.CylinderGeometry(0.06, 0.06, 0.22, 10)).rotateZ(Math.PI / 2).translate(tailX + 0.01, axisY, 0), (x, y, z, nx, ny) => ny > 0.3 ? 0.15 : -0.05), FIXED14]);
   const quillEnd = p.work === "bar" ? workEnd + 0.01 : tailX - 0.22;
-  bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.03, 0.03, tailX - 0.1 - quillEnd, 8)).rotateZ(Math.PI / 2).translate((tailX - 0.1 + quillEnd) / 2, axisY, 0), 0.2), FIXED14]);
-  bronze.push([withTone(plain(new THREE69.ConeGeometry(0.03, 0.04, 6)).rotateZ(Math.PI / 2).translate(quillEnd - 0.02, axisY, 0), 0.5), FIXED14]);
-  const tailWheel = new THREE69.Vector3(tailX + 0.17, axisY, 0);
+  bronze.push([withTone(plain(new THREE70.CylinderGeometry(0.03, 0.03, tailX - 0.1 - quillEnd, 8)).rotateZ(Math.PI / 2).translate((tailX - 0.1 + quillEnd) / 2, axisY, 0), 0.2), FIXED14]);
+  bronze.push([withTone(plain(new THREE70.ConeGeometry(0.03, 0.04, 6)).rotateZ(Math.PI / 2).translate(quillEnd - 0.02, axisY, 0), 0.5), FIXED14]);
+  const tailWheel = new THREE70.Vector3(tailX + 0.17, axisY, 0);
   bronze.push([withTone(beam([tailX + 0.11, axisY, 0], [tailWheel.x, axisY, 0], PX * 0.6, PX * 0.6, Math.PI / 4), 0.1), FIXED14]);
   bronze.push([withTone(ring({ radius: 0.065, height: 0.016, thickness: 0.016, segments: 12 }).rotateZ(Math.PI / 2).translate(tailWheel.x + 8e-3, axisY, 0), 0.3), TAIL_WHEEL]);
   for (let k = 0; k < 4; k++) {
@@ -19386,28 +19932,28 @@ function create98(given = {}) {
   const knobA = 0.4;
   bronze.push([withTone(beam([tailWheel.x, axisY + Math.cos(knobA) * 0.07, Math.sin(knobA) * 0.07], [tailWheel.x + 0.06, axisY + Math.cos(knobA) * 0.07, Math.sin(knobA) * 0.07], 0.022, 0.022), -0.5), TAIL_WHEEL]);
   const beltX = headX0 - 0.03 - 0.05 - 0.02;
-  const motor = new THREE69.Vector3(beltX + 0.13, 0.2, 0);
+  const motor = new THREE70.Vector3(beltX + 0.13, 0.2, 0);
   iron.push([withTone(buildBlock([0.24, 0.05, 0.3], [motor.x, 0.025, 0]), ironTone(0, -0.15)), FIXED14]);
   for (const s of [-1, 1]) iron.push([withTone(buildBlock([0.03, 0.26, 0.24], [motor.x + s * 0.1, 0.15, 0], [0, 0, 0], { taper: 0.2 }), ironTone(0.1, 0)), FIXED14]);
   for (let k = 0; k < 5; k++) {
-    bronze.push([withTone(plain(new THREE69.CylinderGeometry(0.085, 0.085, 0.03, 12)).rotateZ(Math.PI / 2).translate(motor.x - 0.068 + k * 0.034, motor.y, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.55 : k % 2 ? 0.25 : 0.05), FIXED14]);
+    bronze.push([withTone(plain(new THREE70.CylinderGeometry(0.085, 0.085, 0.03, 12)).rotateZ(Math.PI / 2).translate(motor.x - 0.068 + k * 0.034, motor.y, 0), (x, y, z, nx) => Math.abs(nx) > 0.5 ? -0.55 : k % 2 ? 0.25 : 0.05), FIXED14]);
   }
   const driveR = 0.05;
-  const drive = new THREE69.Vector3(beltX, motor.y, 0);
+  const drive = new THREE70.Vector3(beltX, motor.y, 0);
   bronze.push([withTone(beam([beltX - 0.02, motor.y, 0], [motor.x - 0.1, motor.y, 0], PX * 0.6, PX * 0.6, Math.PI / 4), 0.1), FIXED14]);
-  bronze.push([withTone(plain(new THREE69.CylinderGeometry(driveR, driveR, 0.045, 10)).rotateZ(Math.PI / 2).translate(drive.x, drive.y, drive.z), (x, y, z, nx) => Math.abs(nx) > 0.5 ? 0 : 0.2), DRIVE]);
+  bronze.push([withTone(plain(new THREE70.CylinderGeometry(driveR, driveR, 0.045, 10)).rotateZ(Math.PI / 2).translate(drive.x, drive.y, drive.z), (x, y, z, nx) => Math.abs(nx) > 0.5 ? 0 : 0.2), DRIVE]);
   bronze.push([buildQuads([{ position: [drive.x - 0.023, drive.y + driveR * 0.55, 0], size: [PX * 0.7, PX * 0.7], normal: [-1, 0, 0], tone: 0.8 }]), DRIVE]);
-  const upper = new THREE69.Vector3(beltX, axisY, 0);
+  const upper = new THREE70.Vector3(beltX, axisY, 0);
   const lower = drive.clone();
   const beltSegments = [];
   const strand = (side) => {
     const r1 = steps[1] + 6e-3, r2 = driveR + 6e-3;
-    const a = upper.clone().add(new THREE69.Vector3(0, 0, side * r1));
-    const b = lower.clone().add(new THREE69.Vector3(0, 0, side * r2));
+    const a = upper.clone().add(new THREE70.Vector3(0, 0, side * r1));
+    const b = lower.clone().add(new THREE70.Vector3(0, 0, side * r2));
     const n = 10;
     for (let i = 0; i < n; i++) {
       const q0 = a.clone().lerp(b, i / n), q1 = a.clone().lerp(b, (i + 1) / n);
-      const g = beam(q0, q1, 0.035, 0.012, 0, new THREE69.Vector3(1, 0, 0));
+      const g = beam(q0, q1, 0.035, 0.012, 0, new THREE70.Vector3(1, 0, 0));
       leather.push(g);
       beltSegments.push({ geometry: g, order: side > 0 ? i : n - 1 - i });
     }
@@ -19418,15 +19964,15 @@ function create98(given = {}) {
     const n = 6;
     for (let i = 0; i < n; i++) {
       const t0 = a0 + (a1 - a0) * i / n, t1 = a0 + (a1 - a0) * (i + 1) / n;
-      const q0 = new THREE69.Vector3(c.x, c.y + Math.sin(t0) * r, c.z + Math.cos(t0) * r);
-      const q1 = new THREE69.Vector3(c.x, c.y + Math.sin(t1) * r, c.z + Math.cos(t1) * r);
-      const g = beam(q0, q1, 0.035, 0.012, 0, new THREE69.Vector3(1, 0, 0));
+      const q0 = new THREE70.Vector3(c.x, c.y + Math.sin(t0) * r, c.z + Math.cos(t0) * r);
+      const q1 = new THREE70.Vector3(c.x, c.y + Math.sin(t1) * r, c.z + Math.cos(t1) * r);
+      const g = beam(q0, q1, 0.035, 0.012, 0, new THREE70.Vector3(1, 0, 0));
       leather.push(g);
       beltSegments.push({ geometry: g, order: i });
     }
   };
   arc(upper, steps[1] + 6e-3, 0, Math.PI);
-  arc(new THREE69.Vector3(lower.x, lower.y, lower.z), driveR + 6e-3, Math.PI, Math.PI * 2);
+  arc(new THREE70.Vector3(lower.x, lower.y, lower.z), driveR + 6e-3, Math.PI, Math.PI * 2);
   const chips = [];
   for (let i = 0; i < rng.int(10, 18); i++) {
     const inTray = rng.chance(0.7);
@@ -19436,15 +19982,15 @@ function create98(given = {}) {
   }
   bronze.push([buildQuads(chips), FIXED14]);
   const sorted = (list) => [...list.filter(([, k]) => k === FIXED14), ...list.filter(([, k]) => k !== FIXED14)];
-  const group = new THREE69.Group();
+  const group = new THREE70.Group();
   group.name = meta98.name;
-  const ironMesh = new THREE69.Mesh(mergeParts(iron).geometry, metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.05, seed: p.seed % 97 }));
+  const ironMesh = new THREE70.Mesh(mergeParts(iron).geometry, metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.05, seed: p.seed % 97 }));
   ironMesh.name = "iron";
   const bronzeMerged = mergeParts(sorted(bronze));
-  const bronzeMesh = new THREE69.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
+  const bronzeMesh = new THREE70.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 31, tone: true }));
   bronzeMesh.name = "bronze";
   const beltGeometry = mergeParts(leather.map((g) => [withTone(g, 0), FIXED14])).geometry;
-  const beltMesh = new THREE69.Mesh(beltGeometry, createToonMaterial({ ramp: ["#120c08", "#2b1d14", "#4a3424", "#6e4f36"], ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, id: 32 }));
+  const beltMesh = new THREE70.Mesh(beltGeometry, createToonMaterial({ ramp: ["#120c08", "#2b1d14", "#4a3424", "#6e4f36"], ink: FABRICS.tarredLeather.ink, steps: [0.3, 0.55, 0.8], tone: true, id: 32 }));
   beltMesh.name = "belt";
   for (const mesh of [ironMesh, bronzeMesh, beltMesh]) {
     mesh.castShadow = true;
@@ -19461,13 +20007,13 @@ function create98(given = {}) {
       offset += s.geometry.attributes.position.count;
     }
   }
-  const tmp = new THREE69.Matrix4();
+  const tmp = new THREE70.Matrix4();
   const turnX = (m, c, a) => m.makeTranslation(c.x, c.y, c.z).multiply(tmp.makeRotationX(a)).multiply(tmp.makeTranslation(-c.x, -c.y, -c.z));
   const lathe = {
     running: p.state === "running",
     angle: rng.range(0, Math.PI * 2),
     /** Où se tient l'opérateur (repère de l'asset), face au chariot. */
-    operator: new THREE69.Vector3(carriageX - 0.1, 0, 0.75),
+    operator: new THREE70.Vector3(carriageX - 0.1, 0, 0.75),
     setRunning(on) {
       lathe.running = !!on;
     }
@@ -19514,14 +20060,14 @@ __export(oil_drum_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE70 from "three";
+import * as THREE71 from "three";
 var CONTENTS3 = { oil: "Huile (coulures noires)", electrolyte: "\xC9lectrolyte (vert-de-gris, bandeau rouge)" };
 var POSES5 = { standing: "Debout", lying: "Couch\xE9 sur cales, robinet et bac", pallet: "Trois f\xFBts sur une palette" };
 var SKINS = {
   oil: { ramp: ["#1c1d26", "#2f323d", "#4a4e5a", "#727782"], ink: "#101118", steps: [0.3, 0.52, 0.76] },
   electrolyte: { ramp: ["#8e2219", "#17251f", "#2a463e", "#466c60", "#8fb3a0"], ink: "#0c1411", steps: [0.03, 0.3, 0.52, 0.8] }
 };
-var params63 = {
+var params64 = {
   seed: seedParam("Change les bosses, les coulures, le ton de la t\xF4le et le tour du f\xFBt (place de la bonde et de la plaque)."),
   content: choiceParam("Contenu", CONTENTS3, "Huile (t\xF4le grise, coulures noires) ou \xE9lectrolyte (t\xF4le vert-de-gris, cro\xFBtes p\xE2les, bandeau rouge)."),
   pose: choiceParam("Pose", POSES5, "Un f\xFBt debout, un f\xFBt couch\xE9 sur cales avec robinet et bac d'\xE9gouttage, ou trois f\xFBts sur une palette.")
@@ -19582,7 +20128,7 @@ var meta99 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre du f\xFBt (ou de la palette) ; couch\xE9, l'axe suit x et le robinet regarde +x",
   footprint: { radius: 0.8, height: 0.96 },
   animated: [],
-  params: params63,
+  params: params64,
   variants: [
     { id: "oil", name: "Huile, debout", params: {} },
     { id: "electrolyte", name: "\xC9lectrolyte, debout", params: { content: "electrolyte" } },
@@ -19596,7 +20142,7 @@ var BAND5 = 1 / 16;
 var lit4 = (t = 0) => (x, y, z, nx, ny) => t + (ny > 0.5 ? 0.14 : ny < -0.5 ? -0.3 : 0);
 function drum(rng, content, skin, copper, { spin = 0, tap = false } = {}) {
   const parts = { skin: [], copper: [] };
-  const body = plain(new THREE70.CylinderGeometry(RADIUS, RADIUS, HEIGHT2, 16, 8, true));
+  const body = plain(new THREE71.CylinderGeometry(RADIUS, RADIUS, HEIGHT2, 16, 8, true));
   body.translate(0, HEIGHT2 / 2, 0);
   const dents = Array.from({ length: rng.int(0, 3) }, () => ({ a: rng.range(0, Math.PI * 2), y: rng.range(0.15, 0.65), depth: rng.range(0.012, 0.03) }));
   const pos = body.attributes.position;
@@ -19614,16 +20160,16 @@ function drum(rng, content, skin, copper, { spin = 0, tap = false } = {}) {
   body.computeVertexNormals();
   const t0 = rng.range(-0.07, 0.07);
   parts.skin.push(withTone(body, (x, y) => t0 + 0.06 + (y > HEIGHT2 - 0.12 ? -0.06 : 0)));
-  parts.skin.push(withTone(plain(new THREE70.CylinderGeometry(RADIUS - 0.012, RADIUS - 0.012, 0.012, 16)).translate(0, HEIGHT2 - 0.03, 0), t0 + 0.12));
-  parts.skin.push(withTone(plain(new THREE70.CylinderGeometry(RADIUS, RADIUS, 0.01, 16)).translate(0, 5e-3, 0), -0.3));
+  parts.skin.push(withTone(plain(new THREE71.CylinderGeometry(RADIUS - 0.012, RADIUS - 0.012, 0.012, 16)).translate(0, HEIGHT2 - 0.03, 0), t0 + 0.12));
+  parts.skin.push(withTone(plain(new THREE71.CylinderGeometry(RADIUS, RADIUS, 0.01, 16)).translate(0, 5e-3, 0), -0.3));
   for (const [y, h] of [[HEIGHT2 - BAND5 / 2, BAND5], [HEIGHT2 * 0.33, BAND5 * 0.8], [HEIGHT2 * 0.67, BAND5 * 0.8]]) {
     parts.copper.push(withTone(ring({ radius: RADIUS - 4e-3, thickness: 0.016, height: h, y: y - h / 2, segments: 16 }), (x, yy, z, nx, ny) => ny > 0.5 ? 0.15 : ny < -0.5 ? -0.3 : -0.05));
   }
   parts.copper.push(withTone(ring({ radius: RADIUS - 4e-3, thickness: 0.012, height: 0.03, y: 0, segments: 16 }), -0.25));
   const lid = HEIGHT2 - 0.024;
-  parts.copper.push(withTone(plain(new THREE70.CylinderGeometry(0.038, 0.04, 0.03, 8)).translate(0, lid + 0.015, 0.14), lit4(0.15)));
+  parts.copper.push(withTone(plain(new THREE71.CylinderGeometry(0.038, 0.04, 0.03, 8)).translate(0, lid + 0.015, 0.14), lit4(0.15)));
   parts.copper.push(withTone(buildBlock([0.02, 0.012, 0.05], [0, lid + 0.034, 0.14]), lit4(0)));
-  parts.copper.push(withTone(plain(new THREE70.CylinderGeometry(0.02, 0.02, 0.022, 6)).translate(-0.06, lid + 0.011, -0.14), lit4(0.1)));
+  parts.copper.push(withTone(plain(new THREE71.CylinderGeometry(0.02, 0.02, 0.022, 6)).translate(-0.06, lid + 0.011, -0.14), lit4(0.1)));
   const plateY = HEIGHT2 * 0.5;
   parts.copper.push(withTone(buildBlock([0.17, 0.11, 8e-3], [0, plateY, RADIUS + 4e-3]), 0.4));
   for (const [x, y] of [[-0.07, 0.04], [0.07, 0.04], [-0.07, -0.04], [0.07, -0.04]]) parts.copper.push(withTone(buildBlock([0.012, 0.012, 6e-3], [x, plateY + y, RADIUS + 0.011]), -0.4));
@@ -19645,16 +20191,16 @@ function drum(rng, content, skin, copper, { spin = 0, tap = false } = {}) {
     parts.skin.push(withTone(top, streakTone));
   }
   if (content === "electrolyte") {
-    const band = plain(new THREE70.CylinderGeometry(RADIUS + 4e-3, RADIUS + 4e-3, 0.07, 16, 1, true, 0.55, Math.PI * 2 - 1.1));
+    const band = plain(new THREE71.CylinderGeometry(RADIUS + 4e-3, RADIUS + 4e-3, 0.07, 16, 1, true, 0.55, Math.PI * 2 - 1.1));
     band.translate(0, HEIGHT2 * 0.5 + 0, 0);
     parts.skin.push(withTone(band, -3));
   }
   if (tap) {
-    parts.copper.push(withTone(plain(new THREE70.CylinderGeometry(0.018, 0.018, 0.07, 6)).translate(0.17, HEIGHT2 + 0.025, 0), lit4(0.2)));
+    parts.copper.push(withTone(plain(new THREE71.CylinderGeometry(0.018, 0.018, 0.07, 6)).translate(0.17, HEIGHT2 + 0.025, 0), lit4(0.2)));
     parts.copper.push(withTone(buildBlock([0.07, 0.03, 0.03], [0.2, HEIGHT2 + 0.06, 0]), lit4(0.2)));
     parts.copper.push(withTone(buildBlock([0.014, 0.014, 0.09], [0.17, HEIGHT2 + 0.075, 0]), lit4(0.35)));
   }
-  const m = new THREE70.Matrix4().makeRotationY(spin);
+  const m = new THREE71.Matrix4().makeRotationY(spin);
   for (const g of parts.skin) skin.push(g.applyMatrix4(m));
   for (const g of parts.copper) copper.push(g.applyMatrix4(m));
 }
@@ -19663,13 +20209,13 @@ function create99(given = {}) {
   const rng = createRng(p.seed * 3313 + 97);
   const skin = [], copper = [], wood = [];
   const drums = [];
-  const group = new THREE70.Group();
+  const group = new THREE71.Group();
   group.name = meta99.name;
   const place = (list, m) => list.map((g) => g.applyMatrix4(m));
   if (p.pose === "lying") {
     const s = [], c = [];
     drum(rng, p.content, s, c, { tap: true });
-    const m = new THREE70.Matrix4().makeTranslation(-HEIGHT2 / 2, RADIUS + 0.06, 0).multiply(new THREE70.Matrix4().makeRotationZ(-Math.PI / 2)).multiply(new THREE70.Matrix4().makeRotationY(rng.range(-0.15, 0.15)));
+    const m = new THREE71.Matrix4().makeTranslation(-HEIGHT2 / 2, RADIUS + 0.06, 0).multiply(new THREE71.Matrix4().makeRotationZ(-Math.PI / 2)).multiply(new THREE71.Matrix4().makeRotationY(rng.range(-0.15, 0.15)));
     skin.push(...place(s, m));
     copper.push(...place(c, m));
     for (const x of [-0.24, 0.24]) {
@@ -19682,8 +20228,8 @@ function create99(given = {}) {
       copper.push(withTone(buildBlock([w, 0.07, d], [tapX + 0.02 + dx, 0.035, dz]), lit4(-0.05)));
     }
     skin.push(withTone(buildBlock([0.2, 4e-3, 0.24], [tapX + 0.02, 0.052, 0]), p.content === "oil" ? -0.95 : -0.55));
-    drums.push({ center: new THREE70.Vector3(0, RADIUS + 0.06, 0), axis: new THREE70.Vector3(1, 0, 0) });
-    group.userData.tap = new THREE70.Vector3(tapX, RADIUS + 0.06 - 0.2, 0);
+    drums.push({ center: new THREE71.Vector3(0, RADIUS + 0.06, 0), axis: new THREE71.Vector3(1, 0, 0) });
+    group.userData.tap = new THREE71.Vector3(tapX, RADIUS + 0.06 - 0.2, 0);
   } else if (p.pose === "pallet") {
     for (const z of [-0.42, 0, 0.42]) wood.push(withTone(buildBlock([1.2, 0.09, 0.1], [0, 0.045, z]), lit4(-0.15)));
     for (let i = 0; i < 7; i++) wood.push(withTone(buildBlock([0.14, 0.025, 1], [-0.54 + i * 0.18, 0.1025, 0]), lit4((i % 2 ? 0.08 : -0.06) + rng.range(-0.05, 0.05))));
@@ -19692,14 +20238,14 @@ function create99(given = {}) {
     for (const [x, z] of spots) {
       const s = [], c = [];
       drum(rng, p.content, s, c, { spin: rng.range(-0.7, 0.7) });
-      const m = new THREE70.Matrix4().makeTranslation(x, top, z);
+      const m = new THREE71.Matrix4().makeTranslation(x, top, z);
       skin.push(...place(s, m));
       copper.push(...place(c, m));
-      drums.push({ center: new THREE70.Vector3(x, top, z), axis: new THREE70.Vector3(0, 1, 0) });
+      drums.push({ center: new THREE71.Vector3(x, top, z), axis: new THREE71.Vector3(0, 1, 0) });
     }
   } else {
     drum(rng, p.content, skin, copper, { spin: rng.range(-0.6, 0.6) });
-    drums.push({ center: new THREE70.Vector3(), axis: new THREE70.Vector3(0, 1, 0) });
+    drums.push({ center: new THREE71.Vector3(), axis: new THREE71.Vector3(0, 1, 0) });
   }
   const look = SKINS[p.content];
   const meshes = [
@@ -19712,7 +20258,7 @@ function create99(given = {}) {
       material.dispose();
       continue;
     }
-    const mesh = new THREE70.Mesh(mergeToned(list), material);
+    const mesh = new THREE71.Mesh(mergeToned(list), material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -19732,12 +20278,12 @@ __export(anvil_exports, {
   setWind: () => setWind,
   tick: () => tick
 });
-import * as THREE71 from "three";
+import * as THREE72 from "three";
 var KINDS9 = {
   stump: "Enclume sur souche (Atelier)",
   "test-block": "Bloc d'essai (salle 4, capteurs)"
 };
-var params64 = {
+var params65 = {
   seed: seedParam("Change l'orientation de l'enclume, la souche (hauteur, cernes, fente), les \xE9caillures, le marteau ; pour le bloc, les marques de coups et le bouquet de c\xE2bles."),
   kind: choiceParam("Mod\xE8le", KINDS9, "Enclume de forge sur sa souche, ou bloc d'enclume d'essai sur dalle, bard\xE9 de capteurs (salle 4).")
 };
@@ -19800,7 +20346,7 @@ var meta100 = {
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol, au centre de la souche (ou de la dalle) ; le bec de l'enclume pointe vers +x avant la rotation de la graine",
   footprint: { radius: 1.05, height: 1.05 },
   animated: [],
-  params: params64,
+  params: params65,
   variants: [
     { id: "stump", name: "Sur souche", params: {} },
     { id: "test-block", name: "Bloc d'essai", params: { kind: "test-block" } }
@@ -19809,7 +20355,7 @@ var meta100 = {
 function create100(given = {}) {
   const p = resolveParams(meta100.params, given);
   const rng = createRng(p.seed * 7919 + 449);
-  const group = new THREE71.Group();
+  const group = new THREE72.Group();
   group.name = meta100.name;
   if (p.kind === "test-block") buildTestBlock(group, rng, p);
   else buildStump(group, rng, p);
@@ -19861,20 +20407,20 @@ function buildStump(group, rng, p) {
   for (const y of [0.1, H2 - 0.08]) iron.push(withTone(ring({ radius: R3 + 6e-3 + (y < 0.2 ? 0.012 : 0), height: 0.04, y, thickness: 0.016, segments: sides }), (x, yy, z, nx, ny) => ny > 0.5 ? 0.2 : 0.02));
   const body = anvilBody(rng);
   const yaw = rng.range(-0.35, 0.35);
-  const m = new THREE71.Matrix4().makeRotationY(yaw).setPosition(0, H2, 0);
+  const m = new THREE72.Matrix4().makeRotationY(yaw).setPosition(0, H2, 0);
   for (const g of body.parts) iron.push(g.applyMatrix4(m));
-  group.userData.strike = new THREE71.Vector3(-0.05, H2 + body.top, 0).applyMatrix4(new THREE71.Matrix4().makeRotationY(yaw));
+  group.userData.strike = new THREE72.Vector3(-0.05, H2 + body.top, 0).applyMatrix4(new THREE72.Matrix4().makeRotationY(yaw));
   group.userData.surface = { y: H2 + body.top, size: [0.5, 0.14] };
   if (rng.chance(0.7)) {
     const a = rng.range(0, Math.PI * 2);
-    const foot = new THREE71.Vector3(Math.cos(a) * (R3 + 0.22), 0, Math.sin(a) * (R3 + 0.22));
-    const lean = new THREE71.Vector3(Math.cos(a) * (R3 + 0.02), H2 - 0.08, Math.sin(a) * (R3 + 0.02));
-    wood.push(withTone(beam(foot.clone().add(new THREE71.Vector3(0, 0.06, 0)), lean, 0.035, 0.03), 0.45));
+    const foot = new THREE72.Vector3(Math.cos(a) * (R3 + 0.22), 0, Math.sin(a) * (R3 + 0.22));
+    const lean = new THREE72.Vector3(Math.cos(a) * (R3 + 0.02), H2 - 0.08, Math.sin(a) * (R3 + 0.02));
+    wood.push(withTone(beam(foot.clone().add(new THREE72.Vector3(0, 0.06, 0)), lean, 0.035, 0.03), 0.45));
     const head = buildBlock([0.15, 0.06, 0.06], [0, 0, 0]);
-    head.applyMatrix4(new THREE71.Matrix4().makeRotationY(-a + Math.PI / 2).setPosition(foot.x, 0.04, foot.z));
+    head.applyMatrix4(new THREE72.Matrix4().makeRotationY(-a + Math.PI / 2).setPosition(foot.x, 0.04, foot.z));
     iron.push(withTone(head, (x, y, z, nx, ny) => ny > 0.5 ? 0.25 : -0.1));
   }
-  const woodMesh = new THREE71.Mesh(mergeToned(wood), createToonMaterial({
+  const woodMesh = new THREE72.Mesh(mergeToned(wood), createToonMaterial({
     ramp: ["#2a1a17", "#4a2f24", "#71492f", "#9a6a42"],
     ink: WOODS.walnut.ink,
     steps: [0.28, 0.5, 0.76],
@@ -19886,7 +20432,7 @@ function buildStump(group, rng, p) {
     id: 20
   }));
   woodMesh.name = "stump";
-  const ironMesh = new THREE71.Mesh(mergeToned(iron), metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.04, seed: p.seed % 97 }));
+  const ironMesh = new THREE72.Mesh(mergeToned(iron), metalMaterial(METALS.castIron, { id: 30, tone: true, grain: 0.04, seed: p.seed % 97 }));
   ironMesh.name = "anvil";
   for (const mesh of [woodMesh, ironMesh]) {
     mesh.castShadow = true;
@@ -19920,40 +20466,40 @@ function buildTestBlock(group, rng, p) {
   const sensors = [];
   for (let side = 0; side < 4; side++) {
     const a = side * Math.PI / 2;
-    const n = new THREE71.Vector3(Math.sin(a), 0, Math.cos(a));
-    const t = new THREE71.Vector3(Math.cos(a), 0, -Math.sin(a));
+    const n = new THREE72.Vector3(Math.sin(a), 0, Math.cos(a));
+    const t = new THREE72.Vector3(Math.cos(a), 0, -Math.sin(a));
     for (const u of [-0.15, 0.15]) {
-      const c = new THREE71.Vector3().addScaledVector(t, u).addScaledVector(n, B / 2).setY(SH + BH * (side % 2 ? 0.58 : 0.42));
+      const c = new THREE72.Vector3().addScaledVector(t, u).addScaledVector(n, B / 2).setY(SH + BH * (side % 2 ? 0.58 : 0.42));
       sensors.push({ c, n });
       steel.push(withTone(beam(c, c.clone().addScaledVector(n, 0.025), 0.07, 0.07), -0.35));
       quartz.push(withTone(beam(c.clone().addScaledVector(n, 0.02), c.clone().addScaledVector(n, 0.05), 0.05, 0.05), 0.9));
     }
   }
-  const out = rng.chance(0.5) ? new THREE71.Vector3(-1, 0, 0) : new THREE71.Vector3(0, 0, 1);
-  const knot = out.clone().multiplyScalar(S / 2 - 0.12).add(new THREE71.Vector3(out.z ? 0.3 : 0, SH + 0.03, out.x ? -0.3 : 0));
+  const out = rng.chance(0.5) ? new THREE72.Vector3(-1, 0, 0) : new THREE72.Vector3(0, 0, 1);
+  const knot = out.clone().multiplyScalar(S / 2 - 0.12).add(new THREE72.Vector3(out.z ? 0.3 : 0, SH + 0.03, out.x ? -0.3 : 0));
   const exit = knot.clone().addScaledVector(out, 0.16).setY(SH - 0.02);
   const floor = exit.clone().addScaledVector(out, 0.18).setY(0.02);
   sensors.forEach(({ c, n }, i) => {
     const tip = c.clone().addScaledVector(n, 0.05);
     const down = tip.clone().addScaledVector(n, 0.06).setY(SH + 0.02);
     const spread = (i - 3.5) * 0.012;
-    const k = knot.clone().add(new THREE71.Vector3(out.z ? spread : 0, 0, out.x ? spread : 0));
+    const k = knot.clone().add(new THREE72.Vector3(out.z ? spread : 0, 0, out.x ? spread : 0));
     quartz.push(withTone(cable([tip, tip.clone().addScaledVector(n, 0.05).setY(tip.y - 0.05), down, down.clone().lerp(k, 0.5), k], { radius: 0.012, sides: 3 }), -0.95));
   });
   quartz.push(withTone(cable([knot, exit, floor, floor.clone().addScaledVector(out, 0.12)], { radius: 0.035, sides: 5 }), -0.85));
   steel.push(withTone(ring({ radius: 0.036, height: 0.05, thickness: 0.012, segments: 6 }).translate(knot.x, knot.y - 0.025, knot.z), 0.1));
-  const stoneMesh = new THREE71.Mesh(mergeToned(stone), stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 }));
+  const stoneMesh = new THREE72.Mesh(mergeToned(stone), stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 }));
   stoneMesh.name = "slab";
-  const steelMesh = new THREE71.Mesh(mergeToned(steel), metalMaterial(METALS.iron, { id: 30, tone: true, grain: 0.03, seed: p.seed % 97 }));
+  const steelMesh = new THREE72.Mesh(mergeToned(steel), metalMaterial(METALS.iron, { id: 30, tone: true, grain: 0.03, seed: p.seed % 97 }));
   steelMesh.name = "block";
-  const quartzMesh = new THREE71.Mesh(mergeToned(quartz), createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.78], tone: true, crease: true, id: 31 }));
+  const quartzMesh = new THREE72.Mesh(mergeToned(quartz), createToonMaterial({ ramp: GLASSES.clear.ramp, ink: GLASSES.clear.ink, steps: [0.25, 0.5, 0.78], tone: true, crease: true, id: 31 }));
   quartzMesh.name = "sensors";
   for (const mesh of [stoneMesh, steelMesh, quartzMesh]) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  group.userData.strike = new THREE71.Vector3(0, top, 0);
+  group.userData.strike = new THREE72.Vector3(0, top, 0);
   group.userData.surface = { y: top, size: [B, B] };
   group.userData.sensors = sensors.map(({ c, n }) => c.clone().addScaledVector(n, 0.05));
 }
@@ -19973,11 +20519,11 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject: cutO
   const rng = createRng(seed * 4241 + 919);
   const r = ATELIER;
   const kit = new InteriorKit();
-  const group = new THREE72.Group();
+  const group = new THREE73.Group();
   group.name = "Atelier";
   const objects = [];
   const asleep = state === "asleep";
-  const turnY = new THREE72.Vector3(0, 1, 0);
+  const turnY = new THREE73.Vector3(0, 1, 0);
   const addBox = (x, z, rotY, [w, d, oz = 0], active = null) => {
     const c = Math.cos(rotY), s = Math.sin(rotY);
     const swap = Math.abs(s) > 0.5;
@@ -19988,7 +20534,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject: cutO
     if (box3) addBox(x, z, rotY, box3);
     return index;
   };
-  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE72.Vector3(x, y, z));
+  const worldPoint = (local, x, z, rotY, y = 0) => local.clone().applyAxisAngle(turnY, rotY).add(new THREE73.Vector3(x, y, z));
   const light = (position, color, radius, strength, dust = 4) => sources.push({ position, color, radius, strength, dust });
   const SMALL = { castShadow: false };
   const SLAB = { castShadow: false };
@@ -20053,7 +20599,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject: cutO
   const FURNACE = { x: 18, z: -10.6 };
   const furnace = kit.model("furnace", coil_furnace_exports, { seed: seed + 941, state: asleep ? "standby" : "full" }, { castShadow: true });
   put("furnace", FURNACE.x, FURNACE.z, 0, [1.5, 1.5]);
-  const mouth = worldPoint(furnace.userData.lightPoint ?? new THREE72.Vector3(0, 0.6, 0.8), FURNACE.x, FURNACE.z, 0);
+  const mouth = worldPoint(furnace.userData.lightPoint ?? new THREE73.Vector3(0, 0.6, 0.8), FURNACE.x, FURNACE.z, 0);
   light(mouth, FORGE_GLOW.light, asleep ? 1.8 : 3.8, asleep ? 0.5 : 0.85, asleep ? 2 : 8);
   kit.model("anvil", anvil_exports, { seed: seed + 942, kind: "stump" }, SMALL);
   put("anvil", 18.3, -8.7, 0.35, [0.9, 0.7]);
@@ -20098,7 +20644,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject: cutO
   const top = bench.userData.surface?.y ?? 0.92;
   const lamp = kit.model("bench-lamp", articulated_lamp_exports, { seed: seed + 972, kind: "workshop", mount: "clamp", state: asleep ? "off" : "lit" }, { castShadow: false });
   put("bench-lamp", BENCH.x + 1, BENCH.z - 0.43, Math.PI, null, top);
-  if (!asleep) light(worldPoint(lamp.userData.lightPoint ?? new THREE72.Vector3(0, 0.6, 0.3), BENCH.x + 1, BENCH.z - 0.43, Math.PI, top).add(new THREE72.Vector3(0, -0.35, 0)), AMBER4, 2.6, 0.6, 3);
+  if (!asleep) light(worldPoint(lamp.userData.lightPoint ?? new THREE73.Vector3(0, 0.6, 0.3), BENCH.x + 1, BENCH.z - 0.43, Math.PI, top).add(new THREE73.Vector3(0, -0.35, 0)), AMBER4, 2.6, 0.6, 3);
   kit.model("stool", bronze_stool_exports, { seed: seed + 974, model: "workshop" }, SMALL);
   put("stool", BENCH.x + 1.6, BENCH.z + 0.3, rng.range(0, 1), [0.45, 0.45]);
   counts.furniture += 3;
@@ -20109,7 +20655,7 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject: cutO
   put("prints", east, -7, -HALF_PI3, [2, 0.55, 0.27]);
   const table = kit.model("light-table", light_table_exports, { seed: seed + 983, state: asleep ? "off" : "on", tilt: 12 }, SMALL);
   put("light-table", east - 0.55, -4.9, -HALF_PI3, [1.5, 1]);
-  if (!asleep) light(worldPoint(table.userData.lightPoint ?? new THREE72.Vector3(0, 1, 0), east - 0.55, -4.9, -HALF_PI3), GLOWS.amber.ramp[3], 2, 0.45, 2);
+  if (!asleep) light(worldPoint(table.userData.lightPoint ?? new THREE73.Vector3(0, 1, 0), east - 0.55, -4.9, -HALF_PI3), GLOWS.amber.ramp[3], 2, 0.45, 2);
   kit.model("watchmaker", workbench_exports, { seed: seed + 984, kind: "watchmaker" }, SMALL);
   put("watchmaker", east - 0.4, -3.05, -HALF_PI3, [1.2, 0.75]);
   put("stool", east - 1.3, -3, HALF_PI3 + rng.range(-0.3, 0.3), [0.45, 0.45]);
@@ -20129,8 +20675,8 @@ function buildAtelier({ seed, state, colliders, sources, counts, cutObject: cutO
   for (const [x, z] of [[18, -7], [24, -5]]) {
     put("lamp", x, z, 0);
     hooks.add(`${x},${z}`);
-    const p = hanging.userData.lightPoint ?? new THREE72.Vector3(0, 3.2, 0);
-    if (!asleep) light(new THREE72.Vector3(x + p.x, p.y - 0.8, z + p.z), AMBER4, 4.4, 0.6, 6);
+    const p = hanging.userData.lightPoint ?? new THREE73.Vector3(0, 3.2, 0);
+    if (!asleep) light(new THREE73.Vector3(x + p.x, p.y - 0.8, z + p.z), AMBER4, 4.4, 0.6, 6);
     counts.lamps += 1;
   }
   kit.build();
@@ -20224,9 +20770,9 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
   const R3 = ROOMS, rooms = [{ id, ...R3[id] }], vestibule = id === "vestibule";
   const rng = createRng(seed * 7919 + 501);
   const kit = new InteriorKit();
-  const group = new THREE73.Group();
+  const group = new THREE74.Group();
   const objects = [];
-  const reveal = { value: new THREE73.Vector4(DESK.x, 1.1, DESK.z, state === "awake" ? WAVE_REACH : 0) };
+  const reveal = { value: new THREE74.Vector4(DESK.x, 1.1, DESK.z, state === "awake" ? WAVE_REACH : 0) };
   const GLYPH_OFF = GLOWS.amber.ramp[0];
   const GROOVE_OFF = STONES.blackBasalt.ink;
   const GROOVE_ON = "#7c3a16";
@@ -20434,7 +20980,7 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
   if (vestibule) {
     kit.model("hand-lamp", hand_lamp_exports, { seed: seed + 44, pose: "standing", state: "lit" }, SLAB);
     put("hand-lamp", 1.85, 7, -0.6);
-    sources.push({ position: new THREE73.Vector3(1.85, 0.55, 7), color: AMBER5, radius: 2.6, strength: 0.75, dust: 6 });
+    sources.push({ position: new THREE74.Vector3(1.85, 0.55, 7), color: AMBER5, radius: 2.6, strength: 0.75, dust: 6 });
     counts.furniture += 1;
     kit.build();
     group.add(kit.group);
@@ -20510,7 +21056,7 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
   };
   const lamps = [];
   const hooks = /* @__PURE__ */ new Set();
-  const _v = new THREE73.Vector3();
+  const _v = new THREE74.Vector3();
   const lamp = (kind, x, z, turn, lit5) => {
     const spec = lampModels[kind];
     const onKey = `lamp-${kind}-on`;
@@ -20520,9 +21066,9 @@ function buildEntrance({ id, seed, state, colliders, counts, sources, sequence, 
     const on = kit.place(onKey, x, z, turn);
     const off = kit.place(offKey, x, z, turn);
     if (kind === "hanging") hooks.add(`${x},${z}`);
-    _v.copy(proto.userData.lightPoint ?? new THREE73.Vector3(0, 2.5, 0)).applyAxisAngle(new THREE73.Vector3(0, 1, 0), turn);
+    _v.copy(proto.userData.lightPoint ?? new THREE74.Vector3(0, 2.5, 0)).applyAxisAngle(new THREE74.Vector3(0, 1, 0), turn);
     const source = {
-      position: new THREE73.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z),
+      position: new THREE74.Vector3(x + _v.x, _v.y - spec.drop, z + _v.z),
       color: AMBER5,
       radius: spec.radius,
       strength: 0.62,
@@ -20639,7 +21185,7 @@ function prepareZone(root, id) {
   root.updateWorldMatrix(true, true);
   function register(obj) {
     if (obj.userData.door) {
-      const pos = obj.getWorldPosition(new THREE73.Vector3());
+      const pos = obj.getWorldPosition(new THREE74.Vector3());
       const edge = passages.find(([a, b, p]) => (id === a || id === b) && Math.hypot(p.x - pos.x, p.z - pos.z) < 0.2);
       if (edge) doors.set(edge[0] === id ? edge[1] : edge[0], { object: obj, door: obj.userData.door, point: edge[2] });
       return;
@@ -20741,9 +21287,9 @@ function buildZone(context) {
   };
 }
 function createAncientComplex({ seed = 1, state = "check", diorama = false } = {}) {
-  seed = THREE73.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
+  seed = THREE74.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
   if (!(state in SAS_STATES)) state = "check";
-  const group = new THREE73.Group();
+  const group = new THREE74.Group();
   const bounds2 = { minX: -16, maxX: 55, minZ: -122, maxZ: 11 };
   const story = createStudySequence();
   const sequence = {
@@ -20752,13 +21298,13 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     lever: 0,
     radius: state === "awake" ? WAVE_REACH : 0
   };
-  const first = new THREE73.Vector3(0, 0, 4.2);
+  const first = new THREE74.Vector3(0, 0, 4.2);
   const last = first.clone();
-  const focus = new THREE73.Vector3();
+  const focus = new THREE74.Vector3();
   let current, time = 0, thirdPerson = false, daylight = null;
   if (!diorama) {
-    daylight = createDaylight({ azimuth: THREE73.MathUtils.degToRad(160), elevation: THREE73.MathUtils.degToRad(62) });
-    daylight.setSun(THREE73.MathUtils.degToRad(160), THREE73.MathUtils.degToRad(62));
+    daylight = createDaylight({ azimuth: THREE74.MathUtils.degToRad(160), elevation: THREE74.MathUtils.degToRad(62) });
+    daylight.setSun(THREE74.MathUtils.degToRad(160), THREE74.MathUtils.degToRad(62));
     group.add(daylight.light, daylight.light.target);
   }
   const unlocked = () => sequence.phase === "done";
@@ -20894,7 +21440,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
         dust?.refresh();
       }
     });
-    const root = new THREE73.Group();
+    const root = new THREE74.Group();
     root.name = id;
     root.add(part.group, part.ceiling);
     group.add(root);
@@ -20954,7 +21500,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     const near = distance(t.gate) < 2.65;
     if (near && t.progress === 1 || dt <= 0) return;
     const duration = t.gate.door.duration ?? 1.6;
-    t.progress = THREE73.MathUtils.clamp(t.progress + (near ? dt : -dt * 1.35) / duration, 0, 1);
+    t.progress = THREE74.MathUtils.clamp(t.progress + (near ? dt : -dt * 1.35) / duration, 0, 1);
     if (!neighbor && t.progress >= 0.08) {
       neighbor = mount(t.to);
       story.restore(t.to);
@@ -20966,7 +21512,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     t.gate.door.setOpen(t.progress);
     if (neighbor) {
       t.reverse.door.setOpen(t.progress);
-      neighbor.coverage.value = THREE73.MathUtils.smoothstep(t.progress, 0.08, 0.24);
+      neighbor.coverage.value = THREE74.MathUtils.smoothstep(t.progress, 0.08, 0.24);
       if (neighbor.dust) neighbor.dust.mesh.visible = t.progress > 0.22;
     }
     if (t.progress === 0) {
@@ -20990,7 +21536,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     spawn: first,
     spawnHeading: Math.PI,
     interior: true,
-    center: new THREE73.Vector3(0, 0, 3),
+    center: new THREE74.Vector3(0, 0, 3),
     meters: 10,
     get room() {
       return current.id;
@@ -20999,7 +21545,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
       return current.counts;
     },
     /** On ne recule pas jusqu'à voir le vide autour des pièces, ni ne se couche au ras du sol. */
-    viewLimits: { minZoom: 0.8, minElevation: THREE73.MathUtils.degToRad(22) },
+    viewLimits: { minZoom: 0.8, minElevation: THREE74.MathUtils.degToRad(22) },
     /** Brume : un voile sombre tramé au fond de la pièce (isométrique : compté depuis le point regardé). */
     fog: { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
     heightAt(x, z, y = 0) {
@@ -21081,6 +21627,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
   };
 }
 function createStudySequence() {
+  const openingDuration = 9.5;
   const keys = /* @__PURE__ */ new Set(), inserted = /* @__PURE__ */ new Set(), times = /* @__PURE__ */ new Map();
   const now = () => sharedUniforms.uTime.value;
   let wake = Infinity, alignment = Infinity;
@@ -21095,7 +21642,7 @@ function createStudySequence() {
       this.gate = this.circle = this.tower = null;
     },
     get opened() {
-      return now() >= alignment + 9.5;
+      return now() >= alignment + openingDuration;
     },
     collect(n) {
       if ([1, 2, 3].includes(n)) keys.add(n);
@@ -21114,7 +21661,7 @@ function createStudySequence() {
       alignment = t;
       this.steles.forEach((s, i) => s.align(t + 0.5 * i));
       this.circle?.align(t + 3.5);
-      this.gate?.open(t + 6.5);
+      this.gate?.open(t, openingDuration);
     },
     update() {
       for (const slot of this.locks) slot.key.visible = now() >= slot.at;
@@ -21142,7 +21689,7 @@ function createStudySequence() {
 }
 
 // src/assets/worlds/interiors/ancient-complex.js
-var params65 = {
+var params66 = {
   seed: seedParam("Usure et variantes des dalles (trappe, fissure), place de la niche, leviers, lampe de veille, contenu de la malle."),
   state: choiceParam("\xC9tat du Sas", SAS_STATES, "V\xE9rification (on entre, l'Iris se scelle, le pupitre v\xE9rifie et la lueur gagne tout le Sas), \xE9veill\xE9 (tout allum\xE9) ou endormi (glyphes \xE9teints, une lampe sur deux).", "awake")
 };
@@ -21212,7 +21759,7 @@ var meta101 = {
   pedestal: false,
   composite: true,
   experience: "explorer",
-  params: params65,
+  params: params66,
   variants: [
     ...Object.entries(SAS_STATES).map(([id, s]) => ({ id, name: `Le Sas : ${s.label.toLowerCase()}`, params: { state: id } }))
   ]

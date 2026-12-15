@@ -9225,7 +9225,7 @@
         "beach",
         "swamp"
       ],
-      "version": 3,
+      "version": 4,
       "added": "2026-11-17",
       "units": "1 unité = 1 mètre ; origine au sol au centre de la plateforme ; l'anneau fait face à +Z (le vortex jaillit vers +Z) ; la passerelle (dessus de la plateforme) est à `group.userData.walkway` m",
       "footprint": {
@@ -9397,8 +9397,8 @@
         }
       },
       "bytes": {
-        "source": 30740,
-        "standalone": 73067
+        "source": 31975,
+        "standalone": 74032
       }
     },
     {
@@ -21181,7 +21181,7 @@
       },
       "bytes": {
         "source": 1500,
-        "standalone": 56135
+        "standalone": 56044
       }
     },
     {
@@ -21286,7 +21286,7 @@
       },
       "bytes": {
         "source": 1108,
-        "standalone": 55710
+        "standalone": 55619
       }
     },
     {
@@ -21405,7 +21405,7 @@
       },
       "bytes": {
         "source": 1263,
-        "standalone": 55854
+        "standalone": 55763
       }
     },
     {
@@ -21512,7 +21512,7 @@
       },
       "bytes": {
         "source": 1527,
-        "standalone": 55999
+        "standalone": 55908
       }
     },
     {
@@ -21619,7 +21619,7 @@
       },
       "bytes": {
         "source": 1318,
-        "standalone": 55938
+        "standalone": 55847
       }
     },
     {
@@ -21726,7 +21726,7 @@
       },
       "bytes": {
         "source": 1199,
-        "standalone": 55792
+        "standalone": 55701
       }
     },
     {
@@ -21831,7 +21831,7 @@
       },
       "bytes": {
         "source": 933,
-        "standalone": 55542
+        "standalone": 55451
       }
     },
     {
@@ -21936,7 +21936,7 @@
       },
       "bytes": {
         "source": 1388,
-        "standalone": 55995
+        "standalone": 55904
       }
     },
     {
@@ -22041,7 +22041,7 @@
       },
       "bytes": {
         "source": 1179,
-        "standalone": 55813
+        "standalone": 55722
       }
     },
     {
@@ -22146,7 +22146,7 @@
       },
       "bytes": {
         "source": 1112,
-        "standalone": 55734
+        "standalone": 55643
       }
     },
     {
@@ -22295,7 +22295,7 @@
       },
       "bytes": {
         "source": 3746,
-        "standalone": 58279
+        "standalone": 58188
       }
     },
     {
@@ -22414,7 +22414,7 @@
       },
       "bytes": {
         "source": 1373,
-        "standalone": 55982
+        "standalone": 55891
       }
     },
     {
@@ -22519,7 +22519,7 @@
       },
       "bytes": {
         "source": 1219,
-        "standalone": 55857
+        "standalone": 55766
       }
     },
     {
@@ -22626,7 +22626,7 @@
       },
       "bytes": {
         "source": 1724,
-        "standalone": 56308
+        "standalone": 56217
       }
     },
     {
@@ -22733,7 +22733,7 @@
       },
       "bytes": {
         "source": 1210,
-        "standalone": 55831
+        "standalone": 55740
       }
     },
     {
@@ -22840,7 +22840,7 @@
       },
       "bytes": {
         "source": 1380,
-        "standalone": 55987
+        "standalone": 55896
       }
     },
     {
@@ -22945,7 +22945,7 @@
       },
       "bytes": {
         "source": 917,
-        "standalone": 55532
+        "standalone": 55441
       }
     },
     {
@@ -23052,7 +23052,7 @@
       },
       "bytes": {
         "source": 1103,
-        "standalone": 55723
+        "standalone": 55632
       }
     },
     {
@@ -23157,7 +23157,7 @@
       },
       "bytes": {
         "source": 1032,
-        "standalone": 55667
+        "standalone": 55576
       }
     },
     {
@@ -23264,7 +23264,7 @@
       },
       "bytes": {
         "source": 1742,
-        "standalone": 56297
+        "standalone": 56206
       }
     },
     {
@@ -23385,7 +23385,7 @@
       },
       "bytes": {
         "source": 2164,
-        "standalone": 56758
+        "standalone": 56667
       }
     },
     {
@@ -23490,7 +23490,7 @@
       },
       "bytes": {
         "source": 1270,
-        "standalone": 55890
+        "standalone": 55799
       }
     },
     {
@@ -23597,7 +23597,7 @@
       },
       "bytes": {
         "source": 1190,
-        "standalone": 55812
+        "standalone": 55721
       }
     },
     {
@@ -23702,7 +23702,7 @@
       },
       "bytes": {
         "source": 1199,
-        "standalone": 57983
+        "standalone": 57892
       }
     },
     {
@@ -23809,7 +23809,7 @@
       },
       "bytes": {
         "source": 1247,
-        "standalone": 55871
+        "standalone": 55780
       }
     },
     {
@@ -23930,7 +23930,7 @@
       },
       "bytes": {
         "source": 2132,
-        "standalone": 56736
+        "standalone": 56645
       }
     },
     {
@@ -24051,7 +24051,7 @@
       },
       "bytes": {
         "source": 1531,
-        "standalone": 56147
+        "standalone": 56056
       }
     },
     {
@@ -24158,7 +24158,7 @@
       },
       "bytes": {
         "source": 1225,
-        "standalone": 55841
+        "standalone": 55750
       }
     },
     {
@@ -24263,7 +24263,7 @@
       },
       "bytes": {
         "source": 1369,
-        "standalone": 56002
+        "standalone": 55911
       }
     },
     {
@@ -24370,7 +24370,7 @@
       },
       "bytes": {
         "source": 1093,
-        "standalone": 55700
+        "standalone": 55609
       }
     },
     {
@@ -24477,7 +24477,7 @@
       },
       "bytes": {
         "source": 1982,
-        "standalone": 56562
+        "standalone": 56471
       }
     },
     {
@@ -24582,7 +24582,7 @@
       },
       "bytes": {
         "source": 982,
-        "standalone": 55592
+        "standalone": 55501
       }
     },
     {
@@ -24687,7 +24687,7 @@
       },
       "bytes": {
         "source": 1228,
-        "standalone": 55858
+        "standalone": 55767
       }
     },
     {
@@ -24794,7 +24794,7 @@
       },
       "bytes": {
         "source": 1241,
-        "standalone": 55858
+        "standalone": 55767
       }
     },
     {
@@ -24901,142 +24901,7 @@
       },
       "bytes": {
         "source": 1231,
-        "standalone": 55856
-      }
-    },
-    {
-      "id": "props/artifacts/hex-star-gate",
-      "name": "Porte des Étoiles hexagonale",
-      "nameEn": "Hex star gate",
-      "category": "props",
-      "subcategory": "artifacts",
-      "version": 1,
-      "added": "2026-12-15",
-      "description": "Six voussoirs d’albâtre, quarante-huit étoiles et membrane ondulante.",
-      "tags": [
-        "porte des étoiles hexagonale",
-        "hex star gate",
-        "artifacts",
-        "complexe",
-        "étude",
-        "intérieur",
-        "ancient complex",
-        "indoor",
-        "procedural"
-      ],
-      "biomes": [
-        "interior"
-      ],
-      "units": "1 unité = 1 mètre, origine à la base, face vers +z",
-      "footprint": {
-        "radius": 3.31,
-        "height": 5.57
-      },
-      "animated": [
-        "glow"
-      ],
-      "params": {
-        "seed": {
-          "type": "int",
-          "default": 1,
-          "min": 0,
-          "max": 9999,
-          "label": "Graine",
-          "description": "Patine, irrégularités et détails de fabrication."
-        },
-        "state": {
-          "type": "enum",
-          "default": "open",
-          "values": [
-            "open",
-            "sleep",
-            "charge",
-            "close"
-          ],
-          "labels": {
-            "open": "Ouverte",
-            "sleep": "Dormante",
-            "charge": "Chargement",
-            "close": "Fermeture"
-          },
-          "label": "État",
-          "description": "Six voussoirs d’albâtre, quarante-huit étoiles et membrane ondulante."
-        }
-      },
-      "variants": [
-        {
-          "id": "open",
-          "name": "Ouverte",
-          "params": {
-            "state": "open"
-          }
-        },
-        {
-          "id": "sleep",
-          "name": "Dormante",
-          "params": {
-            "state": "sleep"
-          }
-        },
-        {
-          "id": "charge",
-          "name": "Chargement",
-          "params": {
-            "state": "charge"
-          }
-        },
-        {
-          "id": "close",
-          "name": "Fermeture",
-          "params": {
-            "state": "close"
-          }
-        }
-      ],
-      "slug": "props-artifacts-hex-star-gate",
-      "path": "src/assets/props/artifacts/hex-star-gate.js",
-      "module": "public/catalog/modules/props-artifacts-hex-star-gate.js",
-      "dependencies": [
-        "src/engine/toon-material.js",
-        "src/assets/kit/geometry.js",
-        "src/assets/kit/palettes.js",
-        "src/assets/kit/complex-parts.js",
-        "src/assets/kit/params.js",
-        "src/assets/kit/rng.js",
-        "src/assets/kit/study-instruments.js",
-        "src/assets/kit/variation.js",
-        "src/assets/kit/study-workshop.js"
-      ],
-      "stats": {
-        "default": {
-          "triangles": 1344,
-          "vertices": 3264,
-          "drawCalls": 4
-        },
-        "open": {
-          "triangles": 1344,
-          "vertices": 3264,
-          "drawCalls": 4
-        },
-        "sleep": {
-          "triangles": 1344,
-          "vertices": 3264,
-          "drawCalls": 4
-        },
-        "charge": {
-          "triangles": 1344,
-          "vertices": 3264,
-          "drawCalls": 4
-        },
-        "close": {
-          "triangles": 1344,
-          "vertices": 3264,
-          "drawCalls": 4
-        }
-      },
-      "bytes": {
-        "source": 2872,
-        "standalone": 57461
+        "standalone": 55765
       }
     },
     {
@@ -25687,7 +25552,8 @@
         "src/assets/props/artifacts/dome-orrery.js",
         "src/assets/props/artifacts/master-cassette.js",
         "src/assets/props/artifacts/phase-prism.js",
-        "src/assets/props/artifacts/hex-star-gate.js",
+        "src/assets/kit/portal.js",
+        "src/assets/props/magic/star-portal.js",
         "src/assets/props/artifacts/alignment-circle.js",
         "src/assets/props/artifacts/resonant-hammer.js",
         "src/assets/props/artifacts/coordinate-stele.js",
@@ -25770,7 +25636,7 @@
       },
       "bytes": {
         "source": 4382,
-        "standalone": 928007
+        "standalone": 954723
       }
     }
   ]

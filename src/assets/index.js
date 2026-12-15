@@ -118,7 +118,6 @@ import * as measuringFrame from "./props/machines/measuring-frame.js";
 import * as controlCabin from "./buildings/structure/control-cabin.js";
 import * as coordinateStele from "./props/artifacts/coordinate-stele.js";
 import * as alignmentCircle from "./props/artifacts/alignment-circle.js";
-import * as hexStarGate from "./props/artifacts/hex-star-gate.js";
 import * as masterCassette from "./props/artifacts/master-cassette.js";
 import * as keyDisc from "./props/artifacts/key-disc.js";
 import * as torsionBalance from "./props/machines/torsion-balance.js";
@@ -218,7 +217,6 @@ export const assets = [birch, oak, linden, boulder, buriedRock, snowPatch, mossP
   controlCabin,
   coordinateStele,
   alignmentCircle,
-  hexStarGate,
   masterCassette,
   projectionScreen,
   summerMeadow, ancientComplex,

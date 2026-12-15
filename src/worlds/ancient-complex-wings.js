@@ -49,7 +49,7 @@ import * as oracle from "../assets/props/artifacts/oracle.js";
 import * as domeOrrery from "../assets/props/artifacts/dome-orrery.js";
 import * as masterCassette from "../assets/props/artifacts/master-cassette.js";
 import * as phasePrism from "../assets/props/artifacts/phase-prism.js";
-import * as hexStarGate from "../assets/props/artifacts/hex-star-gate.js";
+import * as starPortal from "../assets/props/magic/star-portal.js";
 import * as alignmentCircle from "../assets/props/artifacts/alignment-circle.js";
 import * as resonantHammer from "../assets/props/artifacts/resonant-hammer.js";
 import * as coordinateStele from "../assets/props/artifacts/coordinate-stele.js";
@@ -532,7 +532,21 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
     } else {
       put(trialDais, 0, -10, { model: "gate" });
       put(processionalPath, 0, -5.8, { model: "gate" });
-      story.gate = put(hexStarGate, 0, -10, { state: "sleep" }).userData;
+      // Le socle et la rampe de la nef remplacent la plateforme extérieure de l’anneau.
+      const portal = starPortal.create({ seed, state: "dormant", probe: "off" }, { walkway: 0.9 });
+      portal.position.z = -10;
+      decor.add(portal);
+      counts.furniture++;
+      story.gate = portal.userData;
+      let previousZ;
+      updates.push((time, target) => {
+        const z = localZ(target.x, target.z) + 10;
+        const u = localX(target.x, target.z);
+        if (story.opened && previousZ !== undefined && (previousZ < 0) !== (z < 0) && Math.abs(u) < 1.08) {
+          portal.userData.touch(u, portal.userData.walkway + 0.95, z - previousZ);
+        }
+        previousZ = z;
+      });
       put(measuringFrame, 0, -9.22);
       for (const sign of sides) block(sign * 3.8, -9.22, 0.28, 0.5, 7);
       story.circle = put(alignmentCircle, 0, 1, { state: "sleep" }, 0, -0.145).userData;
@@ -591,7 +605,7 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
         }
         if (
           id === "gate" &&
-          ((Math.abs(v + 10) < 0.61 + r && Math.abs(u) < 3.2 + r && (!story.opened || Math.abs(u) > 1.08 - r)) ||
+          ((Math.abs(v + 10) < 0.61 + r && Math.abs(u) < 3.35 + r && (!story.opened || Math.abs(u) > 1.08 - r)) ||
             floor(u, v, y0) > y0)
         )
           return true;
@@ -625,7 +639,7 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
       }
       if (group.visible) {
         kit.update();
-        for (const update of updates) update(sharedUniforms.uTime.value);
+        for (const update of updates) update(sharedUniforms.uTime.value, target);
       }
     },
     stats: () => kit.stats(),

@@ -85,7 +85,7 @@ export const meta = {
     "world gate", "stairs", "ramp", "magic", "sci-fi", "stone", "animated", "outdoor", "procedural",
   ],
   biomes: ["forest", "meadow", "desert", "snow", "mountain", "cave", "beach", "swamp"],
-  version: 3,
+  version: 4,
   added: "2026-11-17",
   units:
     "1 unité = 1 mètre ; origine au sol au centre de la plateforme ; l'anneau fait face à +Z (le vortex jaillit " +
@@ -108,9 +108,10 @@ const GLYPH_DEPTH = INNER[2] + 0.02; // les symboles affleurent des deux faces
 /**
  * Crée la porte.
  * @param {{seed?: number, base?: string, state?: string, probe?: string, locks?: number, energy?: string, stone?: string}} [given]
+ * @param {{walkway?: number}} [mount] hauteur du seuil si le monde fournit son propre socle
  * @returns {THREE.Group} groupe à ajouter à la scène ; il s'anime avec `tick(secondes)`
  */
-export function create(given = {}) {
+export function create(given = {}, mount = {}) {
   const p = resolveParams(meta.params, given);
   const stone = STONES[p.stone];
   const ramp = energyRamp(p.energy);
@@ -127,75 +128,81 @@ export function create(given = {}) {
   // enfoncé. La porte a un avant (+Z, le côté du vortex) et un arrière : l'accès (escalier ou rampe) n'est que
   // devant, l'arrière de la plateforme est un mur plein juste derrière l'anneau.
   const stoneParts = [];
-  const rise = baseRng.range(0.16, 0.19);
-  const steps = p.base === "ramp" ? 0 : baseRng.int(5, 7);
-  const walkway = p.base === "ramp" ? baseRng.range(0.9, 1.15) : steps * rise;
-  const width = baseRng.range(7.6, 8.4);
-  const zBack = -baseRng.range(1.05, 1.3); // juste derrière l'anneau et ses contreforts
-  const zFront = baseRng.range(1.8, 2.5); // palier devant la porte
-  const depth = zFront - zBack;
-  const zMid = (zFront + zBack) / 2;
-  const ruin = p.base === "ruin";
-  stoneParts.push(buildBlock([width, walkway - 0.08, depth], [0, (walkway - 0.08) / 2, zMid]));
-  // Dallage du dessus : dalles d'environ 1 m séparées d'un joint ; en ruine, certaines penchent ou manquent.
-  const cols = Math.round(width / 1.05), rows = Math.max(2, Math.round(depth / 1.05));
-  for (let i = 0; i < cols; i++) {
-    for (let j = 0; j < rows; j++) {
-      const w = width / cols, d = depth / rows;
-      const x = -width / 2 + (i + 0.5) * w, z = zBack + (j + 0.5) * d;
-      if (ruin && Math.abs(x) > R_APERTURE && baseRng.chance(0.18)) continue;
-      const tilt = ruin && Math.abs(x) > 1.2 ? [baseRng.range(-0.05, 0.05), 0, baseRng.range(-0.05, 0.05)] : [0, 0, 0];
-      stoneParts.push(buildBlock([w - 0.06, 0.1, d - 0.06], [x, walkway - 0.05, z], tilt));
-    }
-  }
-  const stairWidth = baseRng.range(3.6, 4.4);
-  const tread = baseRng.range(0.36, 0.44);
-  let reach = zFront;
-  {
-    if (p.base === "ramp") {
-      // Rampe en pente douce avec ses deux bordures.
-      const length = walkway / baseRng.range(0.22, 0.27);
-      const slope = Math.atan2(walkway, length);
-      const hyp = Math.hypot(length, walkway);
-      const mid = zFront + length / 2;
-      stoneParts.push(buildBlock([stairWidth, 0.24, hyp], [0, walkway / 2 - 0.1, mid], [slope, 0, 0]));
-      for (const sx of [-1, 1]) stoneParts.push(buildBlock([0.28, 0.42, hyp], [sx * (stairWidth / 2 + 0.14), walkway / 2 + 0.05, mid], [slope, 0, 0]));
-      reach = Math.max(reach, zFront + length);
-    } else {
-      for (let s = 0; s < steps; s++) {
-        const h = walkway - s * rise; // marche s, de haut en bas
-        if (ruin && s > 0 && baseRng.chance(0.25)) continue; // marche emportée
-        const z = zFront + tread * (s + 0.5);
-        const tilt = ruin ? [baseRng.range(-0.04, 0.04), baseRng.range(-0.04, 0.04), baseRng.range(-0.04, 0.04)] : [0, 0, 0];
-        stoneParts.push(buildBlock([stairWidth + s * 0.12, h, tread + 0.02], [0, h / 2, z], tilt));
+  const walkway = mount.walkway ?? buildPlatform();
+
+  function buildPlatform() {
+    const rise = baseRng.range(0.16, 0.19);
+    const steps = p.base === "ramp" ? 0 : baseRng.int(5, 7);
+    const walkway = p.base === "ramp" ? baseRng.range(0.9, 1.15) : steps * rise;
+    const width = baseRng.range(7.6, 8.4);
+    const zBack = -baseRng.range(1.05, 1.3); // juste derrière l'anneau et ses contreforts
+    const zFront = baseRng.range(1.8, 2.5); // palier devant la porte
+    const depth = zFront - zBack;
+    const zMid = (zFront + zBack) / 2;
+    const ruin = p.base === "ruin";
+    stoneParts.push(buildBlock([width, walkway - 0.08, depth], [0, (walkway - 0.08) / 2, zMid]));
+    // Dallage du dessus : dalles d'environ 1 m séparées d'un joint ; en ruine, certaines penchent ou manquent.
+    const cols = Math.round(width / 1.05), rows = Math.max(2, Math.round(depth / 1.05));
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const w = width / cols, d = depth / rows;
+        const x = -width / 2 + (i + 0.5) * w, z = zBack + (j + 0.5) * d;
+        if (ruin && Math.abs(x) > R_APERTURE && baseRng.chance(0.18)) continue;
+        const tilt = ruin && Math.abs(x) > 1.2 ? [baseRng.range(-0.05, 0.05), 0, baseRng.range(-0.05, 0.05)] : [0, 0, 0];
+        stoneParts.push(buildBlock([w - 0.06, 0.1, d - 0.06], [x, walkway - 0.05, z], tilt));
       }
-      // Murets de chaque côté de l'escalier.
-      if (!ruin) {
-        for (const sx of [-1, 1]) {
-          const l = tread * steps;
-          stoneParts.push(buildBlock([0.3, walkway, l], [sx * (stairWidth / 2 + steps * 0.06 + 0.15), walkway / 2, zFront + l / 2], [0, 0, 0], { taper: 0 }));
+    }
+    const stairWidth = baseRng.range(3.6, 4.4);
+    const tread = baseRng.range(0.36, 0.44);
+    let reach = zFront;
+    {
+      if (p.base === "ramp") {
+        // Rampe en pente douce avec ses deux bordures.
+        const length = walkway / baseRng.range(0.22, 0.27);
+        const slope = Math.atan2(walkway, length);
+        const hyp = Math.hypot(length, walkway);
+        const mid = zFront + length / 2;
+        stoneParts.push(buildBlock([stairWidth, 0.24, hyp], [0, walkway / 2 - 0.1, mid], [slope, 0, 0]));
+        for (const sx of [-1, 1]) stoneParts.push(buildBlock([0.28, 0.42, hyp], [sx * (stairWidth / 2 + 0.14), walkway / 2 + 0.05, mid], [slope, 0, 0]));
+        reach = Math.max(reach, zFront + length);
+      } else {
+        for (let s = 0; s < steps; s++) {
+          const h = walkway - s * rise; // marche s, de haut en bas
+          if (ruin && s > 0 && baseRng.chance(0.25)) continue; // marche emportée
+          const z = zFront + tread * (s + 0.5);
+          const tilt = ruin ? [baseRng.range(-0.04, 0.04), baseRng.range(-0.04, 0.04), baseRng.range(-0.04, 0.04)] : [0, 0, 0];
+          stoneParts.push(buildBlock([stairWidth + s * 0.12, h, tread + 0.02], [0, h / 2, z], tilt));
         }
+        // Murets de chaque côté de l'escalier.
+        if (!ruin) {
+          for (const sx of [-1, 1]) {
+            const l = tread * steps;
+            stoneParts.push(buildBlock([0.3, walkway, l], [sx * (stairWidth / 2 + steps * 0.06 + 0.15), walkway / 2, zFront + l / 2], [0, 0, 0], { taper: 0 }));
+          }
+        }
+        reach = Math.max(reach, zFront + tread * steps);
       }
-      reach = Math.max(reach, zFront + tread * steps);
     }
-  }
-  // Bornes aux angles, contreforts qui serrent l'anneau au-dessus de la passerelle.
-  if (baseRng.chance(0.65) && !ruin) {
-    const bh = baseRng.range(0.6, 1.0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) stoneParts.push(buildBlock([0.5, bh, 0.5], [sx * (width / 2 - 0.35), walkway + bh / 2, sz > 0 ? zFront - 0.35 : zBack + 0.35], [0, 0, 0], { taper: 0.3 }));
-  }
-  const buttress = baseRng.range(0.7, 1.1);
-  for (const sx of [-1, 1]) {
-    stoneParts.push(buildBlock([0.75, buttress, OUTER[2] * 2 + 0.5], [sx * (OUTER[1] + 0.05), walkway + buttress / 2 - 0.05, 0], [0, 0, 0], { taper: 0.25 }));
-  }
-  if (ruin) {
-    const rubble = baseRng.int(6, 10);
-    for (let i = 0; i < rubble; i++) {
-      const a = baseRng.range(0, TAU);
-      const d = baseRng.range(4.4, 5.8);
-      const s = baseRng.range(0.25, 0.6);
-      stoneParts.push(buildBlock([s * baseRng.range(1, 1.8), s, s * baseRng.range(0.8, 1.4)], [Math.cos(a) * d * 0.9, s * 0.42, zMid + Math.sin(a) * d * 0.8], [baseRng.range(-0.25, 0.25), baseRng.range(0, TAU), baseRng.range(-0.25, 0.25)]));
+    // Bornes aux angles, contreforts qui serrent l'anneau au-dessus de la passerelle.
+    if (baseRng.chance(0.65) && !ruin) {
+      const bh = baseRng.range(0.6, 1.0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) stoneParts.push(buildBlock([0.5, bh, 0.5], [sx * (width / 2 - 0.35), walkway + bh / 2, sz > 0 ? zFront - 0.35 : zBack + 0.35], [0, 0, 0], { taper: 0.3 }));
     }
+    const buttress = baseRng.range(0.7, 1.1);
+    for (const sx of [-1, 1]) {
+      stoneParts.push(buildBlock([0.75, buttress, OUTER[2] * 2 + 0.5], [sx * (OUTER[1] + 0.05), walkway + buttress / 2 - 0.05, 0], [0, 0, 0], { taper: 0.25 }));
+    }
+    if (ruin) {
+      const rubble = baseRng.int(6, 10);
+      for (let i = 0; i < rubble; i++) {
+        const a = baseRng.range(0, TAU);
+        const d = baseRng.range(4.4, 5.8);
+        const s = baseRng.range(0.25, 0.6);
+        stoneParts.push(buildBlock([s * baseRng.range(1, 1.8), s, s * baseRng.range(0.8, 1.4)], [Math.cos(a) * d * 0.9, s * 0.42, zMid + Math.sin(a) * d * 0.8], [baseRng.range(-0.25, 0.25), baseRng.range(0, TAU), baseRng.range(-0.25, 0.25)]));
+      }
+    }
+
+    return walkway;
   }
 
   // --- Anneau extérieur, lèvre et verrous (fixes), dans le repère du centre de l'anneau.
@@ -394,8 +401,19 @@ export function create(given = {}) {
   let glowLevel = 0;
   let horizonOpen = false;
   let probeZ = null;
+  // Le scénario peut composer une adresse une fois, puis garder le vortex ouvert.
+  // Une heure absolue permet de retrouver la phase exacte après le rechargement de la salle.
+  let command = null;
+  function stateAt(time) {
+    if (!command) return portalStateAt(seq, time, p.state);
+    if (time < command.start) return portalStateAt(seq, 0, "dormant");
+    if (time >= command.end) return portalStateAt(seq, seq.open + time - command.end, "open");
+    const burst = command.end - (seq.open - seq.burst);
+    const t = time < burst ? seq.burst * (time - command.start) / (burst - command.start) : seq.burst + time - burst;
+    return portalStateAt(seq, t);
+  }
   function update(time) {
-    const s = portalStateAt(seq, time, p.state);
+    const s = stateAt(time);
     now = time;
     innerRing.rotation.z = s.ring;
     const cos = Math.cos(s.ring), sin = Math.sin(s.ring);
@@ -568,13 +586,17 @@ export function create(given = {}) {
       update(time);
     }
     baseUpdate(force);
-    if (changed) watchScene();
+    if (changed && horizonOpen && mount.walkway === undefined) watchScene();
     if (glowLevel > 0) light.set(energy.localToWorld(lightPosition.copy(lightOffset)), lightColor, 8 * glowLevel, 1.4);
     else light.set(lightPosition.set(0, -999, 0), lightColor, 0, 0);
   };
   update(0);
   lastTime = 0;
 
+  group.userData.open = (start = sharedUniforms.uTime.value, duration = seq.open) => {
+    command = { start, end: start + Math.max(duration, seq.open - seq.burst) };
+    lastTime = -1;
+  };
   group.userData.walkway = walkway;
   group.userData.touch = (x, y, direction) => touch(x, y - center.y, direction);
   group.userData.asset = { id: meta.id, params: p, address: seq.address, glyphs: G, duration: seq.duration, walkway };

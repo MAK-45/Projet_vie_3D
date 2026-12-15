@@ -71,7 +71,6 @@ const relics = {
   "dome-orrery": [47, "silver", ["#111024", "#2a2d33", "#424964", "#8e9dbd", "#e1e9fa"]],
   "coordinate-stele": [48, "ivory", ["#524342", "#948474", "#c7b69a", "#ebe3c6", "#fffbea"]],
   "alignment-circle": [49, "ivory", ["#5d4031", "#9d784c", "#cebc99", "#efe6cf", "#fffbec"]],
-  "hex-star-gate": [50, "ivory", ["#473c42", "#8f8070", "#b9ac95", "#d8d3c8", "#fff8e4"]],
 };
 const gold = ["#583323", "#945224", "#cb8d3d", "#ebc570", "#fff1b1"];
 const rose = ["#562322", "#933a30", "#c06745", "#e4a178", "#ffe1b3"];

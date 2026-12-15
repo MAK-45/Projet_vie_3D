@@ -283,7 +283,7 @@ Autour, un rail de mesure circulaire, un balcon et des perches d'éclairage. L'a
 
 - Cylindre de 6 m de rayon jusqu'à 10 m de haut (murs courbes), plafond plat à caissons (module SAS-04) ; 8 pilastres
   de 0,5 m espacés de 45°.
-- **Porte** : grande porte double battant 3 × 5 m au nord-est, depuis le couloir de liaison de la Rotonde.
+- **Porte** : grande porte coulissante de 3 × 5 m au nord-est, depuis le couloir de liaison de la Rotonde.
 - **Balcon d'observation** : arc de 300° à +4,0 m, accessible par un escalier à vis. **Rail de mesure** circulaire au
   sol, de Ø 7,0 m, plus petit que la salle.
 - Trois perches d'éclairage de 3,5 m plantées dans le sol à 120°.
@@ -346,7 +346,7 @@ fosse, relié par des câbles et des tuyaux du Complexe qui en captent l'énergi
   murs.
 - **Passerelle annulaire** à +4,0 m (rayon 4,5 à 6,0 m), accessible par un escalier à vis. Elle permet de voir le noyau
   de près.
-- **Entrée sud** : grande porte double battant 3 × 5 m depuis le couloir de liaison de la Rotonde. **Sortie nord** :
+- **Entrée sud** : grande porte coulissante de 3 × 5 m depuis le couloir de liaison de la Rotonde. **Sortie nord** :
   issue de secours de 1,4 × 2,8 m vers un escalier de service.
 
 ### Assets normaux
@@ -410,7 +410,7 @@ au centre.
 
 - **Murs** : cylindre de 10 m de rayon jusqu'à 8 m de haut, puis dôme de 6 m de flèche jusqu'à 14 m (masqué en vue
   en coupe). 12 demi-colonnes engagées, 8 panneaux de bas-relief entre elles.
-- **Entrée** : grande porte double battant 3 × 5 m au sud (couloir de liaison depuis la Rotonde), qui donne sur une
+- **Entrée** : grande porte coulissante de 3 × 5 m au sud (couloir de liaison depuis la Rotonde), qui donne sur une
   allée processionnelle de 2,4 × 7 m.
 - **Périphérie** : trois niveaux de gradins (de 7,3 à 10 m de rayon) interrompus par la porte.
 - **Centre** : plateforme de Ø 6 m, surhaussée de 0,6 m, qui porte l'Oracle et les trois pupitres du Triptyque.
@@ -491,7 +491,7 @@ coupe, le dôme est masqué mais l'Orrery, lui, reste visible : c'est l'objet qu
 
 - Cylindre de 8 m de rayon jusqu'à 7 m de haut, puis dôme de 7 m de flèche jusqu'à 14 m. À 11,2 m de hauteur, le
   rayon libre du dôme est de 6,1 m : les anneaux de l'Orrery ont été dimensionnés pour passer.
-- **Porte** : grande porte double battant 3 × 5 m au sud-ouest, depuis le couloir de liaison de la Rotonde.
+- **Porte** : grande porte coulissante de 3 × 5 m au sud-ouest, depuis le couloir de liaison de la Rotonde.
 - **Centre** : bassin-miroir de Ø 6 m. **Périphérie** : cercle méridien gravé dans le sol (Ø 12 m), console
   d'observation et treuil au mur est, lunette zénithale à 4 m du bord du bassin.
 - Rail de coupole à 6,5 m de haut qui porte la nacelle de maintenance.
@@ -539,8 +539,8 @@ personne sache ce qu'il mesure.
 
 ## Salle d'étude 10 — La Porte des Étoiles (26 × 18 × 14 m)
 
-La plus grande salle du site : une nef dont tout le fond est occupé par une arche d'albâtre blanc, entourée d'un
-portique de mesure et surveillée depuis une cabine suspendue. C'est la pièce où l'échelle humaine se perd : l'arche et
+La plus grande salle du site : une nef dont tout le fond est occupé par un anneau de pierre gravée, entouré d'un
+portique de mesure et surveillé depuis une cabine suspendue. C'est la pièce où l'échelle humaine se perd : l’anneau et
 les instruments dominent, la créature semble petite. On y regarde au zoom 0,5 (8 px/m) : silhouettes fortes, détails
 portés par la lumière.
 
@@ -548,55 +548,33 @@ portés par la lumière.
 
 - Nef de 26 m (nord-sud) × 18 m (est-ouest), voûte en berceau de 14 m au faîte (masquée en vue en coupe), murs de
   basalte à 12 demi-colonnes comme l'Oracle (même module ORA-06 ramené à H 8 m).
-- **Entrée** : grande porte double battant 3 × 5 m au sud, depuis le couloir de liaison de la Rotonde.
-- **Arche** : plaquée contre le mur nord, plan de l'arche à 3,0 m du mur. **Cercle d'Alignement** : centre à 11,0 m
-  en avant de l'arche.
+- **Entrée** : grande porte coulissante de 3 × 5 m au sud, depuis le couloir de liaison de la Rotonde.
+- **Anneau** à 3,0 m du mur nord. **Cercle d'Alignement** : centre à 11,0 m
+  en avant de l’anneau.
 - **Cabine de contrôle** : mur est, plancher à +3,5 m. **Pont roulant** sur rails à 10 m de haut, d'un mur à l'autre.
-- Sol de dalles de basalte de 2 × 2 m, 3 chemins de câbles ETU-06 qui vont du socle de l'arche à la cabine.
+- Sol de dalles de basalte de 2 × 2 m, 3 chemins de câbles ETU-06 qui vont du socle de l’anneau à la cabine.
 
 ### Assets spécifiques du Complexe
 
 | ID | Asset | Taille (L × l × H) | À dessiner (pixel art) | Module |
 |---|---|---|---|---|
-| E10-01 | Socle de l'arche | 7,0 × 2,4 × 0,9 m | Basalte du Complexe, cales de bronze, encoches pour 3 faisceaux, bande basse de l'arche enchâssée dedans. Variante `rect` du socle. | `buildings/structure/trial-dais` |
+| E10-01 | Socle de l’anneau | 7,0 × 2,4 × 0,9 m | Basalte du Complexe, cales de bronze, encoches pour 3 faisceaux, bande basse de l’anneau enchâssée dedans. Variante `rect` du socle. | `buildings/structure/trial-dais` |
 | E10-02 | Rampe d'accès | 3,0 × 6,0 m, montée 0,9 m | Dalles rainurées en pente de 8,5°, bordures de 0,2 m, ganses de chaque côté (ETU-15). Variante `ramp` de l'allée. | `buildings/structure/processional-path` |
-| E10-03 | Portique de mesure | 8,0 × 1,0 × 7,0 m | Poutres de bronze carrées de 0,25 m (4 px), rails coulissants, 24 sondes sur bras de 0,6 m pointées vers l'ouverture (lentilles d'1 px émissives). Placé à 2,0 m devant l'arche, autour de la rampe. | `props/machines/measuring-frame` |
+| E10-03 | Portique de mesure | 8,0 × 1,0 × 7,0 m | Poutres de bronze carrées de 0,25 m (4 px), rails coulissants, 24 sondes sur bras de 0,6 m pointées vers l'ouverture (lentilles d'1 px émissives). Placé à 2,0 m devant l’anneau, autour de la rampe. | `props/machines/measuring-frame` |
 | E10-04 | Cabine de contrôle | 6,0 × 4,0 × 3,0 m, plancher à +3,5 m | Pierre et bronze sur 4 consoles ancrées, fenêtre intérieure de 4,0 × 1,5 m (lueur ambre des consoles derrière), 3 consoles ETU-04, porte de 1,0 × 2,2 m, escalier droit de 20 marches. Toit masquable en vue en coupe. | `buildings/structure/control-cabin` |
 | E10-05 | Pont roulant | 17,4 × 1,2 × 1,5 m, sur rails à 10 m | Poutre de bronze à rivets en points, chariot à palan, chaîne de 5 m, crochet, rails de laiton le long des murs. Variante `crane` du portique. | `props/machines/hoist-gantry` |
-| E10-06 | Projecteur d'étude sur mât | Mât H 3,0 m, tête Ø 0,5 m | Variante haute de ETU-11 sur trépied lesté, 6 exemplaires pour éclairer l'arche sans la toucher (cônes de lumière translucides). | `props/machines/arc-projector` |
+| E10-06 | Projecteur d'étude sur mât | Mât H 3,0 m, tête Ø 0,5 m | Variante haute de ETU-11 sur trépied lesté, 6 exemplaires pour éclairer l’anneau sans le toucher (cônes de lumière translucides). | `props/machines/arc-projector` |
 
 **Du kit d'étude** : ETU-04 ×3, ETU-06 ×20 modules, ETU-07 ×6 faisceaux (dont 3 de Ø 0,25 m, longueur 20 m), ETU-01
 ×4, ETU-13 ×2, ETU-15 (périmètre Ø 7 m autour du cercle).
 
 ### Artefact
 
-#### E10-A1 — La Porte des Étoiles : arche, stèles et cercle d'alignement
+#### E10-A1 — La Porte des Étoiles
 
-Une arche d'un monde de marbre blanc. L'ensemble se compose de trois parties : l'arche, six stèles de coordonnées, et
-le cercle d'alignement dans le sol. Quand les stèles sont alignées, l'ouverture de l'arche se remplit d'une surface
-liquide qui mène ailleurs : c'est le passage du Complexe vers les autres mondes du projet.
+La salle reprend l’anneau de pierre de l’Atelier (`props/magic/star-portal`), de 6,70 m de diamètre extérieur et 4,76 m d’ouverture. La partie basse est enchâssée dans le socle E10-01. Le seuil rejoint la rampe à 0,90 m au-dessus du sol. Le portique de mesure encadre l’anneau.
 
-- **Origine et matériaux** : albâtre blanc veiné de gris (#D8D3C8, veines en `furrow`), joints d'or pâle, pierres-étoiles
-  de couleur. Pas de bronze. Gravures en alphabet de courbes.
-
-**L'arche** (`props/artifacts/hex-star-gate`)
-
-- **Forme** : hexagone régulier, côté 3,2 m ; hauteur 5,54 m (entre côtés plats), largeur 6,4 m (entre sommets),
-  profondeur 1,2 m. Un côté plat en bas, un en haut.
-- **Cadre** : 6 blocs d'albâtre en onglet, bande de 0,9 m de large, joints d'or d'1 px. La bande basse est enchâssée
-  dans le socle.
-- **Ouverture** : hexagone de côté 2,16 m, soit 3,74 m de haut × 4,32 m de large, seuil au niveau du dessus du socle.
-- **Constellations** : sur la face intérieure de chaque bloc (le chant de 1,2 m), une constellation en filets d'or
-  d'1 px avec 8 pierres-étoiles (cabochons de 1 à 2 px), soit 48 pierres. Une essence par côté : opale, saphir pâle,
-  topaze, béryl, améthyste, grenat (une rampe chacune).
-- **Patine** : albâtre jauni en bas, poussière dans les gravures, fissure dans le bloc haut-droit comblée de mastic
-  gris du Complexe (ligne d'1 px grise), 5 pierres ternies, une loge vide.
-- **Surface** (réglage `state` + séquence) : dormante (rien, on voit le mur derrière) ; chargement (les pierres-étoiles
-  s'allument côté après côté toutes les 0,5 s, un voile de brume blanche tramée monte dans l'ouverture) ; ouverte
-  (membrane de liquide-miroir sombre bordée de cyan, ondulations radiales en paliers depuis le centre) ; fermeture
-  (elle s'efface du centre vers les bords). La membrane reprend l'idée du vortex de `props/magic/star-portal` (onde de
-  passage quand la créature traverse).
-- **Dessin** : cadre et pierres ≤ 6 000 triangles, membrane en shader, ≤ 4 draw calls.
+Les six stèles et le cercle déclenchent la composition de l’adresse. L’anneau intérieur tourne, les verrous de cristal s’allument puis le vortex azur jaillit. Au bout de 9,5 secondes, la surface se stabilise et le passage devient praticable dans les deux sens. La traversée déclenche une onde.
 
 **Les 6 stèles de coordonnées** (`props/artifacts/coordinate-stele`)
 
@@ -615,12 +593,8 @@ liquide qui mène ailleurs : c'est le passage du Complexe vers les autres mondes
 
 **Ensemble**
 
-- **Traces d'étude** : portique de mesure et ses 24 sondes pointant l'ouverture, 3 faisceaux de Ø 0,25 m qui sortent du
-  socle, marquage de laiton au sol autour des stèles, étiquettes d'inventaire (n°10) sur chaque bloc.
-- **Lumière** : blanc-or pour l'arche et les stèles, cyan pour l'ouverture. Ouverte, une pulsation lente (0,2 Hz)
-  éclaire toute la nef (lumière de halo cyan), avec des reflets mobiles sur le sol et les colonnes.
-- **Séquence commune** : stèles, cercle et arche partagent une horloge (comme `kit/portal.js` pour la Porte des étoiles
-  existante) : alignement des 6 stèles → rainures → chargement → ouverture.
+- Le portique de mesure porte 24 sondes autour de l’ouverture.
+- L’anneau, les stèles et le cercle utilisent la même horloge. Les stèles restent éclairées lorsque le vortex est ouvert.
 
 ---
 
@@ -644,7 +618,7 @@ chacun a son propre jeu de rampes de couleurs.
 | E7-A1 | Le Cœur | Pierre noire | Ø 5,2 m, centre à 5,0 m | 7 | ≤ 8 000 triangles |
 | E8-A1 | L'Oracle | Pierre rouge | Ø 3,0 × H 6,0 m | 8 | ≤ 8 000 triangles |
 | E9-A1 | Orrery du Dôme | Ciel nocturne | Anneaux Ø 4 à 10 m, centre à 9,5 m | 9 | ≤ 8 000 triangles |
-| E10-A1 | Porte des Étoiles | Marbre blanc | Arche 6,4 × 5,54 × 1,2 m, stèles 0,5 × 0,5 × 1,6 m, cercle Ø 4 m | 10 | ≤ 6 000 + 6 × 800 + 1 500 triangles |
+| E10-A1 | Porte des Étoiles | Pierre gravée | Anneau Ø 6,70 m, stèles 0,5 × 0,5 × 1,6 m, cercle Ø 4 m | 10 | Anneau de l’Atelier, 6 stèles et 1 cercle |
 
 ### Assets héros du Complexe (non artefacts)
 

@@ -1243,7 +1243,7 @@ var meta = {
     "procedural"
   ],
   biomes: ["forest", "meadow", "desert", "snow", "mountain", "cave", "beach", "swamp"],
-  version: 3,
+  version: 4,
   added: "2026-11-17",
   units: "1 unit\xE9 = 1 m\xE8tre ; origine au sol au centre de la plateforme ; l'anneau fait face \xE0 +Z (le vortex jaillit vers +Z) ; la passerelle (dessus de la plateforme) est \xE0 `group.userData.walkway` m",
   footprint: { radius: 7.2, height: 7.1 },

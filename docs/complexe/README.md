@@ -175,11 +175,9 @@ couleurs** qu'aucun autre asset n'utilise, et un contour d'`id` distinct pour qu
 | Le Cœur | Pierre noire | Obsidienne polie, filigrane d'or, noyau de cristal | Anneaux lisses, sans soudure | 7 |
 | L'Oracle | Pierre rouge | Jaspe rouge et granit, œil d'obsidienne, glyphes dorés | Disques massifs gravés | 8 |
 | Orrery du Dôme | Ciel nocturne | Argent noirci, lapis-lazuli, nacre, ambre fossile | Anneaux fins, sphères précieuses | 9 |
-| Porte des Étoiles | Marbre blanc | Albâtre blanc veiné (#D8D3C8), or pâle, pierres-étoiles | Arche hexagonale | 10 |
+| Porte des Étoiles | Pierre gravée | Cristaux et vortex azur | Anneau de 6,70 m de diamètre | 10 |
 
-La « Porte des étoiles » déjà présente dans l'Atelier (`props/magic/star-portal`, un anneau de pierre et sa console)
-est un autre objet : l'arche hexagonale de la salle 10 sera un nouvel asset, qui pourra réutiliser l'horloge de
-séquence de `src/assets/kit/portal.js`.
+La salle 10 réutilise la Porte des étoiles de l’Atelier (`props/magic/star-portal`). Le socle de la nef accueille l’anneau et la séquence de l’Oracle déclenche son ouverture.
 
 ### Le Complexe comme monde
 

@@ -70,7 +70,23 @@ try {
   assert.equal(story.insert(2), false);
   assert.equal(world.heightAt(21, -116, 0.85), 0.9);
   assert(Math.abs(world.heightAt(21, -112.8, 0.44) - 0.45) < 0.01);
-  // Traversée de la rampe et du seuil de l'arche une fois la membrane ouverte.
+  // L’anneau d’origine repose sur le socle de la nef et suit la même horloge que le passage.
+  function vortexRadius() {
+    world.group.updateMatrixWorld(true);
+    const portal = world.group.getObjectByName("Porte des étoiles");
+    assert.equal(portal.userData.asset.id, "props/magic/star-portal");
+    assert.equal(portal.userData.walkway, 0.9);
+    const pos = portal.getObjectByName("energy").geometry.attributes.position;
+    return Math.hypot(pos.getX(pos.count - 1), pos.getY(pos.count - 1));
+  }
+  assert(Math.abs(vortexRadius() - 2.38) < 0.001);
+  story.align(time + 1);
+  assert.equal(vortexRadius(), 0);
+  assert.equal(story.opened, false);
+  tick(time += 11);
+  assert.equal(story.opened, true);
+  assert(Math.abs(vortexRadius() - 2.38) < 0.001);
+  // Traversée de la rampe et du seuil une fois le vortex ouvert.
   for (const radius of [0.3, 0.45]) {
     p.set(21, 0, -109);
     world.collide(p, radius);
@@ -115,6 +131,8 @@ try {
       assert.equal(pos.y, height);
     }
   }
+  loadRoom("La Porte des Étoiles");
+  assert(Math.abs(vortexRadius() - 2.38) < 0.001);
   const heart = loadRoom("Le Cœur");
   for (const radius of [0.3, 0.45]) {
     const pos = heart.localToWorld(p.clone().set(0, 0, -5.62));

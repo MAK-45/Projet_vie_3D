@@ -167,7 +167,7 @@ colonne « Remarques » garde ce qui a été décidé pour lui (réglages, versi
 | 25 | `buildings/structure/control-cabin` | E10-04 | ✅ | Poste sur quatre consoles, fenêtres panoramiques à meneaux et toit amovible. |
 | 25 | `props/artifacts/coordinate-stele` ★ | E10-A1 (les 6 stèles) | ✅ | Albâtre et cylindre à huit signes stellaires, index de lecture lumineux. |
 | 25 | `props/artifacts/alignment-circle` ★ | E10-A1 (le cercle) | ✅ | Carte céleste d’albâtre et six rayons lumineux autour d’un cabochon cyan. |
-| 26 | `props/artifacts/hex-star-gate` ★ | E10-A1 (l'arche et sa membrane, séquence commune avec stèles et cercle) | ✅ | Six voussoirs d’albâtre, quarante-huit étoiles et membrane ondulante. |
+| 26 | `props/magic/star-portal` ★ | E10-A1 (l’anneau et son vortex, séquence commune avec stèles et cercle) | ✅ | Anneau d’origine réutilisé sur le socle de la nef. |
 
 Monde : `worlds/interiors/ancient-complex` — pièces assemblées : le Sas (et son vestibule), lot 5 ; les Archives, lot 8 ; l'Atelier, lot 11 ; le couloir, la Grande Galerie et la Rotonde, lot 12. Les cinq portes de la Galerie donnent sur les salles 1 à 5. Les cinq couloirs de la Rotonde mènent aux salles 6 à 10. Monde d'essai (hors plan) :
 `worlds/interiors/complex-test` (Sas, Archives, Atelier, tronçon de Galerie, avec les assets des lots 1 à 4) ; son
@@ -188,7 +188,7 @@ Choix validés par l'utilisateur (ou faits en route et à confirmer), à respect
 | 2026-11-17 | Budgets : asset normal < 5 000 triangles, ≤ 3 draw calls ; héros et artefacts ≤ 8 000 triangles, ≤ 4 à 6 draw calls ; aucune texture. | validé |
 | 2026-11-17 | Le Complexe est un seul monde intérieur, vu en coupe (plafonds masqués, murs côté caméra abaissés), une pièce à la fois. | validé |
 | 2026-11-17 | Chaque salle d'étude est faite avec son artefact (au lieu de tous les artefacts à la fin) pour finir chaque salle complète. | validé |
-| 2026-11-17 | L'arche hexagonale de la salle 10 est un nouvel asset ; la Porte des étoiles existante (anneau) reste à part. | validé |
+| 2026-11-17 | L’arche hexagonale était prévue comme un objet distinct. | remplacé à la demande de l’utilisateur par l’anneau d’origine |
 | 2026-11-17 | Lot 1 validé sur proposition : dalle (intacte, fissurée, usée, trappe, tachée ; rainure sombre ou ambre), mur (plein, niche, conduit ; hauteur 4–14 m, courbure, doublage cuivre), colonne (carrée chanfreinée, cannelée, engagée, pilastre ; fibre cyan), voûte à caissons (crochet), porte (standard, d'étude, double, de liaison, de secours ; état et séquence d'ouverture pilotable). | validé |
 | 2026-11-17 | Matières du Complexe à part des matières existantes : `STONES.blackBasalt` (le `basalt` des rochers et du portail ne change pas), `smoked`, métaux, verres, tissus, lueurs `GLOWS` ; rochers et pupitre du portail limités à leurs anciennes matières. | validé |
 | 2026-11-17 | Le matériau toon gagne l'option `tone` (attribut `aTone`, décalage de lumière par sommet) : suie, tons par bloc, usure, sans texture. Sans effet sur les assets qui ne l'utilisent pas. | validé |
