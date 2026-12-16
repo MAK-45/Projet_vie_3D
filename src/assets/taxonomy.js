@@ -48,6 +48,13 @@ export const taxonomy = {
       artifacts: { label: "Artefacts", description: "Objets uniques venus d'autres mondes, étudiés dans le Complexe." },
     },
   },
+  vehicles: {
+    label: "Véhicules",
+    description: "Engins de transport et d’exploration.",
+    subcategories: {
+      spacecraft: { label: "Vaisseaux spatiaux", description: "Navettes et vaisseaux interstellaires." },
+    },
+  },
   worlds: {
     label: "Mondes",
     description: "Cartes entières assemblées à partir des autres assets, à configurer puis à visiter.",
