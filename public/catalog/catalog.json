@@ -9790,6 +9790,154 @@
       }
     },
     {
+      "id": "vehicles/spacecraft/delta-cruiser",
+      "name": "Croiseur stellaire en delta",
+      "nameEn": "Delta star cruiser",
+      "category": "vehicles",
+      "subcategory": "spacecraft",
+      "description": "Une longue proue effilée, une ceinture de baies ambrées et trois ponts en gradins dominés par une passerelle à deux dômes.",
+      "tags": [
+        "croiseur",
+        "destroyer stellaire",
+        "vaisseau spatial",
+        "delta",
+        "triangulaire",
+        "passerelle",
+        "espace",
+        "extérieur",
+        "star cruiser",
+        "star destroyer",
+        "spaceship",
+        "wedge",
+        "starship",
+        "space",
+        "sci-fi",
+        "exterior"
+      ],
+      "biomes": [
+        "desert"
+      ],
+      "version": 1,
+      "added": "2026-12-16",
+      "units": "1 unité = 1 mètre, origine sous le centre de la coque, proue vers +X",
+      "footprint": {
+        "radius": 19.5,
+        "height": 10
+      },
+      "pedestal": false,
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Modifie l'ouverture du delta, la hauteur du mât et le découpage des plaques."
+        },
+        "model": {
+          "type": "enum",
+          "default": "high",
+          "values": [
+            "high",
+            "low"
+          ],
+          "labels": {
+            "high": "Tour haute",
+            "low": "Tour basse"
+          },
+          "label": "Passerelle",
+          "description": "Hauteur et largeur du poste de commandement."
+        },
+        "paint": {
+          "type": "enum",
+          "default": "pearl",
+          "values": [
+            "pearl",
+            "midnight"
+          ],
+          "labels": {
+            "pearl": "Gris perle",
+            "midnight": "Acier de nuit"
+          },
+          "label": "Blindage",
+          "description": "Teinte des plaques de coque."
+        },
+        "state": {
+          "type": "enum",
+          "default": "flying",
+          "values": [
+            "flying",
+            "idle"
+          ],
+          "labels": {
+            "flying": "En vol",
+            "idle": "En veille"
+          },
+          "label": "État",
+          "description": "En veille, les moteurs et les baies s'éteignent."
+        },
+        "size": {
+          "type": "number",
+          "default": 32,
+          "min": 8,
+          "max": 160,
+          "step": 1,
+          "unit": "m",
+          "label": "Longueur",
+          "description": "Longueur de la coque en mètres."
+        }
+      },
+      "variants": [
+        {
+          "id": "pearl",
+          "name": "Gris perle",
+          "params": {
+            "paint": "pearl"
+          }
+        },
+        {
+          "id": "midnight",
+          "name": "Acier de nuit",
+          "params": {
+            "paint": "midnight"
+          }
+        }
+      ],
+      "slug": "vehicles-spacecraft-delta-cruiser",
+      "path": "src/assets/vehicles/spacecraft/delta-cruiser.js",
+      "module": "public/catalog/modules/vehicles-spacecraft-delta-cruiser.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 4354,
+          "vertices": 8656,
+          "drawCalls": 3
+        },
+        "pearl": {
+          "triangles": 4354,
+          "vertices": 8656,
+          "drawCalls": 3
+        },
+        "midnight": {
+          "triangles": 4354,
+          "vertices": 8656,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 9647,
+        "standalone": 54289
+      }
+    },
+    {
       "id": "buildings/structure/glyph-floor-slab",
       "name": "Dalle de sol à glyphes",
       "nameEn": "Glyph floor slab",
