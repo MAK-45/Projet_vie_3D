@@ -152,6 +152,7 @@ import * as observationWindow from "./buildings/structure/observation-window.js"
 import * as rotundaFloor from "./buildings/structure/rotunda-floor.js";
 import * as vaultShell from "./buildings/structure/vault-shell.js";
 import * as ancientComplex from "./worlds/interiors/ancient-complex.js";
+import * as ancientComplexV2 from "./worlds/interiors/ancient-complex-v2.js";
 
 export { taxonomy, biomes } from "./taxonomy.js";
 
@@ -219,7 +220,7 @@ export const assets = [birch, oak, linden, boulder, buriedRock, snowPatch, mossP
   alignmentCircle,
   masterCassette,
   projectionScreen,
-  summerMeadow, ancientComplex,
+  summerMeadow, ancientComplex, ancientComplexV2,
 ];
 
 /** Retrouve un asset par son identifiant (`nature/trees/birch`). */

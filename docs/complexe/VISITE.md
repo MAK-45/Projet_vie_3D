@@ -1,5 +1,17 @@
 # Visiter les salles d’étude
 
+## Le Complexe V2 · Les Machines
+
+Dans **Mondes**, choisir **Le Complexe V2 · Les Machines**. Le personnage apparaît parmi quatre automates. La salle des machines donne sur la bibliothèque à l’ouest, l’atelier à l’est et la galerie au nord. Suivre les dalles ambre vers la rotonde ou les branches cyan vers les expériences. Le joueur peut franchir directement chaque porte.
+
+Dans la galerie, les trois salles de l’ouest donnent les clefs de l’Oracle. À l’est, le Marteau précède l’iris de l’Éveil. La rotonde dessert les cinq salles suivantes comme dans la version initiale. La balade automatique visite les deux ailes et revient au départ.
+
+- Accès direct avec `npm run dev` puis `/explorer.html?world=worlds/interiors/ancient-complex-v2`.
+- `node scripts/build-artifact.mjs --offline` produit les deux visites autonomes, dont `dist-artifact/visite-complexe-v2.html`.
+- `node scripts/check-complex-v2.mjs` vérifie les 20 zones, le seuil de l’iris et la progression pour le mannequin et le blob.
+
+## Le Complexe · Version initiale
+
 Dans l’Atelier, ouvrir **Mondes → Le Complexe**. La visite commence dans le **Sas**. Approcher du pupitre contre le mur ouest et attendre que la vague de lumière déverrouille la porte nord. Traverser les Archives vers l’est, puis sortir de l’Atelier au nord pour rejoindre la Galerie. Le menu permet de changer de personnage ou de caméra. Sur ordinateur, les flèches ou ZQSD déplacent le personnage. Sur mobile, utiliser la manette ronde.
 
 Pour voir la séquence complète, entrer dans les salles 1, 2 et 3 au cours de la même promenade, puis rejoindre la salle 8. L’entrée dans chaque salle enregistre sa clef. Les trois objets apparaissent sur leurs pupitres à 1,4 seconde d’intervalle. L’Oracle s’éveille, puis les six stèles s’alignent, les rainures du cercle et les cristaux de l’anneau d’origine s’allument. Le vortex azur apparaît. Les portes de liaison s’ouvrent à l’approche. La Porte des Étoiles est franchissable sur son socle, sans transfert vers un autre monde.

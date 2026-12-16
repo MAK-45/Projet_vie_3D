@@ -79,14 +79,14 @@ await writeFile(outFile, html);
 console.log(`artifact : ${path.relative(ROOT, outFile)} — ${(Buffer.byteLength(html) / 1024).toFixed(0)} Ko, ${catalog.assets.length} asset(s), ${modelFiles.length} modèles embarqués (${(modelBytes / 1024).toFixed(0)} Ko), three@${THREE_VERSION} ${offline ? "embarqué" : "depuis jsDelivr"}`);
 
 
-if (offline) {
+if (offline) for (const suffix of ["", "-v2"]) {
   const visit = await build({
     stdin: {
       resolveDir: ROOT,
       contents: `
         import { Explorer } from "./src/explorer/explorer.js";
         const explorer = new Explorer(document.querySelector("#explorer"), {
-          world: "worlds/interiors/ancient-complex",
+          world: "worlds/interiors/ancient-complex${suffix}",
           remember: false
         });
         explorer.setImmersive(true);
@@ -96,8 +96,8 @@ if (offline) {
     bundle: true, format: "esm", target: "es2022", minify: true, write: false,
   });
   const code = visit.outputFiles[0].text.replaceAll("</script", "<\\/script");
-  const visitFile = path.join(outDir, "visite-complexe.html");
-  await writeFile(visitFile, `${head}<title>Le Complexe</title>
+  const visitFile = path.join(outDir, `visite-complexe${suffix}.html`);
+  await writeFile(visitFile, `${head}<title>Le Complexe${suffix ? " V2 · Les Machines" : ""}</title>
 <style>${style}body{margin:0}#explorer{position:fixed;inset:0}</style>
 <div id="explorer"></div>${models}<script type="module">${code}</script>`);
   console.log(`Visite hors ligne dans ${path.relative(ROOT, visitFile)}`);

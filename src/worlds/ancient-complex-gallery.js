@@ -76,7 +76,7 @@ const DOOR_R = ROT_WALL * Math.cos(Math.asin(2 / ROT_WALL)); // une porte de 4 m
  * @param {object} o.counts compteurs du monde
  * @param {(object: THREE.Object3D) => void} o.cutObject vue en coupe d'un objet posé seul
  */
-export function buildGallery({ id, seed, state, colliders, sources, counts, cutObject }) {
+export function buildGallery({ id, seed, state, colliders, sources, counts, cutObject, layout }) {
   const rng = createRng(seed * 6007 + 313);
   const asleep = state === "asleep";
   const glyphs = asleep ? "dim" : "lit";
@@ -332,7 +332,7 @@ export function buildGallery({ id, seed, state, colliders, sources, counts, cutO
       { seed: seed + 441, shape: "fluted", height: ROT_H, diameter: 0.8, flutes: 12, glyphs },
       { cut: VIEW_HIDE, castShadow: true },
     );
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; !layout && i < 12; i++) {
       const az = ((15 + 30 * i) * Math.PI) / 180;
       const x = ROTUNDA.x + Math.sin(az) * 5.7,
         z = ROTUNDA.z + Math.cos(az) * 5.7;

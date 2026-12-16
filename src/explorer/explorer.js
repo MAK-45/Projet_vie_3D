@@ -133,7 +133,7 @@ const PAGES = [
     id: "sky",
     label: "Ciel",
     html: (profile) => `
-      ${profile.moment ? `<p class="x-note">Lieu clos : il y fait toujours nuit, seules les lampes éclairent.</p>` : group("Moment", choice("moment", "Moment de la journée", MOMENTS))}
+      ${profile.moment ? `<p class="x-note">${profile.moment === "day" ? "Éclairage permanent par les dalles et les glyphes." : "Lieu clos : il y fait toujours nuit, seules les lampes éclairent."}</p>` : group("Moment", choice("moment", "Moment de la journée", MOMENTS))}
       ${profile.interior ? "" : group("Météo", choice("weather", "Météo", WEATHERS))}`,
   },
   {

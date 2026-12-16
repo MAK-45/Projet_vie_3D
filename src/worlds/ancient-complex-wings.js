@@ -120,7 +120,8 @@ export function wingPlan(spec, index) {
     spawn: point(0, d - 1.5),
   };
 }
-export function buildWing(spec, { seed, counts, walk, cutObject, sources, story, link }) {
+export function buildWing(spec, { seed, counts, walk, cutObject, sources, story, link, layout }) {
+  const wallLight = layout ? "lit" : "dim";
   const {
     id,
     index,
@@ -183,9 +184,6 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
     decor.add(m);
     return m;
   }
-  function glow(color) {
-    return createToonMaterial({ ramp: [color, color], unlit: true, outline: false, id: 36 });
-  }
   function stone(geo) {
     return mesh(geo, stoneMaterial(STONES.blackBasalt));
   }
@@ -201,7 +199,7 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
     const n = Math.ceil(length / 4),
       span = length / n,
       key = "wall" + span + "-" + height;
-    kit.model(key, glyphWall, { seed, width: span, height, glyphs: "dim" }, cuts);
+    kit.model(key, glyphWall, { seed, width: span, height, glyphs: wallLight }, cuts);
     for (let i = 0; i < n; i++) {
       const shift = (i + 0.5 - n / 2) * span;
       kit.place(key, u + Math.cos(a) * shift, v - Math.sin(a) * shift, a);
@@ -256,7 +254,7 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
       kit.model(
         "curve",
         glyphWall,
-        { seed, width: (span * radius) / n + 0.05, height: wallH, curve: radius, glyphs: "dim" },
+        { seed, width: (span * radius) / n + 0.05, height: wallH, curve: radius, glyphs: wallLight },
         cuts,
       );
       for (let j = 0; j < n; j++) {
@@ -265,7 +263,7 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
         counts.walls++;
       }
     } else {
-      kit.model("floor", glyphFloorSlab, { seed, groove: "dark" }, { castShadow: false });
+      kit.model("floor", glyphFloorSlab, { seed, groove: layout ? "amber" : "dark" }, { castShadow: false });
       const nx = Math.ceil(w),
         nz = Math.ceil(d),
         plain = [];
@@ -314,7 +312,7 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
       kit.model(
         "pillar",
         glyphColumn,
-        { seed, shape: "fluted", height: wallH, diameter: 0.6, flutes: 12, glyphs: "dim" },
+        { seed, shape: "fluted", height: wallH, diameter: 0.6, flutes: 12, glyphs: wallLight },
         { cut: { rule: "view", height: -1 } },
       );
       if (round)
@@ -347,34 +345,14 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
       block(0, -3.96, 1.16, 0.22);
       put(chalkBoard, -3, -d + 0.15, {}, 0, 1);
       consoleAt(2.6, -3.75);
-      mesh(beam([0, 1.25, 1.77], [0, 1.22, -0.8], 0.035), glow("#ffb050"));
-      for (let i = 0; i < 6; i++)
-        mesh(
-          beam([0, 1.22, -0.8], [(i - 2.5) * 0.29, 1.22, -3.88], 0.04),
-          glow(["#8ff5ee", "#52dbef", "#49b1fb", "#6181e0", "#8c69ef", "#c494fc"][i]),
-        );
+      addPrismBeams(decor);
       light(0, 0, 1.32, "#6beeff", 3, 0.94);
     } else if (id === "hammer") {
       ringAt("sound");
-      stone(buildBlock([1.2, 0.4, 1.2], [0, 0.2, 0]));
-      stone(buildBlock([0.6, 0.5, 0.6], [0, 0.65, 0]));
       put(strikeArm, 0, -0.78);
       block(0, -0.4, 0.91, 0.98);
       const hammer = put(resonantHammer, 0, 0, { state: "impact" });
-      const wave = mesh(ring({ radius: 1, height: 0.024, thickness: 0.025, segments: 36 }), glow("#6eefff"));
-      updates.push((t) => {
-        const a = 0.34 * Math.cos(pi * t),
-          r = 0.3 + (t % 2) * 2;
-        hammer.rotation.x = pi + a;
-        hammer.position.set(
-          0,
-          1.65 - 0.78 * Math.sin(a) + 0.067 * Math.cos(a),
-          -0.78 + 0.78 * Math.cos(a) + 0.11 * Math.sin(a),
-        );
-        wave.position.y = 0.025;
-        wave.scale.set(r, 1, r);
-        wave.visible = r < 3.15;
-      });
+      updates.push(addImpact(decor, hammer));
       put(sandTable, 2.55, -0.56);
       block(2.55, -0.56, 1, 1);
       put(honorRack, -3.82, 0, {}, half, 1.3);
@@ -648,5 +626,42 @@ export function buildWing(spec, { seed, counts, walk, cutObject, sources, story,
       disposeObject(decor);
       disposeObject(ceiling);
     },
+  };
+}
+
+function glow(color) {
+  return createToonMaterial({ ramp: [color, color], unlit: true, outline: false, id: 36 });
+}
+
+export function addPrismBeams(decor) {
+  function mesh(geometry, material) {
+    decor.add(new THREE.Mesh(geometry, material));
+  }
+  mesh(beam([0, 1.25, 1.77], [0, 1.22, -0.8], 0.035), glow("#ffb050"));
+  for (let i = 0; i < 6; i++)
+    mesh(
+      beam([0, 1.22, -0.8], [(i - 2.5) * 0.29, 1.22, -3.88], 0.04),
+      glow(["#8ff5ee", "#52dbef", "#49b1fb", "#6181e0", "#8c69ef", "#c494fc"][i]),
+    );
+}
+
+export function addImpact(decor, hammer) {
+  const stone = geometry => decor.add(new THREE.Mesh(geometry, stoneMaterial(STONES.blackBasalt)));
+  stone(buildBlock([1.2, 0.4, 1.2], [0, 0.2, 0]));
+  stone(buildBlock([0.6, 0.5, 0.6], [0, 0.65, 0]));
+  const wave = new THREE.Mesh(ring({ radius: 1, height: 0.024, thickness: 0.025, segments: 36 }), glow("#6eefff"));
+  decor.add(wave);
+  return (t) => {
+    const a = 0.34 * Math.cos(pi * t),
+      r = 0.3 + (t % 2) * 2;
+    hammer.rotation.x = pi + a;
+    hammer.position.set(
+      0,
+      1.65 - 0.78 * Math.sin(a) + 0.067 * Math.cos(a),
+      -0.78 + 0.78 * Math.cos(a) + 0.11 * Math.sin(a),
+    );
+    wave.position.y = 0.025;
+    wave.scale.set(r, 1, r);
+    wave.visible = r < 3.15;
   };
 }

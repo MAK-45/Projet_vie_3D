@@ -707,7 +707,7 @@ function createToonMaterial(options) {
     unlit = false,
     twinkle = 0,
     rim = [0, 0],
-    glow = true,
+    glow: glow2 = true,
     ground,
     map = null,
     currents = null,
@@ -778,7 +778,7 @@ function createToonMaterial(options) {
       uPattern: { value: new THREE.Vector4(...patternParams ?? patternInfo.value) },
       uSeed: { value: seed },
       uRim: { value: new THREE.Vector2(...rim) },
-      uGlowReceive: { value: glow ? 1 : 0 },
+      uGlowReceive: { value: glow2 ? 1 : 0 },
       uEmissive: { value: emissive },
       uLeafShade: { value: new THREE.Vector2(...leafShade) },
       uMap: { value: map },
@@ -4502,9 +4502,9 @@ function create15(given = {}) {
   bronze.name = "rings";
   bronze.castShadow = true;
   group.add(bronze);
-  const glow = new THREE13.Mesh(mergeToned(glowParts), glowMixMaterial([[p.glow, level], ["cyan", 2]], { id: 22 }));
-  glow.name = "glyphs";
-  group.add(glow);
+  const glow2 = new THREE13.Mesh(mergeToned(glowParts), glowMixMaterial([[p.glow, level], ["cyan", 2]], { id: 22 }));
+  glow2.name = "glyphs";
+  group.add(glow2);
   group.userData.asset = { id: meta15.id, params: p };
   return group;
 }
@@ -9322,7 +9322,7 @@ function create59(given = {}) {
     });
     const stones = [...masonry.parts];
     const metal = [];
-    const glow = [];
+    const glow2 = [];
     const ribX2 = ribSide * (LENGTH / 2 - 0.2);
     stones.push(withTone(buildBlock([LENGTH, 0.14, 0.12], [0, spring - 0.07, front2 + 0.06]), (x, y, z, nx, ny) => ny > 0.5 ? 0.16 : 0.04));
     stones.push(withTone(buildBlock([LENGTH, PX, 0.06], [0, spring - 0.14 - PX / 2, front2 + 0.03]), -0.05));
@@ -9331,7 +9331,7 @@ function create59(given = {}) {
       for (const [a, b] of spans) {
         const strip = glyphStrip(glyphRng, { length: b - a - 0.16, rows: 2 });
         strip.translate((a + b) / 2, 1.1 - PX, masonry.bandFace);
-        glow.push(strip);
+        glow2.push(strip);
       }
     }
     metal.push(withTone(buildBlock([0.3, spring - 0.14, 0.07], [ribX2, (spring - 0.14) / 2, front2 + 0.035]), (x, y) => -0.12 * THREE26.MathUtils.smoothstep(y, 0, 0.6) + 0.02));
@@ -9381,10 +9381,10 @@ function create59(given = {}) {
         stones.push(withTone(buildBlock([rng.range(0.4, 0.9), rng.range(0.15, 0.35), 0.01], [x, 0.12, front2 + 5e-3]), -0.35));
       }
     }
-    for (const list of [stones, metal, glow]) for (const g of list) g.applyMatrix4(matrix);
+    for (const list of [stones, metal, glow2]) for (const g of list) g.applyMatrix4(matrix);
     stoneParts.push(...stones);
     metalParts.push(...metal);
-    glowParts.push(...glow);
+    glowParts.push(...glow2);
     return { ribX: ribX2 };
   };
   const buildVault = (half2 = false) => {
@@ -10071,9 +10071,9 @@ function create62(given = {}) {
   metal.receiveShadow = true;
   group.add(metal);
   if (glowParts.length) {
-    const glow = new THREE29.Mesh(mergeToned(glowParts), glowMaterial("alarm", { level: 3, id: 40 }));
-    glow.name = "glyph";
-    group.add(glow);
+    const glow2 = new THREE29.Mesh(mergeToned(glowParts), glowMaterial("alarm", { level: 3, id: 40 }));
+    glow2.name = "glyph";
+    group.add(glow2);
   }
   group.userData.asset = { id: meta62.id, params: p };
   return group;
@@ -10177,7 +10177,7 @@ function create63(given = {}) {
   const rng = createRng(p.seed * 7919 + 401);
   const S = SIZES3[p.model];
   const heavy = p.model === "heavy";
-  const metal = [], wood = [], glow = [];
+  const metal = [], wood = [], glow2 = [];
   const fill = { full: 1, half: 0.5, empty: 0 }[p.load];
   const heavyPivot = new THREE30.Vector3(), heavyTip = new THREE30.Vector3();
   const wheels = [];
@@ -10254,7 +10254,7 @@ function create63(given = {}) {
     const { L: L2, D: D2, shelves } = S;
     const CL = 0.18, CW = 0.1, CT = 0.024;
     const body = (size, at, tone) => metal.push([withTone(buildBlock(size, at), tone), FIXED3]);
-    const slice = (quad, color) => glow.push(withShade(buildQuads([quad]), color, 4));
+    const slice = (quad, color) => glow2.push(withShade(buildQuads([quad]), color, 4));
     const topY = shelves[shelves.length - 1];
     for (const sz of [-1, 1]) {
       let x = -L2 / 2 + 0.06;
@@ -10315,7 +10315,7 @@ function create63(given = {}) {
     const d = dial({ radius: 0.05, position: [bx - 0.04, top + 0.09, bz + 0.1], normal: [0, 0, 1], ticks: 8, needle: rng.range(-1.2, 1.2) });
     add(d.face, 0.45);
     add(d.marks, -0.7);
-    glow.push(withShade(plain(new THREE30.SphereGeometry(0.014, 6, 4)).translate(bx + 0.08, top + 0.12, bz + 0.1), 0, 1));
+    glow2.push(withShade(plain(new THREE30.SphereGeometry(0.014, 6, 4)).translate(bx + 0.08, top + 0.12, bz + 0.1), 0, 1));
     const probes = fill === 1 ? rng.int(2, 3) : 1;
     for (let i = 0; i < probes; i++) probe2(rng.range(0.05, 0.3) * L2, top, -D2 / 4 + i * 0.12 + rng.range(-0.02, 0.02), rng.range(0.42, 0.55), rng.range(-0.15, 0.15));
     if (fill === 1) coil(rng.range(0.15, 0.3) * L2, top, D2 / 4, 0.09);
@@ -10404,9 +10404,9 @@ function create63(given = {}) {
     group.add(woodMesh);
     rigs.push(createRigidParts(woodMerged.geometry, woodMerged.partOf, 7));
   }
-  if (glow.length) {
+  if (glow2.length) {
     const colors = p.model === "cassettes" ? COLORS.map((c) => [DATA_GLOWS[c], 2]) : [["amber", 2]];
-    const glowMesh = new THREE30.Mesh(mergeParts(glow.map((g) => [g, FIXED3])).geometry, glowMixMaterial(colors, { id: 40 }));
+    const glowMesh = new THREE30.Mesh(mergeParts(glow2.map((g) => [g, FIXED3])).geometry, glowMixMaterial(colors, { id: 40 }));
     glowMesh.name = "lights";
     group.add(glowMesh);
   }
@@ -10683,9 +10683,9 @@ function create64(given = {}) {
   metal.receiveShadow = true;
   group.add(metal);
   if (glowGeometry) {
-    const glow = new THREE31.Mesh(glowGeometry, glowMixMaterial(glowColors, { id: 40 }));
-    glow.name = "lights";
-    group.add(glow);
+    const glow2 = new THREE31.Mesh(glowGeometry, glowMixMaterial(glowColors, { id: 40 }));
+    glow2.name = "lights";
+    group.add(glow2);
   }
   const position = metalGeometry.attributes.position;
   const normal = metalGeometry.attributes.normal;
@@ -10765,7 +10765,7 @@ var LAMP_AT = { door: 1.45, plain: 0.6 };
 var ROT_WALL = 7.3;
 var ROT_H = 7;
 var DOOR_R = ROT_WALL * Math.cos(Math.asin(2 / ROT_WALL));
-function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: cutObject2 }) {
+function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: cutObject2, layout }) {
   const rng = createRng(seed * 6007 + 313);
   const asleep = state === "asleep";
   const glyphs = asleep ? "dim" : "lit";
@@ -10985,7 +10985,7 @@ function buildGallery({ id, seed, state, colliders, sources, counts, cutObject: 
       { seed: seed + 441, shape: "fluted", height: ROT_H, diameter: 0.8, flutes: 12, glyphs },
       { cut: VIEW_HIDE, castShadow: true }
     );
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; !layout && i < 12; i++) {
       const az = (15 + 30 * i) * Math.PI / 180;
       const x = ROTUNDA.x + Math.sin(az) * 5.7, z = ROTUNDA.z + Math.cos(az) * 5.7;
       kit.place("column", x, z, az);
@@ -11126,7 +11126,8 @@ function wingPlan(spec, index) {
     spawn: point(0, d - 1.5)
   };
 }
-function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, story, link: link2 }) {
+function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, story, link: link2, layout }) {
+  const wallLight = layout ? "lit" : "dim";
   const {
     id,
     index,
@@ -11182,9 +11183,6 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
     decor.add(m);
     return m;
   }
-  function glow(color) {
-    return createToonMaterial({ ramp: [color, color], unlit: true, outline: false, id: 36 });
-  }
   function stone(geo) {
     return mesh(geo, stoneMaterial(STONES.blackBasalt));
   }
@@ -11197,7 +11195,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
   const sides = [-1, 1];
   function wall(u, v, a, length, height = wallH) {
     const n = Math.ceil(length / 4), span = length / n, key = "wall" + span + "-" + height;
-    kit.model(key, glyph_wall_exports, { seed, width: span, height, glyphs: "dim" }, cuts);
+    kit.model(key, glyph_wall_exports, { seed, width: span, height, glyphs: wallLight }, cuts);
     for (let i = 0; i < n; i++) {
       const shift = (i + 0.5 - n / 2) * span;
       kit.place(key, u + Math.cos(a) * shift, v - Math.sin(a) * shift, a);
@@ -11246,7 +11244,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
       kit.model(
         "curve",
         glyph_wall_exports,
-        { seed, width: span * radius / n + 0.05, height: wallH, curve: radius, glyphs: "dim" },
+        { seed, width: span * radius / n + 0.05, height: wallH, curve: radius, glyphs: wallLight },
         cuts
       );
       for (let j = 0; j < n; j++) {
@@ -11255,7 +11253,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
         counts.walls++;
       }
     } else {
-      kit.model("floor", glyph_floor_slab_exports, { seed, groove: "dark" }, { castShadow: false });
+      kit.model("floor", glyph_floor_slab_exports, { seed, groove: layout ? "amber" : "dark" }, { castShadow: false });
       const nx = Math.ceil(w), nz = Math.ceil(d), plain2 = [];
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < nz; j++) {
@@ -11295,7 +11293,7 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
       kit.model(
         "pillar",
         glyph_column_exports,
-        { seed, shape: "fluted", height: wallH, diameter: 0.6, flutes: 12, glyphs: "dim" },
+        { seed, shape: "fluted", height: wallH, diameter: 0.6, flutes: 12, glyphs: wallLight },
         { cut: { rule: "view", height: -1 } }
       );
       if (round)
@@ -11328,33 +11326,14 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
       block(0, -3.96, 1.16, 0.22);
       put(chalk_board_exports, -3, -d + 0.15, {}, 0, 1);
       consoleAt(2.6, -3.75);
-      mesh(beam([0, 1.25, 1.77], [0, 1.22, -0.8], 0.035), glow("#ffb050"));
-      for (let i = 0; i < 6; i++)
-        mesh(
-          beam([0, 1.22, -0.8], [(i - 2.5) * 0.29, 1.22, -3.88], 0.04),
-          glow(["#8ff5ee", "#52dbef", "#49b1fb", "#6181e0", "#8c69ef", "#c494fc"][i])
-        );
+      addPrismBeams(decor);
       light(0, 0, 1.32, "#6beeff", 3, 0.94);
     } else if (id === "hammer") {
       ringAt("sound");
-      stone(buildBlock([1.2, 0.4, 1.2], [0, 0.2, 0]));
-      stone(buildBlock([0.6, 0.5, 0.6], [0, 0.65, 0]));
       put(strike_arm_exports, 0, -0.78);
       block(0, -0.4, 0.91, 0.98);
       const hammer = put(resonant_hammer_exports, 0, 0, { state: "impact" });
-      const wave = mesh(ring({ radius: 1, height: 0.024, thickness: 0.025, segments: 36 }), glow("#6eefff"));
-      updates.push((t) => {
-        const a = 0.34 * Math.cos(pi * t), r = 0.3 + t % 2 * 2;
-        hammer.rotation.x = pi + a;
-        hammer.position.set(
-          0,
-          1.65 - 0.78 * Math.sin(a) + 0.067 * Math.cos(a),
-          -0.78 + 0.78 * Math.cos(a) + 0.11 * Math.sin(a)
-        );
-        wave.position.y = 0.025;
-        wave.scale.set(r, 1, r);
-        wave.visible = r < 3.15;
-      });
+      updates.push(addImpact(decor, hammer));
       put(sand_table_exports, 2.55, -0.56);
       block(2.55, -0.56, 1, 1);
       put(honor_rack_exports, -3.82, 0, {}, half, 1.3);
@@ -11609,6 +11588,39 @@ function buildWing(spec, { seed, counts, walk, cutObject: cutObject2, sources, s
       disposeObject(decor);
       disposeObject(ceiling);
     }
+  };
+}
+function glow(color) {
+  return createToonMaterial({ ramp: [color, color], unlit: true, outline: false, id: 36 });
+}
+function addPrismBeams(decor) {
+  function mesh(geometry, material) {
+    decor.add(new THREE33.Mesh(geometry, material));
+  }
+  mesh(beam([0, 1.25, 1.77], [0, 1.22, -0.8], 0.035), glow("#ffb050"));
+  for (let i = 0; i < 6; i++)
+    mesh(
+      beam([0, 1.22, -0.8], [(i - 2.5) * 0.29, 1.22, -3.88], 0.04),
+      glow(["#8ff5ee", "#52dbef", "#49b1fb", "#6181e0", "#8c69ef", "#c494fc"][i])
+    );
+}
+function addImpact(decor, hammer) {
+  const stone = (geometry) => decor.add(new THREE33.Mesh(geometry, stoneMaterial(STONES.blackBasalt)));
+  stone(buildBlock([1.2, 0.4, 1.2], [0, 0.2, 0]));
+  stone(buildBlock([0.6, 0.5, 0.6], [0, 0.65, 0]));
+  const wave = new THREE33.Mesh(ring({ radius: 1, height: 0.024, thickness: 0.025, segments: 36 }), glow("#6eefff"));
+  decor.add(wave);
+  return (t) => {
+    const a = 0.34 * Math.cos(pi * t), r = 0.3 + t % 2 * 2;
+    hammer.rotation.x = pi + a;
+    hammer.position.set(
+      0,
+      1.65 - 0.78 * Math.sin(a) + 0.067 * Math.cos(a),
+      -0.78 + 0.78 * Math.cos(a) + 0.11 * Math.sin(a)
+    );
+    wave.position.y = 0.025;
+    wave.scale.set(r, 1, r);
+    wave.visible = r < 3.15;
   };
 }
 
@@ -12156,7 +12168,7 @@ function create69(given = {}) {
   const rng = createRng(p.seed * 7919 + 131);
   const [W4, D2, H2] = SIZES4[p.kind];
   const wooden = p.kind === "transcription";
-  const top = [], bronze = [], glow = [];
+  const top = [], bronze = [], glow2 = [];
   const y0 = H2 - TOP;
   const slabs = wooden ? 1 : rng.int(1, p.kind === "reading" ? 3 : 2);
   const joints = Array.from({ length: slabs - 1 }, (_, i) => -W4 / 2 + (i + 1) * W4 / slabs + rng.range(-0.08, 0.08));
@@ -12254,7 +12266,7 @@ function create69(given = {}) {
   }
   const strip = glyphStrip(rng, { length: W4 - 0.16, rows: 1, depth: 6e-3 });
   strip.translate(0, y0 + TOP / 2 - PX / 2, D2 / 2);
-  glow.push(strip);
+  glow2.push(strip);
   const group = new THREE37.Group();
   group.name = meta69.name;
   const topMaterial = wooden ? createToonMaterial({ ramp: WOODS.blackenedOak.ramp, ink: WOODS.blackenedOak.ink, steps: [0.3, 0.52, 0.78], tone: true, crease: true, pattern: "speckle", patternParams: [16, 0.05, 0.12, 1], seed: p.seed % 97, id: 20 }) : stoneMaterial(STONES.smoked, { seed: p.seed % 97, id: 20 });
@@ -12267,7 +12279,7 @@ function create69(given = {}) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  const glyphs = new THREE37.Mesh(mergeToned(glow), glowMaterial(p.glow, { level: 2, id: 40 }));
+  const glyphs = new THREE37.Mesh(mergeToned(glow2), glowMaterial(p.glow, { level: 2, id: 40 }));
   glyphs.name = "glyphs";
   group.add(glyphs);
   group.userData.surface = { y: H2, size: [W4, D2] };
@@ -12935,7 +12947,7 @@ function create72(given = {}) {
   const reading = p.kind === "reading";
   const hanging = p.mount === "hanging";
   const lengths = reading ? [0.35, 0.35, 0.35] : [0.6, 0.6];
-  const metal = [], glow = [];
+  const metal = [], glow2 = [];
   const rod = PX * (reading ? 0.6 : 0.75);
   let p0y;
   if (p.mount === "clamp") {
@@ -12982,7 +12994,7 @@ function create72(given = {}) {
     const y = end.y;
     metal.push([withTone(buildLathe([[0, y - 0.02], [0.035, y - 0.02], [0.035, y + 0.02], [0, y + 0.02]], { segments: 8, facets: true }), 0.1), last]);
     const bell = buildLathe([[0.03, y + 0.015], [0.055, y + 0.05], [0.08, y + 0.11], [0.095, y + 0.135], [0, y + 0.135]], { segments: 10, facets: true });
-    glow.push([bell, last]);
+    glow2.push([bell, last]);
     metal.push([withTone(ring({ radius: 0.093, height: PX * 0.4, y: y + 0.13, thickness: PX * 0.4, segments: 10 }), 0.3), last]);
     lightLocal.set(0, y + 0.1, 0);
   } else {
@@ -12991,8 +13003,8 @@ function create72(given = {}) {
     metal.push([withTone(cone, -0.7), last]);
     metal.push([withTone(ring({ radius: 0.172, height: PX * 0.5, y: y + 0.215, thickness: PX * 0.35, segments: 10 }), 0.1), last]);
     const inner = buildLathe([[0.04, y + 0.06], [0.125, y + 0.17], [0.155, y + 0.205], [0, y + 0.205]], { segments: 10, facets: true });
-    glow.push([inner, last]);
-    glow.push([bulb({ radius: PX * 0.9, position: [0, y + 0.15, 0], segments: 6 }), last]);
+    glow2.push([inner, last]);
+    glow2.push([bulb({ radius: PX * 0.9, position: [0, y + 0.15, 0], segments: 6 }), last]);
     lightLocal.set(0, y + 0.18, 0);
   }
   if (hanging) {
@@ -13008,7 +13020,7 @@ function create72(given = {}) {
   metalMesh.name = "arm";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
-  const glowMerged = mergeParts(glow);
+  const glowMerged = mergeParts(glow2);
   withShade(glowMerged.geometry, BASE4[p.state], 4);
   const light = reading ? GLOWS.amber : PALE;
   const glowMat = glowMixMaterial(reading ? glowLevels("amber") : [0, 1, 2, 3].map((l) => [PALE, l]), { id: 31 });
@@ -14161,12 +14173,12 @@ function create76(given = {}) {
   const sootAt = soot(H2 * 0.45, H2, heavy ? -0.38 : -0.24);
   const stoneParts = [];
   const metal = [];
-  const glow = [];
+  const glow2 = [];
   const glowGroups = [];
   let glowCount = 0;
   const addGlow = (g, part, kind, index) => {
     const count = g.attributes.position.count;
-    glow.push([withShade(g, 0, 4), part]);
+    glow2.push([withShade(g, 0, 4), part]);
     glowGroups.push({ start: glowCount, count, kind, index });
     glowCount += count;
   };
@@ -14343,7 +14355,7 @@ function create76(given = {}) {
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
   group.add(metalMesh);
-  const glowMerged = mergeParts(glow);
+  const glowMerged = mergeParts(glow2);
   const glowMesh = new THREE45.Mesh(glowMerged.geometry, glowMixMaterial(glowLevels(p.glow), { id: 22 }));
   glowMesh.name = "glow";
   group.add(glowMesh);
@@ -14615,10 +14627,10 @@ function create77(given = {}) {
   metal.receiveShadow = true;
   group.add(metal);
   const level = LEVELS7[p.light];
-  const glow = new THREE46.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level, id: 40 }));
-  glow.name = "glow";
-  if (level === 0) glow.visible = p.model === "wall";
-  group.add(glow);
+  const glow2 = new THREE46.Mesh(mergeToned(glowParts), glowMaterial(p.glow, { level, id: 40 }));
+  glow2.name = "glow";
+  if (level === 0) glow2.visible = p.model === "wall";
+  group.add(glow2);
   if (p.model !== "wall") group.userData.walkable = { top: 0.06 };
   group.userData.asset = { id: meta77.id, params: p };
   return group;
@@ -16110,7 +16122,7 @@ function create84(given = {}) {
   const rng = createRng(p.seed * 7919 + 233);
   const dusty = p.state === "dusty";
   const at = (r, a, y) => new THREE55.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
-  const stone = [], bronze = [], glow = [];
+  const stone = [], bronze = [], glow2 = [];
   const sector = Math.PI * 2 / SECTORS;
   const pil = 0.09 / RD;
   const socle = plain(new THREE55.CylinderGeometry(1.48, 1.52, 0.22, 24));
@@ -16149,7 +16161,7 @@ function create84(given = {}) {
   glyphs.rotateX(-Math.PI / 2);
   bendAroundY(glyphs, 1.6, { concave: false });
   glyphs.translate(0, TOP3 - 2e-3, 0);
-  glow.push([withShade(glyphs, dusty ? G_DIM : G_GLYPH, GLOW_COLORS.length), FIXED7]);
+  glow2.push([withShade(glyphs, dusty ? G_DIM : G_GLYPH, GLOW_COLORS.length), FIXED7]);
   for (let s = 0; s < SECTORS; s++) {
     const a = s * sector;
     const inlay = buildBlock([PX * 0.6, 6e-3, 1.72 - 0.66 - 0.04], [0, TOP3 + 1e-3, (1.72 + 0.66) / 2]);
@@ -16225,7 +16237,7 @@ function create84(given = {}) {
       if (!quads.length) continue;
       const g = buildQuads(quads);
       g.rotateY(a).translate(...at(apo, a, 0).toArray());
-      glow.push([withShade(g, rng.chance(0.2) ? rng.pick(kinds) : color, GLOW_COLORS.length), ROT]);
+      glow2.push([withShade(g, rng.chance(0.2) ? rng.pick(kinds) : color, GLOW_COLORS.length), ROT]);
     }
   }
   octo(0.52 / Math.cos(sector / 2), B1, B1 + 0.05, 0.12);
@@ -16246,7 +16258,7 @@ function create84(given = {}) {
       bronze.push([withTone(cas, -0.45), FIXED7]);
       const edge = buildBlock([0.18, 6e-3, 0.012], [0, TOP3 + 0.022, 0.045]);
       edge.rotateY(rng.range(0, Math.PI)).translate(...at(r, a2, 0).toArray());
-      glow.push([withShade(edge, rng.pick(kinds), GLOW_COLORS.length), FIXED7]);
+      glow2.push([withShade(edge, rng.pick(kinds), GLOW_COLORS.length), FIXED7]);
     }
     const a = rng.chance(0.5) ? 0.35 : -0.35;
     const book = [
@@ -16268,7 +16280,7 @@ function create84(given = {}) {
   const bronzeMerged = mergeParts(order(bronze));
   const bronzeMesh = new THREE55.Mesh(bronzeMerged.geometry, metalMaterial(METALS.patinatedBronze, { id: 30, tone: true }));
   bronzeMesh.name = "bronze";
-  const glowMerged = mergeParts(order(glow));
+  const glowMerged = mergeParts(order(glow2));
   const glowMesh = new THREE55.Mesh(glowMerged.geometry, glowMixMaterial(GLOW_COLORS, { id: 40 }));
   glowMesh.name = "glow";
   for (const mesh of [stoneMesh, bronzeMesh]) {
@@ -16942,7 +16954,7 @@ function buildConservation(group, p, rng) {
   group.userData.surface = { y: floor, size: [gw - 0.06, gd - 0.06] };
 }
 function buildSpecimens(group, p, rng) {
-  const metal = [], glass = [], glow = [];
+  const metal = [], glass = [], glow2 = [];
   const n = Math.round(p.count);
   const spacing = 0.3;
   for (let i = 0; i < n; i++) {
@@ -16962,10 +16974,10 @@ function buildSpecimens(group, p, rng) {
     const fy = base + rng.range(0.16, 0.24);
     const len = rng.range(0.12, 0.17);
     const dir = new THREE58.Vector3(rng.range(-0.25, 0.25), 1, rng.range(-0.25, 0.25)).normalize();
-    glow.push(plain(buildGem({ length: len, radius: len * rng.range(0.32, 0.42), sides: rng.int(5, 6), waist: rng.range(0.38, 0.5), position: new THREE58.Vector3(x, fy, 0), direction: dir, spin: rng.range(0, 1) })));
+    glow2.push(plain(buildGem({ length: len, radius: len * rng.range(0.32, 0.42), sides: rng.int(5, 6), waist: rng.range(0.38, 0.5), position: new THREE58.Vector3(x, fy, 0), direction: dir, spin: rng.range(0, 1) })));
     if (rng.chance(0.4)) {
       const l2 = len * 0.5;
-      glow.push(plain(buildGem({ length: l2, radius: l2 * 0.4, sides: 5, position: new THREE58.Vector3(x + rng.range(-0.05, 0.05), fy + len * 0.5, rng.range(-0.04, 0.04)), direction: new THREE58.Vector3(rng.range(-0.6, 0.6), 1, 0.2).normalize() })));
+      glow2.push(plain(buildGem({ length: l2, radius: l2 * 0.4, sides: 5, position: new THREE58.Vector3(x + rng.range(-0.05, 0.05), fy + len * 0.5, rng.range(-0.04, 0.04)), direction: new THREE58.Vector3(rng.range(-0.6, 0.6), 1, 0.2).normalize() })));
     }
     metal.push(withTone(beam([x, base, 0], [x, fy - len * 0.4, 0], 0.016, 0.016), -0.2));
   }
@@ -16973,7 +16985,7 @@ function buildSpecimens(group, p, rng) {
   metalMesh.name = "bronze";
   metalMesh.castShadow = true;
   metalMesh.receiveShadow = true;
-  const fruit = new THREE58.Mesh(mergeToned(glow), glowMaterial("cyan", { level: 3, id: 40 }));
+  const fruit = new THREE58.Mesh(mergeToned(glow2), glowMaterial("cyan", { level: 3, id: 40 }));
   fruit.name = "fruit";
   group.add(metalMesh, fruit, glassMesh(glass));
   group.userData.surface = null;
@@ -17076,7 +17088,7 @@ function create88(given = {}) {
   const rng = createRng(p.seed * 7919 + 61);
   const W4 = p.width, H2 = p.height, D2 = DEPTH7;
   const bronze = [];
-  const glow = [];
+  const glow2 = [];
   const add = (g, tone = 0, part = FIXED9) => bronze.push([withTone(g, tone), part]);
   const gridY0 = PLINTH + 0.05;
   const gridY1 = H2 - CORNICE - FRIEZE - 0.04;
@@ -17140,7 +17152,7 @@ function create88(given = {}) {
       tops6.push({ position: [0, -dh * 0.14 + dh * 0.275 + 4e-3, z - 0.012], size: [dw - 0.05, 0.03], normal: [0, 1, 0] });
     }
     add(buildQuads(fronts6), 0, k);
-    glow.push([buildQuads(tops6), k]);
+    glow2.push([buildQuads(tops6), k]);
   }
   const gears = [];
   const mod = 0.034;
@@ -17200,7 +17212,7 @@ function create88(given = {}) {
     m.receiveShadow = true;
     group.add(m);
   }
-  const glowMerged = mergeParts(glow);
+  const glowMerged = mergeParts(glow2);
   const glowMesh = new THREE59.Mesh(glowMerged.geometry, glowMaterial(p.glow, { level: 2, id: 40 }));
   glowMesh.name = "cassettes";
   group.add(glowMesh);
@@ -17613,7 +17625,7 @@ var meta90 = {
 function create90(given = {}) {
   const p = resolveParams(meta90.params, given);
   const rng = createRng(p.seed * 7919 + 503);
-  const metal = [], body = [], wax = [], glow = [];
+  const metal = [], body = [], wax = [], glow2 = [];
   const rotor = new THREE61.Vector3();
   const crank = new THREE61.Vector3();
   const reels = [];
@@ -17659,7 +17671,7 @@ function create90(given = {}) {
       metal.push([withTone(beam([c.x, 0.39, c.z], [c.x, c.y - 0.03, c.z], 0.02, 0.02), -0.1), FIXED10]);
     });
     const wy = 0.255, ww = 0.22, wh = 0.09, wz = 0.15;
-    glow.push(buildQuads([{ position: [0, wy, wz + 2e-3], size: [ww, wh], normal: [0, 0, 1] }]));
+    glow2.push(buildQuads([{ position: [0, wy, wz + 2e-3], size: [ww, wh], normal: [0, 0, 1] }]));
     for (const [w, h, x, y] of [[ww + 0.04, 0.02, 0, wy + wh / 2 + 0.01], [ww + 0.04, 0.02, 0, wy - wh / 2 - 0.01], [0.02, wh, ww / 2 + 0.01, wy], [0.02, wh, -ww / 2 - 0.01, wy]]) {
       metal.push([withTone(buildBlock([w, h, 0.012], [x, y, wz + 6e-3]), 0.25), FIXED10]);
     }
@@ -17759,8 +17771,8 @@ function create90(given = {}) {
     rigs.push(createRigidParts(waxMerged.geometry, waxMerged.partOf, 8));
   }
   let glowGeometry = null;
-  if (glow.length) {
-    glowGeometry = mergeParts(glow.map((g) => [withShade(g, 1, 4), FIXED10])).geometry;
+  if (glow2.length) {
+    glowGeometry = mergeParts(glow2.map((g) => [withShade(g, 1, 4), FIXED10])).geometry;
     const glowMesh = new THREE61.Mesh(glowGeometry, glowMixMaterial(glowLevels("amber"), { id: 40 }));
     glowMesh.name = "window";
     meshes.push(glowMesh);
@@ -21190,13 +21202,13 @@ var studies = [
   { id: "cassette", z: -42, x0: 11.4, half: 3 }
 ];
 var rects = Object.entries({ ...ROOMS, corridor: CORRIDOR, gallery: GALLERY });
-function zoneAt(x, z) {
-  for (const [id, r] of rects) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return id;
-  for (const study of studies)
+function locate(x, z, layout) {
+  for (const [id, r] of layout?.rects ?? rects) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return id;
+  for (const study of layout ? [] : studies)
     if (x >= study.x0 && x < 18.7 && Math.abs(z - study.z) < study.half && (x <= 18.4 || Math.abs(z - study.z) < 0.7))
       return study.id;
   if (Math.hypot(x - 21, z + 75) <= 7 || z < -68 && z > -69 && Math.abs(x - 21) < 1.4) return "rotunda";
-  for (const e of extensions) if (e.contains(x, z)) return e.ray && e.localZ(x, z) > e.d ? "link-" + e.id : e.id;
+  for (const e of extensions) if ((!layout || e.ray) && e.contains(x, z)) return e.ray && e.localZ(x, z) > e.d ? "link-" + e.id : e.id;
   return null;
 }
 var passages = [
@@ -21214,13 +21226,13 @@ var passages = [
     ] : [["gallery", e.id, e.point(0, e.end)]]
   )
 ];
-function prepareZone(root, id) {
+function prepareZone(root, id, edges) {
   const coverage = { value: 1 }, doors = /* @__PURE__ */ new Map();
   root.updateWorldMatrix(true, true);
   function register(obj) {
     if (obj.userData.door) {
       const pos = obj.getWorldPosition(new THREE74.Vector3());
-      const edge = passages.find(([a, b, p]) => (id === a || id === b) && Math.hypot(p.x - pos.x, p.z - pos.z) < 0.2);
+      const edge = edges.find(([a, b, p]) => (id === a || id === b) && Math.hypot(p.x - pos.x, p.z - pos.z) < 0.2);
       if (edge) doors.set(edge[0] === id ? edge[1] : edge[0], { object: obj, door: obj.userData.door, point: edge[2] });
       return;
     }
@@ -21269,6 +21281,18 @@ function makeCeiling(seed, r, hookSet, key) {
 }
 function buildZone(context) {
   const { id, seed, counts, colliders } = context;
+  if (context.layout?.rooms[id]) {
+    const part2 = context.layout.build(context);
+    const roof2 = makeCeiling(seed, context.layout.rooms[id], /* @__PURE__ */ new Set(), 30);
+    return {
+      ...part2,
+      ceiling: roof2.group,
+      dispose() {
+        roof2.dispose();
+        part2.dispose();
+      }
+    };
+  }
   const r = ROOMS[id];
   const study = studies.find((s) => s.id === id);
   if (!r && !study) {
@@ -21320,7 +21344,9 @@ function buildZone(context) {
     }
   };
 }
-function createAncientComplex({ seed = 1, state = "check", diorama = false } = {}) {
+function createAncientComplex({ seed = 1, state = "check", diorama = false, layout = null } = {}) {
+  const zoneAt = (x, z) => locate(x, z, layout);
+  const edges = layout ? [...layout.edges, ...passages.filter(([a]) => a === "rotunda" || a.startsWith("link-"))] : passages;
   seed = THREE74.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
   if (!(state in SAS_STATES)) state = "check";
   const group = new THREE74.Group();
@@ -21332,7 +21358,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     lever: 0,
     radius: state === "awake" ? WAVE_REACH : 0
   };
-  const first = new THREE74.Vector3(0, 0, 4.2);
+  const first = layout ? layout.spawn.clone() : new THREE74.Vector3(0, 0, 4.2);
   const last = first.clone();
   const focus = new THREE74.Vector3();
   let current, time = 0, thirdPerson = false, daylight = null;
@@ -21342,7 +21368,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     group.add(daylight.light, daylight.light.target);
   }
   const unlocked = () => sequence.phase === "done";
-  const route = [
+  const route = layout?.route ?? [
     { x: 0, z: 2, pass: true },
     { x: -3.3, z: 2.6, pass: true },
     { x: -3.35, z: 2.6 },
@@ -21352,7 +21378,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     // devant la porte nord, qui s'ouvre
     { x: 0, z: -1.6, pass: true }
   ];
-  let routeIndex = 0, planned = false;
+  let routeIndex = 0, planned = !!layout;
   function archivesTour(archives) {
     const st = archives.stair;
     const at = archives.stairAt;
@@ -21459,6 +21485,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     const counts = { rooms: 1, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
     let dust;
     const part = buildZone({
+      layout,
       id,
       seed,
       state,
@@ -21479,11 +21506,15 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     root.add(part.group, part.ceiling);
     group.add(root);
     part.ceiling.visible = thirdPerson;
+    if (layout) {
+      layout.illuminate(root);
+      sources.length = 0;
+    }
     if (!diorama && sources.length) {
       dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
       root.add(dust.mesh);
     }
-    return { id, root, part, counts, colliders, walk, dust, sources, ...prepareZone(root, id) };
+    return { id, root, part, counts, colliders, walk, dust, sources, ...prepareZone(root, id, edges) };
   }
   function syncView() {
     current.root.visible = true;
@@ -21494,7 +21525,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
       transition.reverse.object.visible = !thirdPerson;
     }
     halos?.dispose();
-    halos = diorama ? null : createHaloPool([...current.sources, ...thirdPerson && neighbor ? neighbor.sources : []]);
+    halos = diorama || layout ? null : createHaloPool([...current.sources, ...thirdPerson && neighbor ? neighbor.sources : []]);
   }
   function release(zone) {
     if (!zone) return;
@@ -21567,7 +21598,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
       transition = null;
     }
   }
-  enter("sas", first);
+  enter(layout?.start ?? "sas", first);
   return {
     group,
     seed,
@@ -21578,8 +21609,8 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     spawn: first,
     spawnHeading: Math.PI,
     interior: true,
-    center: new THREE74.Vector3(0, 0, 3),
-    meters: 10,
+    center: layout?.center.clone() ?? new THREE74.Vector3(0, 0, 3),
+    meters: layout ? 20 : 10,
     get room() {
       return current.id;
     },
@@ -21589,7 +21620,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false } = {
     /** On ne recule pas jusqu'à voir le vide autour des pièces, ni ne se couche au ras du sol. */
     viewLimits: { minZoom: 0.8, minElevation: THREE74.MathUtils.degToRad(22) },
     /** Brume : un voile sombre tramé au fond de la pièce (isométrique : compté depuis le point regardé). */
-    fog: { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
+    fog: layout ? { third: { near: 0, far: 0, max: 0 } } : { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
     heightAt(x, z, y = 0) {
       let h = 0;
       for (const s of current.part.surfaces ?? []) if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ) h = s.top;

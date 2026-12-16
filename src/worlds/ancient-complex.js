@@ -543,13 +543,13 @@ const studies = [
 ];
 const rects = Object.entries({ ...ROOMS, corridor: CORRIDOR, gallery: GALLERY });
 // Le plan reste disponible même quand aucun des décors voisins n'existe.
-function zoneAt(x, z) {
-  for (const [id, r] of rects) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return id;
-  for (const study of studies)
+function locate(x, z, layout) {
+  for (const [id, r] of layout?.rects ?? rects) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return id;
+  for (const study of layout ? [] : studies)
     if (x >= study.x0 && x < 18.7 && Math.abs(z - study.z) < study.half && (x <= 18.4 || Math.abs(z - study.z) < 0.7))
       return study.id;
   if (Math.hypot(x - 21, z + 75) <= 7 || (z < -68 && z > -69 && Math.abs(x - 21) < 1.4)) return "rotunda";
-  for (const e of extensions) if (e.contains(x, z)) return e.ray && e.localZ(x, z) > e.d ? "link-" + e.id : e.id;
+  for (const e of extensions) if ((!layout || e.ray) && e.contains(x, z)) return e.ray && e.localZ(x, z) > e.d ? "link-" + e.id : e.id;
   return null;
 }
 
@@ -573,14 +573,14 @@ const passages = [
 ];
 // Apparition tramée de la zone voisine pendant le retrait des verrous.
 // Les portes elles-mêmes restent opaques pour masquer la jonction.
-function prepareZone(root, id) {
+function prepareZone(root, id, edges) {
   const coverage = { value: 1 },
     doors = new Map();
   root.updateWorldMatrix(true, true);
   function register(obj) {
     if (obj.userData.door) {
       const pos = obj.getWorldPosition(new THREE.Vector3());
-      const edge = passages.find(([a, b, p]) => (id === a || id === b) && Math.hypot(p.x - pos.x, p.z - pos.z) < 0.2);
+      const edge = edges.find(([a, b, p]) => (id === a || id === b) && Math.hypot(p.x - pos.x, p.z - pos.z) < 0.2);
       if (edge) doors.set(edge[0] === id ? edge[1] : edge[0], { object: obj, door: obj.userData.door, point: edge[2] });
       return;
     }
@@ -630,6 +630,18 @@ function makeCeiling(seed, r, hookSet, key) {
 
 function buildZone(context) {
   const { id, seed, counts, colliders } = context;
+  if (context.layout?.rooms[id]) {
+    const part = context.layout.build(context);
+    const roof = makeCeiling(seed, context.layout.rooms[id], new Set(), 30);
+    return {
+      ...part,
+      ceiling: roof.group,
+      dispose() {
+        roof.dispose();
+        part.dispose();
+      },
+    };
+  }
   const r = ROOMS[id];
   const study = studies.find((s) => s.id === id);
   if (!r && !study) {
@@ -692,7 +704,9 @@ function buildZone(context) {
   };
 }
 
-export function createAncientComplex({ seed = 1, state = "check", diorama = false } = {}) {
+export function createAncientComplex({ seed = 1, state = "check", diorama = false, layout = null } = {}) {
+  const zoneAt = (x, z) => locate(x, z, layout);
+  const edges = layout ? [...layout.edges, ...passages.filter(([a]) => a === "rotunda" || a.startsWith("link-"))] : passages;
   seed = THREE.MathUtils.clamp(Math.round(seed) || 0, 0, 9999);
   if (!(state in SAS_STATES)) state = "check";
   const group = new THREE.Group();
@@ -705,7 +719,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     lever: 0,
     radius: state === "awake" ? WAVE_REACH : 0,
   };
-  const first = new THREE.Vector3(0, 0, 4.2);
+  const first = layout ? layout.spawn.clone() : new THREE.Vector3(0, 0, 4.2);
   const last = first.clone();
   const focus = new THREE.Vector3();
   // Le plan, les étapes et la progression survivent au démontage de la pièce.
@@ -719,7 +733,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     group.add(daylight.light, daylight.light.target);
   }
   const unlocked = () => sequence.phase === "done";
-  const route = [
+  const route = layout?.route ?? [
     { x: 0, z: 2.0, pass: true },
     { x: -3.3, z: 2.6, pass: true },
     { x: -3.35, z: 2.6 }, // devant le pupitre : la vérification commence
@@ -729,7 +743,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     { x: 0, z: -1.6, pass: true },
   ];
   let routeIndex = 0,
-    planned = false;
+    planned = !!layout;
   // Le tour des Archives : le catalogue, l'escalier à vis (on entre sous le palier, puis on monte marche à marche),
   // la mezzanine d'un bout à l'autre, la descente, les tables et les échelles, le retour à la porte du Sas.
   function archivesTour(archives) {
@@ -843,6 +857,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     const counts = { rooms: 1, slabs: 0, walls: 0, doors: 0, furniture: 0, lamps: 0 };
     let dust;
     const part = buildZone({
+      layout,
       id,
       seed,
       state,
@@ -863,12 +878,16 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     root.add(part.group, part.ceiling);
     group.add(root);
     part.ceiling.visible = thirdPerson;
+    if (layout) {
+      layout.illuminate(root);
+      sources.length = 0;
+    }
     if (!diorama && sources.length) {
       dust = createLampDust(sources, { perLamp: 10, lamps: 5 });
       root.add(dust.mesh);
     }
 
-    return { id, root, part, counts, colliders, walk, dust, sources, ...prepareZone(root, id) };
+    return { id, root, part, counts, colliders, walk, dust, sources, ...prepareZone(root, id, edges) };
   }
   function syncView() {
     current.root.visible = true;
@@ -880,7 +899,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
       transition.reverse.object.visible = !thirdPerson;
     }
     halos?.dispose();
-    halos = diorama ? null : createHaloPool([...current.sources, ...(thirdPerson && neighbor ? neighbor.sources : [])]);
+    halos = diorama || layout ? null : createHaloPool([...current.sources, ...(thirdPerson && neighbor ? neighbor.sources : [])]);
   }
   function release(zone) {
     if (!zone) return;
@@ -955,7 +974,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
       transition = null;
     }
   }
-  enter("sas", first);
+  enter(layout?.start ?? "sas", first);
   return {
     group,
     seed,
@@ -966,8 +985,8 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     spawn: first,
     spawnHeading: Math.PI,
     interior: true,
-    center: new THREE.Vector3(0, 0, 3),
-    meters: 10,
+    center: layout?.center.clone() ?? new THREE.Vector3(0, 0, 3),
+    meters: layout ? 20 : 10,
     get room() {
       return current.id;
     },
@@ -977,7 +996,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     /** On ne recule pas jusqu'à voir le vide autour des pièces, ni ne se couche au ras du sol. */
     viewLimits: { minZoom: 0.8, minElevation: THREE.MathUtils.degToRad(22) },
     /** Brume : un voile sombre tramé au fond de la pièce (isométrique : compté depuis le point regardé). */
-    fog: { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
+    fog: layout ? { third: { near: 0, far: 0, max: 0 } } : { iso: { near: 2, far: 14, max: 0.5 }, third: { near: 3, far: 16, max: 0.55 } },
 
     heightAt(x, z, y = 0) {
       let h = 0;

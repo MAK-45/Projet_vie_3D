@@ -2,6 +2,7 @@
 // Chaque fiche dit comment fabriquer le monde, ses tailles, ses curseurs de décor, ses réglages par défaut et s'il
 // est intérieur (pas de pluie, de vent ni de papillons ; vue en coupe ; fond sombre).
 
+import { createComplexV2 } from "../worlds/ancient-complex-v2.js";
 import { COMPLEX_ROOMS, createAncientComplex, SAS_STATES } from "../worlds/ancient-complex.js";
 import { createSummerMeadow, MEADOW_EXTENTS } from "../worlds/summer-meadow.js";
 
@@ -37,6 +38,25 @@ export const WORLD_PROFILES = {
         note:
           `${world.meters} × ${world.meters} m · ${c.trees} arbres · ${c.rocks} rochers · ${numberFormat.format(c.tufts)} touffes d'herbe · ` +
           `${numberFormat.format(c.flowers)} massifs de fleurs · ${c.lawns} pelouses.`,
+      };
+    },
+  },
+  "worlds/interiors/ancient-complex-v2": {
+    title: "Le Complexe V2 · Les Machines",
+    storageKey: "pv3d-ancient-complex-v2",
+    loading: "Mise en marche des automates…",
+    create: createComplexV2,
+    amounts: [],
+    defaults: { seed: 1, moment: "day", character: "mannequin" },
+    interior: true,
+    moment: "day",
+    describe(world, settings) {
+      const room = world.room === "machines" ? "Salle des machines" : COMPLEX_ROOMS[world.room]?.label ?? "Couloir";
+      return {
+        summary: `graine ${settings.seed} · ${room}`,
+        note: world.room === "machines"
+          ? "Bibliothèque à l’ouest, atelier à l’est, galerie au nord."
+          : "Suivez les rainures lumineuses vers les portes.",
       };
     },
   },
