@@ -23,7 +23,7 @@ for (const character of ["mannequin", "blob"]) {
         tick(time += 1 / 30);
         walker.update(1 / 30, 0.62 * dx / d, 0.62 * dz / d, false, world);
         world.update({ dt: 1 / 30, target: p });
-        if (Math.abs(p.x - 27) < 0.3 && Math.abs(p.z + 46) < 0.5 && world.heightAt(p.x, p.z) === 0.2) sill = true;
+        if (Math.abs(p.x - 25) < 0.3 && Math.abs(p.z + 50) < 0.5 && world.heightAt(p.x, p.z) === 0.2) sill = true;
         visited.add(world.room);
         assert(world.group.children.filter(o => o.isGroup).length <= 2);
         world.setThirdPerson(character === "blob");
@@ -41,4 +41,31 @@ for (const character of ["mannequin", "blob"]) {
     walker.dispose();
     world.dispose();
   }
+}
+
+// Vérifier aussi les bords des allées, que la balade sur l’axe ne sonde jamais.
+// Le blob (rayon de 45 cm) doit pouvoir passer à 65 cm de chaque côté.
+const layout = createComplexV2();
+try {
+  for (const [id, x, z, dx, dz, length] of [
+    ["archives", 2, -18, 1, 0, 9],
+    ["machines", 15, -18, 1, 0, 12],
+    ["gallery", 21, -66, 0, 1, 40],
+    ["atelier", 31, -18, 1, 0, 9],
+  ]) {
+    const start = layout.spawn.clone().set(x, 0, z);
+    layout.collide(start, 0.45);
+    assert.equal(layout.room, id);
+    for (let t = 0; t <= length; t += 0.1) {
+      for (const d of [-0.65, 0.65]) {
+        const point = start.clone().set(x + dx * t + dz * d, 0, z + dz * t + dx * d);
+        const probe = point.clone();
+        layout.collide(probe, 0.45, 0, true);
+        assert(probe.distanceTo(point) < 1e-6, "Allée obstruée dans " + id + " en " + point.toArray());
+      }
+    }
+  }
+  console.log("Largeur des quatre allées principales vérifiée.");
+} finally {
+  layout.dispose();
 }

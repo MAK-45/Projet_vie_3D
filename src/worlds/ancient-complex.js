@@ -986,7 +986,7 @@ export function createAncientComplex({ seed = 1, state = "check", diorama = fals
     spawnHeading: Math.PI,
     interior: true,
     center: layout?.center.clone() ?? new THREE.Vector3(0, 0, 3),
-    meters: layout ? 20 : 10,
+    meters: layout ? layout.rooms[layout.start].x1 - layout.rooms[layout.start].x0 : 10,
     get room() {
       return current.id;
     },

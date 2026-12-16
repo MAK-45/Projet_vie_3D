@@ -25621,7 +25621,7 @@
       },
       "bytes": {
         "source": 4382,
-        "standalone": 956924
+        "standalone": 956983
       }
     },
     {
@@ -25647,12 +25647,12 @@
       "biomes": [
         "interior"
       ],
-      "version": 1,
+      "version": 2,
       "added": "2026-12-15",
-      "units": "1 unité = 1 mètre. Salle des machines de 20 × 16 m, hauteur de 7 m.",
+      "units": "1 unité = 1 mètre. Salle des machines de 16 × 12 m, hauteur de 6 m.",
       "footprint": {
-        "radius": 13,
-        "height": 7.8
+        "radius": 10.5,
+        "height": 6.8
       },
       "animated": [
         "door",
@@ -25801,14 +25801,14 @@
       ],
       "stats": {
         "default": {
-          "triangles": 32834,
-          "vertices": 62935,
-          "drawCalls": 53
+          "triangles": 49918,
+          "vertices": 93189,
+          "drawCalls": 84
         }
       },
       "bytes": {
-        "source": 1710,
-        "standalone": 967910
+        "source": 1712,
+        "standalone": 973508
       }
     }
   ]

@@ -1,4 +1,4 @@
-// Projet Vie 3D — Le Complexe V2 · Les Machines (worlds/interiors/ancient-complex-v2), version 1
+// Projet Vie 3D — Le Complexe V2 · Les Machines (worlds/interiors/ancient-complex-v2), version 2
 // Module autonome : seule dépendance, three@0.186.0 (import "three" et, pour les assets importés, "three/addons/...").
 // Exports : meta, create(params) → THREE.Group, tick(secondes), setWind(force), dispose(objet).
 var __defProp = Object.defineProperty;
@@ -21621,7 +21621,7 @@ function createAncientComplex({ seed = 1, state = "check", diorama = false, layo
     spawnHeading: Math.PI,
     interior: true,
     center: layout2?.center.clone() ?? new THREE74.Vector3(0, 0, 3),
-    meters: layout2 ? 20 : 10,
+    meters: layout2 ? layout2.rooms[layout2.start].x1 - layout2.rooms[layout2.start].x0 : 10,
     get room() {
       return current.id;
     },
@@ -21774,27 +21774,27 @@ function createStudySequence() {
 
 // src/worlds/ancient-complex-v2.js
 var rooms = {
-  machines: { x0: 11, x1: 31, z0: -12, z1: 4, h: 7 },
-  archives: { x0: -13, x1: 11, z0: -12, z1: 6, h: 7 },
-  atelier: { x0: 31, x1: 49, z0: -12, z1: 4, h: 7 },
-  gallery: { x0: 15, x1: 27, z0: -68, z1: -12, h: 7 }
+  machines: { x0: 13, x1: 29, z0: -24, z1: -12, h: 6 },
+  archives: { x0: -5, x1: 13, z0: -25, z1: -11, h: 6 },
+  atelier: { x0: 29, x1: 43, z0: -24, z1: -12, h: 6 },
+  gallery: { x0: 17, x1: 25, z0: -68, z1: -24, h: 6 }
 };
 var edges = [
-  ["machines", "archives", { x: 11, z: -4 }],
-  ["machines", "atelier", { x: 31, z: -4 }],
-  ["machines", "gallery", { x: 21, z: -12 }],
+  ["machines", "archives", { x: 13, z: -18 }],
+  ["machines", "atelier", { x: 29, z: -18 }],
+  ["machines", "gallery", { x: 21, z: -24 }],
   ["gallery", "rotunda", { x: 21, z: -68 }]
 ];
 var labs = [
-  ["key", -20, -1],
-  ["cassette", -34, -1],
-  ["prism", -48, -1],
-  ["hammer", -26, 1],
-  ["wake", -46, 1]
+  ["key", -32, -1],
+  ["cassette", -44, -1],
+  ["prism", -56, -1],
+  ["hammer", -38, 1],
+  ["wake", -50, 1]
 ];
 for (const [i, [id, z, sign]] of labs.entries()) {
-  const x = 21 + sign * 6;
-  rooms[id] = { x0: sign < 0 ? 3 : x, x1: sign < 0 ? x : 41, z0: z - 7, z1: z + 7, h: 7 };
+  const x = sign < 0 ? rooms.gallery.x0 : rooms.gallery.x1;
+  rooms[id] = { x0: sign < 0 ? x - 10 : x, x1: sign < 0 ? x : x + 12, z0: z - 5, z1: z + 5, h: 6 };
   edges.push(["gallery", id, { x, z, number: i + 1 }]);
 }
 var pi2 = Math.PI;
@@ -21874,7 +21874,8 @@ function build({ id, seed, colliders, counts, cutObject: cutObject2 }) {
   function put(asset, u, v, box3, params66 = {}, yaw = 0, y = 0, hide = false) {
     const x = cx + u, z = cz + v;
     const key = asset.meta.id + JSON.stringify(params66) + hide;
-    const prototype = kit.model(key, asset, { seed: seed + counts.furniture, ...params66 }, hide ? { cut } : {});
+    const clipping = asset === filament_chandelier_exports ? { rule: "view", height: -1 } : cut;
+    const prototype = kit.model(key, asset, { seed: seed + counts.furniture, ...params66 }, hide ? { cut: clipping } : {});
     kit.place(key, x, z, yaw, y);
     counts.furniture++;
     if (box3) {
@@ -21892,7 +21893,7 @@ function build({ id, seed, colliders, counts, cutObject: cutObject2 }) {
   const robot = (u, v, yaw, tools = "claw") => put(artisan_automaton_exports, u, v, [1.22, 0.85], { state: "standing", tools }, yaw);
   const ring2 = (radius, v = 0) => put(brass_floor_ring_exports, 0, v, null, { model: "boundary", radius });
   const lamp = (u, v) => {
-    put(filament_chandelier_exports, u, v, null, { height: 5, chain: 2, state: "lit" }, 0, 0, true);
+    put(filament_chandelier_exports, u, v, null, { height: 4, chain: h - 4, state: "lit" }, 0, 0, true);
     counts.lamps++;
   };
   const signs = [-1, 1];
@@ -21901,76 +21902,156 @@ function build({ id, seed, colliders, counts, cutObject: cutObject2 }) {
   objects.push(exhibit);
   let animate2 = () => {
   };
+  function sconce(u, v, yaw = 0) {
+    put(filament_lamp_exports, u, v, null, { mount: "wall", height: 2.8, state: "lit" }, yaw, 0, true);
+    counts.lamps++;
+  }
+  function bench(u, v, kind) {
+    const table = put(workbench_exports, u, v, [2.7, 1], { kind, clutter: "used" }, pi2);
+    put(
+      articulated_lamp_exports,
+      u - 1,
+      v + 0.4,
+      null,
+      { kind: "workshop", mount: "clamp", state: "lit" },
+      0,
+      table.userData.surface?.y ?? 0.92
+    );
+  }
   if (id === "machines") {
-    ring2(3.5);
+    ring2(2.5);
     for (const s of signs) {
-      put(cooling_tank_exports, s * 7.9, -6.3, [1.5, 1.5]);
-      put(coil_furnace_exports, s * 5, -6.3, [1.6, 1.6], { state: "full" });
-      for (const u of [3.2, 5.2, 7.2]) put(copper_pipe_exports, s * u, -7.7, null, { piece: "straight", height: 3.4 }, 0, 0, true);
-      put(wall_gauge_exports, s * 4, -7.58, null, {}, 0, 2.15, true);
-      put(wall_panel_exports, s * 6.4, 7.6, null, { model: "wood" }, pi2, 1.65, true);
-      put(wheel_valve_exports, s * 4, -7.7, null, { height: 1.3 }, 0, 0, true);
-      put(recording_console_exports, s * 5, -3.6, [1.6, 0.9]);
-      robot(s * 2.8, -2.2, -s * 0.6);
-      robot(s * 4.4, 3.2, -s * 1.2, "chisel");
-      put(workbench_exports, s * 6, 5.4, [2.7, 1], { clutter: "used" }, pi2);
-      put(cooling_tank_exports, s * 8.1, 5.5, [1.5, 1.5], { state: "low" });
-      lamp(s * 5, 0);
+      put(cooling_tank_exports, s * 6.4, -4.55, [1.5, 1.5]);
+      put(coil_furnace_exports, s * 4.1, -4.55, [1.6, 1.6], { state: "full" });
+      for (const u of [3, 5, 7])
+        put(copper_pipe_exports, s * u, -5.7, null, { piece: u === 5 ? "tee" : "straight", height: 3.2 }, 0, 0, true);
+      put(wall_gauge_exports, s * 3.3, -5.58, null, {}, 0, 2.1, true);
+      put(wheel_valve_exports, s * 3.3, -5.7, null, { height: 1.35 }, 0, 0, true);
+      put(recording_console_exports, s * 4.15, -2.35, [1.6, 0.9]);
+      robot(s * 2.35, -1.85, -s * 0.65);
+      bench(s * 3.65, 4.2, s < 0 ? "central" : "watchmaker");
+      put(tool_rack_exports, s * 3.65, 5.7, [2, 0.35, 0.17], { fill: "some" }, pi2, 0, true);
+      robot(s * 3.6, 2.8, 0, "chisel");
+      put(equipment_locker_exports, s * 7.7, 3.7, [1.8, 0.4, 0.2], { model: "locker" }, -s * pi2 / 2, 0, true);
+      sconce(s * 7.7, -2.6, -s * pi2 / 2);
+      lamp(s * 4.5, 0);
     }
+    put(oil_drum_exports, -6.35, -2.4, [1.3, 1.3], { pose: "pallet" });
+    put(cable_reel_exports, 6.4, -2.35, [0.8, 1.3], { fill: "half" }, 0.25);
+    put(complex_cart_exports, -6.1, 3.6, [2, 0.95], { model: "heavy", load: "half" }, pi2 / 2);
+    put(cooling_tank_exports, 6.1, 4.3, [1.5, 1.5], { state: "low" });
+    put(travel_trunk_exports, 6.05, 2.6, [0.95, 0.6], { size: "large" }, -0.2);
+    put(light_table_exports, 0, 4.8, [1.5, 1], { state: "on", tilt: 12 }, pi2);
+    put(chalk_board_exports, 0, 5.6, null, { model: "diagram" }, pi2, 1.6, true);
   } else if (id === "archives") {
     for (const s of signs) {
-      for (let u = -10; u <= 10; u += 2.5)
-        put(drawer_archive_exports, u, s * 8.7, [2.45, 0.8, 0.4], { width: 2.45, drawers: "few" }, s > 0 ? pi2 : 0, 0, true);
-      put(rolling_ladder_exports, 0, s * 7.9, [0.8, 1, 0.5], { height: 5 }, s > 0 ? pi2 : 0, 0, true);
-      for (const u of [-4, 5]) {
-        put(stone_table_exports, u, s * 4, [2.4, 1], { kind: "reading" }, s > 0 ? 0 : pi2);
-        put(data_cassette_exports, u - 0.55, s * 4, null, { pose: "stack", color: "green" }, s * 0.3, 0.85);
-        put(articulated_lamp_exports, u + 0.8, s * 4, null, { kind: "reading", mount: "desk", state: "lit" }, -0.6, 0.85);
-        for (const dx of [-0.65, 0.65]) put(bronze_stool_exports, u + dx, s * 5, [0.45, 0.45]);
-        lamp(u, s * 4);
+      for (const u of [-7, -4.2, -1.4, 1.4, 4.2, 7])
+        put(drawer_archive_exports, u, s * 6.7, [2.75, 0.8, 0.4], { width: 2.75, drawers: "few" }, s > 0 ? pi2 : 0, 0, true);
+      put(rolling_ladder_exports, 0, s * 5.9, [0.8, 1, 0.5], { height: 5 }, s > 0 ? pi2 : 0, 0, true);
+      for (const u of [-2, 3.6]) {
+        const v = s * 2.75;
+        put(stone_table_exports, u, v, [2.4, 1], { kind: "reading" }, s > 0 ? 0 : pi2);
+        put(data_cassette_exports, u - 0.45, v, null, { pose: "stack", color: "green" }, s * 0.3, 0.85);
+        put(articulated_lamp_exports, u + 0.85, v, null, { kind: "reading", mount: "desk", state: "lit" }, -0.6, 0.85);
+        if (u < 0) put(arm_magnifier_exports, u - 0.95, v, null, {}, s * 0.5, 0.85);
+        else put(crank_recorder_exports, u + 0.2, v, null, { kind: "viewer" }, s > 0 ? 0 : pi2, 0.85);
+        for (const dx of [-0.65, 0.65]) put(bronze_stool_exports, u + dx, v + s, [0.45, 0.45]);
+        lamp(u, v);
       }
+      put(display_case_exports, -5.85, s * 3.65, [1.2, 0.8], { content: s > 0 ? "rolls" : "tablet" }, pi2 / 2);
+      put(drawer_archive_exports, 8.7, s * 4, [3, 0.8, 0.4], { height: 2.4, width: 3, drawers: "many" }, -pi2 / 2, 0, true);
+      put(complex_cart_exports, 6.35, s * 2.6, [1.1, 0.7], { model: "cassettes", load: "full" }, s * 1.25);
+      sconce(8.7, s * 4, -pi2 / 2);
     }
-    for (const z of [-5, -2.5, 0, 2.5, 5])
-      put(drawer_archive_exports, -11.7, z, [2.45, 0.8, 0.4], { width: 2.45, drawers: "few" }, pi2 / 2, 0, true);
-    put(card_catalogue_exports, -8, 0, [3.3, 3.3], { lamp: "lit", stem: 4.2 });
+    for (const z of [-4, -2, 0, 2, 4])
+      put(drawer_archive_exports, -8.7, z, [2, 0.8, 0.4], { width: 2, drawers: "few" }, pi2 / 2, 0, true);
+    put(card_catalogue_exports, -5, 0, [3.4, 3.4], { lamp: "lit", stem: h - 2.8 });
   } else if (id === "atelier") {
-    for (const z of [-5, -2.5, 0, 2.5, 5])
-      put(parts_shelf_exports, 8.7, z, [2, 0.5, 0.25], { model: "parts" }, -pi2 / 2, 0, true);
-    put(chalk_board_exports, -4, -7.6, null, { model: "diagram" }, 0, 1.8, true);
-    put(hoist_gantry_exports, 3, -4.5, [3.6, 1.8], { state: "loop", load: "gear" });
-    put(metal_lathe_exports, -4, -6, [1.8, 1], { state: "running" });
-    put(coil_furnace_exports, -1, -6, [1.6, 1.6], { state: "full" });
+    for (const z of [-4, -1.5, 1.5, 4])
+      put(parts_shelf_exports, 6.7, z, [2, 0.5, 0.25], { model: "parts" }, -pi2 / 2, 0, true);
+    put(chalk_board_exports, -4, -5.6, null, { model: "diagram" }, 0, 1.8, true);
+    for (const x of [-4, 0, 4]) put(cable_tray_exports, x, -5.7, null, { height: 3.8, length: 4 }, 0, 0, true);
+    put(wall_gauge_exports, -1.5, -5.6, null, {}, 0, 2.3, true);
+    put(tool_rack_exports, -6.7, 3.65, [2, 0.35, 0.17], {}, pi2 / 2, 0, true);
+    put(hoist_gantry_exports, 2.65, -3.4, [3.6, 1.8], { state: "loop", load: "gear" });
+    put(metal_lathe_exports, -4, -4.8, [1.8, 1], { state: "running" });
+    put(coil_furnace_exports, -1.5, -4.6, [1.6, 1.6], { state: "full" });
+    put(anvil_exports, -1.5, -2.3, [0.9, 0.7], { kind: "stump" }, 0.3);
+    put(cable_reel_exports, -5.9, -3.6, [0.8, 1.3], { fill: "half" });
+    put(complex_cart_exports, -4, -2.25, [2, 0.95], { model: "heavy", load: "half" });
+    put(oil_drum_exports, -5.6, 3.7, [1.3, 1.3], { pose: "pallet" });
+    put(light_table_exports, 0, 4.35, [1.5, 1], { state: "on" }, pi2);
     for (const s of signs) {
-      put(workbench_exports, s * 4, 4, [2.7, 1], { kind: s > 0 ? "central" : "watchmaker", clutter: "used" }, pi2);
-      robot(s * 4, 2.6, 0);
-      lamp(s * 4, 0);
+      bench(s * 2.85, 3.65, s > 0 ? "central" : "watchmaker");
+      put(tool_rack_exports, s * 2.85, 5.7, [2, 0.35, 0.17], {}, pi2, 0, true);
+      robot(s * 2.85, 2.2, 0);
+      lamp(s * 3, 0);
+      sconce(s * 3, -5.7);
     }
   } else if (id === "gallery") {
-    for (const v of [-20, -8, 6, 20]) lamp(0, v);
-    for (const s of signs) {
-      for (const v of [-19, -5, 9]) {
-        const z = s < 0 ? v : v + 3;
-        put(wall_panel_exports, s * 5.6, z, null, { model: "relief" }, -s * pi2 / 2, 1.55, true);
-        put(stone_bench_exports, s * 4.9, z, [2.5, 0.9], { model: "gallery" }, -s * pi2 / 2);
+    for (const [lab, z, side] of labs) {
+      const v = z - cz, yaw = side * pi2 / 2;
+      if (lab === "wake") {
+        put(recording_console_exports, -side * 3, v, [1.6, 0.9], { model: "telemetry" }, yaw);
+        put(glyph_plaque_exports, -side * 3.7, v, null, { model: "inscription", height: 2 }, yaw, 0, true);
+      } else {
+        put(wall_panel_exports, -side * 3.6, v, null, { model: lab === "hammer" ? "wood" : "relief" }, yaw, 1.55, true);
+        put(stone_bench_exports, -side * 3.05, v, [2.5, 0.9], { model: "gallery" }, yaw);
       }
-      put(display_case_exports, s * 4.9, -24, [2.2, 1], { model: "conservation", content: "tablet" }, -s * pi2 / 2);
+      for (const s of signs) {
+        const z2 = v + s * 2.15;
+        sconce(side * 3.7, v + s * (lab === "wake" ? 3.5 : 2.5), -yaw);
+        if (lab === "wake") put(insulator_column_exports, -side * 3, z2, [0.5, 0.5]);
+        else if (lab === "hammer") put(travel_trunk_exports, -side * 3, z2, [0.95, 0.6], { state: s < 0 ? "ajar" : "closed" }, yaw);
+        else if (lab === "cassette") put(complex_cart_exports, -side * 3, z2, [1.1, 0.7], { model: "cassettes", load: "full" }, yaw);
+        else put(
+          display_case_exports,
+          -side * 3,
+          z2,
+          [1.2, 0.8],
+          lab === "prism" ? { model: "specimen", count: 1 } : { content: s < 0 ? "tablet" : "rolls" },
+          yaw
+        );
+      }
+      lamp(0, v);
     }
-    ring2(3, -20);
-  } else {
     for (const s of signs) {
-      put(wall_panel_exports, s * 3.5, -6.6, null, { model: id === "hammer" ? "wood" : "felt" }, 0, 1.55, true);
-      put(chalk_board_exports, s * 2.6, 6.6, null, { model: s < 0 ? "formula" : "diagram" }, pi2, 1.7, true);
+      put(cooling_tank_exports, s * 2.9, -19, [1.5, 1.5]);
+      put(wall_panel_exports, s * 3.6, 18, null, { model: "wood" }, -s * pi2 / 2, 1.55, true);
+      put(display_case_exports, s * 3, 18, [1.2, 0.8], { model: "specimen", count: 1 }, -s * pi2 / 2);
     }
+    ring2(2.25, -16);
+  } else {
     const west = guides[0].x === x1;
     const back = west ? x0 - cx + 0.3 : x1 - cx - 0.3;
-    for (const z of [-3, 0, 3])
-      put(parts_shelf_exports, back, z, [2, 0.5, 0.25], { model: id === "cassette" ? "prints" : "parts" }, west ? pi2 / 2 : -pi2 / 2, 0, true);
+    for (const s of signs) {
+      put(wall_panel_exports, s * 3.1, -4.6, null, { model: id === "hammer" ? "wood" : "felt" }, 0, 1.55, true);
+      put(chalk_board_exports, s * 2.6, 4.6, null, { model: s < 0 ? "formula" : "diagram" }, pi2, 1.7, true);
+      sconce(-back, s * (id === "wake" ? 3.65 : 3), west ? -pi2 / 2 : pi2 / 2);
+    }
+    const yaw = west ? pi2 / 2 : -pi2 / 2;
+    const storage = { key: "standards", cassette: "prints", prism: "standards", hammer: "parts", wake: "parts" };
+    for (const z of [-2.7, 2.7])
+      put(parts_shelf_exports, back, z, [2, 0.5, 0.25], { model: storage[id] }, yaw, 0, true);
+    if (id === "cassette") {
+      put(drawer_archive_exports, back, 0, [2, 0.8, 0.4], { width: 2, height: 2.4, drawers: "many" }, yaw, 0, true);
+    } else if (id === "hammer" || id === "wake") {
+      put(tool_rack_exports, back, 0, [2, 0.35, 0.17], {}, yaw, 0, true);
+    } else {
+      put(light_table_exports, back - 0.65 * Math.sign(back), 0, [1.5, 1], { state: "on" }, yaw);
+      put(chalk_board_exports, back - 0.1 * Math.sign(back), 0, null, { model: "formula" }, yaw, 1.65, true);
+    }
     if (id === "hammer") put(brass_floor_ring_exports, 0, 0, null, { model: "sound" });
-    else ring2(2.5);
+    else ring2(2);
     lamp(0, 0);
-    put(recording_console_exports, -3.6, 5.4, [1.6, 0.9], {}, pi2);
-    put(stone_bench_exports, 2.8, 5.4, [2.5, 0.9], { model: "gallery" }, pi2);
+    put(recording_console_exports, -2.55, 3.75, [1.6, 0.9], { model: id === "wake" ? "telemetry" : "record" }, pi2);
+    put(operator_chair_exports, -2.55, 2.65, [0.75, 0.75]);
+    if (id === "wake") bench(2.8, 3.75, "watchmaker");
+    else if (id === "prism") put(light_table_exports, 2.6, 3.65, [1.5, 1], { state: "on", tilt: 12 }, pi2);
+    else put(stone_bench_exports, 2.5, 3.8, [2.5, 0.9], { model: "gallery" }, pi2);
     if (id === "key") {
+      put(stone_table_exports, 0, -3.85, [1.7, 0.9], { kind: "observation" });
+      put(torsion_balance_exports, 0, -3.85, null, {}, 0, 0.91);
       const altar = put(test_altar_exports, 0, 0, [2, 2]);
       put(sensor_crown_exports, 0, 0);
       put(key_disc_exports, 0, 0, null, { model: "study" }, 0, altar.userData.altar.discCenter.y - 0.02);
@@ -21980,15 +22061,18 @@ function build({ id, seed, colliders, counts, cutObject: cutObject2 }) {
       animate2 = (t) => bell.userData.bell.setLift(0.5 - 0.5 * Math.cos(t * 0.75));
       for (const s of signs) put(sensor_tripod_exports, s * 3, -3, [0.7, 0.7], { pitch: -10 }, -s * 0.8);
     } else if (id === "cassette") {
+      put(complex_cart_exports, 2.7, -2.75, [1.1, 0.7], { model: "cassettes", load: "full" }, 0.3);
+      put(light_table_exports, -2.65, -3, [1.5, 1], { state: "on" });
       put(lever_desk_exports, 0, 0, [1.6, 1], { model: "reader", cassette: "loaded" });
       const tape = create50({ seed, model: "reader" });
       tape.position.set(cx, 1.005, cz + 0.057);
       tape.rotation.x = 25 * pi2 / 180;
       objects.push(tape);
-      const screen = put(projection_screen_exports, 0, -6.4, [3.4, 0.5], {}, 0, 0.9, true);
+      const screen = put(projection_screen_exports, 0, -4.45, [3.4, 0.5], {}, 0, 0.9, true);
       screen.userData.screen.setReading(true, 0);
-      put(arc_projector_exports, 0, -2, [0.9, 0.9], { model: "lantern", pitch: 10 }, pi2);
+      put(arc_projector_exports, 0, -1.45, [0.9, 0.9], { model: "lantern", pitch: 10 }, pi2);
     } else if (id === "prism") {
+      for (const s of signs) put(display_case_exports, s * 2.95, -3.1, [1.2, 0.8], { model: "specimen", count: 1 });
       put(optical_bench_exports, 0, -0.8, [0.55, 5]);
       put(phase_prism_exports, 0, -0.8, null, {}, 0, 1.1);
       const projector = create({ seed, model: "arc", beam: "lens", pitch: -5 });
@@ -22000,19 +22084,24 @@ function build({ id, seed, colliders, counts, cutObject: cutObject2 }) {
       addPrismBeams(exhibit);
       put(projection_screen_exports, 0, -4, [3.5, 0.6], { model: "analysis" });
     } else if (id === "hammer") {
+      put(glyph_plaque_exports, 0, -4.7, null, { model: "inscription", height: 2.2 }, 0, 0, true);
+      put(anvil_exports, -3.6, -2.45, [0.9, 0.7], { kind: "stump" }, 0.3);
       put(strike_arm_exports, 0, -0.78, [2, 2.7]);
       const hammer = create54({ seed, state: "impact" });
       exhibit.add(hammer);
       animate2 = addImpact(exhibit, hammer);
-      put(sand_table_exports, 4, -1, [2.2, 1.6]);
-      for (const s of signs) put(sensor_tripod_exports, 3 * s, 2.5, [0.7, 0.7], { model: "mic" }, pi2);
+      put(sand_table_exports, 3.55, -1.8, [2.2, 1.6]);
+      for (const s of signs) put(sensor_tripod_exports, 2.1 * s, -3.45, [0.7, 0.7], { model: "mic" }, pi2);
     } else {
       put(stone_bench_exports, 0, 0, [2.5, 1], { model: "maintenance" });
       put(artisan_automaton_exports, 0, 0, null, { state: "wake" });
+      put(recording_console_exports, 0, -4, [1.6, 0.9], { model: "control" });
+      put(wall_gauge_exports, 0, -4.6, null, {}, 0, 1.85, true);
+      put(cable_tray_exports, 0, -4.7, null, { length: 4, height: 3.2 }, 0, 0, true);
       put(wake_harness_exports, 0, 0, null, {}, 0, 0.84);
       for (const s of signs) {
-        put(cooling_tank_exports, 3 * s, -5, [1.5, 1.5]);
-        robot(3 * s, -2, -s * 0.9);
+        put(cooling_tank_exports, 3 * s, -3.65, [1.5, 1.5]);
+        robot(2.7 * s, -1.75, -s * 0.9);
       }
     }
   }
@@ -22034,15 +22123,15 @@ function build({ id, seed, colliders, counts, cutObject: cutObject2 }) {
     }
   };
 }
-var stops = [[21, -4], [2, -4], [21, -4], [40, -4], [21, -4]];
+var stops = [[21, -18], [4, -18], [21, -18], [36, -18], [21, -18]];
 for (const [, z, sign] of [...labs].sort((a, b) => b[1] - a[1]))
-  stops.push([21, z], [21 + sign * 9, z], [21, z]);
+  stops.push([21, z], [21 + sign * 6.5, z], [21, z]);
 stops.push([21, -75]);
 for (const wing of wings.map(wingPlan).filter((w) => w.ray)) {
   const { x, z } = wing.point(0, wing.d - 2);
   stops.push([x, z], [21, -75]);
 }
-stops.push([21, -4]);
+stops.push([21, -18]);
 function illuminate(root) {
   const seen = /* @__PURE__ */ new Set();
   root.traverse(({ material }) => {
@@ -22060,8 +22149,8 @@ var layout = {
   build,
   illuminate,
   start: "machines",
-  center: new THREE75.Vector3(21, 0, -4),
-  spawn: new THREE75.Vector3(21, 0, -2),
+  center: new THREE75.Vector3(21, 0, -18),
+  spawn: new THREE75.Vector3(21, 0, -16.5),
   route: stops.map(([x, z]) => ({ x, z, reach: 0.18 }))
 };
 function createComplexV2(options = {}) {
@@ -22078,10 +22167,10 @@ var meta101 = {
   description: "Parmi les automates, choisissez la biblioth\xE8que \xE0 l\u2019ouest, l\u2019atelier \xE0 l\u2019est ou la galerie au nord. Les chemins lumineux desservent cinq laboratoires ouverts sur de larges all\xE9es. L\u2019iris prot\xE8ge la salle de l\u2019\xC9veil. Au-del\xE0 de la rotonde, l\u2019Oracle attend ses trois clefs.",
   tags: ["monde", "complexe", "automates", "machines", "biblioth\xE8que", "iris", "glyphes", "world", "library", "robots", "interior"],
   biomes: ["interior"],
-  version: 1,
+  version: 2,
   added: "2026-12-15",
-  units: "1 unit\xE9 = 1 m\xE8tre. Salle des machines de 20 \xD7 16 m, hauteur de 7 m.",
-  footprint: { radius: 13, height: 7.8 },
+  units: "1 unit\xE9 = 1 m\xE8tre. Salle des machines de 16 \xD7 12 m, hauteur de 6 m.",
+  footprint: { radius: 10.5, height: 6.8 },
   animated: ["door", "glow", "rotation"],
   pedestal: false,
   composite: true,
