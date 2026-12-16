@@ -23,6 +23,7 @@ import * as heroine from "./creatures/humanoid/superhero-female.js";
 import * as hero from "./creatures/humanoid/superhero-male.js";
 import * as mannequin from "./creatures/humanoid/mannequin.js";
 import * as magicMannequin from "./creatures/humanoid/magic-mannequin.js";
+import * as rustDroid from "./creatures/humanoid/rust-droid.js";
 import * as animLocomotionWalk from "./animations/locomotion/walk.js";
 import * as animLocomotionWalkFormal from "./animations/locomotion/walk-formal.js";
 import * as animLocomotionJog from "./animations/locomotion/jog.js";
@@ -159,7 +160,7 @@ import * as ancientComplexV2 from "./worlds/interiors/ancient-complex-v2.js";
 export { taxonomy, biomes } from "./taxonomy.js";
 
 /** @type {Array<{meta: object, create: (params?: object) => import("three").Group}>} */
-export const assets = [birch, oak, linden, boulder, buriedRock, snowPatch, mossPatch, dirtMound, grassTuft, lawn, meadowGround, flowerClump, sun, moon, cloud, star, couveuseBlob, heroine, hero, mannequin, magicMannequin,
+export const assets = [birch, oak, linden, boulder, buriedRock, snowPatch, mossPatch, dirtMound, grassTuft, lawn, meadowGround, flowerClump, sun, moon, cloud, star, couveuseBlob, heroine, hero, mannequin, magicMannequin, rustDroid,
   animLocomotionWalk, animLocomotionWalkFormal, animLocomotionJog, animLocomotionSprint, animLocomotionCrouchWalk, animLocomotionJump, animLocomotionRoll, animLocomotionPush, animLocomotionSwim, animIdleIdle, animIdleTalk, animIdleTorch, animIdleCrouch, animIdleSit, animIdleDrive, animIdleSwimIdle, animIdleDance, animActionsInteract, animActionsPickUp, animActionsRepair, animActionsHit, animActionsDeath, animCombatPunch, animCombatSword, animCombatPistol, animMagicSpell,
   starPortal, starPortalDial,
   pyramidShip, deltaCruiser,

@@ -4389,6 +4389,142 @@
       }
     },
     {
+      "id": "creatures/humanoid/rust-droid",
+      "name": "Droïde rouillé",
+      "nameEn": "Rust droid",
+      "category": "creatures",
+      "subcategory": "humanoid",
+      "description": "Automate à masque fendu et yeux rouges, aux épaules cuirassées, à la taille annelée et aux doigts articulés.",
+      "tags": [
+        "droïde",
+        "robot",
+        "automate",
+        "rouille",
+        "métal",
+        "yeux rouges",
+        "humanoïde",
+        "complexe",
+        "intérieur",
+        "droid",
+        "robotic",
+        "rust",
+        "metal",
+        "red eyes",
+        "humanoid",
+        "sci-fi",
+        "interior"
+      ],
+      "biomes": [
+        "interior",
+        "desert"
+      ],
+      "version": 1,
+      "added": "2026-12-16",
+      "units": "1 unité = 1 mètre, origine au sol entre les pieds",
+      "footprint": {
+        "radius": 0.43,
+        "height": 2
+      },
+      "pedestal": false,
+      "animated": [],
+      "params": {
+        "seed": {
+          "type": "int",
+          "default": 1,
+          "min": 0,
+          "max": 9999,
+          "label": "Graine",
+          "description": "Écarte les pieds et les épaules, change la longueur de l'antenne et les traces d'usure."
+        },
+        "paint": {
+          "type": "enum",
+          "default": "rust",
+          "values": [
+            "rust",
+            "verdigris"
+          ],
+          "labels": {
+            "rust": "Fer rouillé",
+            "verdigris": "Vert-de-gris"
+          },
+          "label": "Carapace",
+          "description": "Patine des plaques de protection."
+        },
+        "state": {
+          "type": "enum",
+          "default": "on",
+          "values": [
+            "on",
+            "off"
+          ],
+          "labels": {
+            "on": "Rouges",
+            "off": "Éteintes"
+          },
+          "label": "Optiques",
+          "description": "Allume ou éteint les deux fentes du masque."
+        },
+        "height": {
+          "type": "number",
+          "default": 2,
+          "min": 1,
+          "max": 3,
+          "step": 0.05,
+          "unit": "m",
+          "label": "Hauteur",
+          "description": "Du sol au sommet du casque."
+        }
+      },
+      "variants": [
+        {
+          "id": "rust",
+          "name": "Fer rouillé",
+          "params": {
+            "paint": "rust"
+          }
+        },
+        {
+          "id": "verdigris",
+          "name": "Vert-de-gris",
+          "params": {
+            "paint": "verdigris"
+          }
+        }
+      ],
+      "slug": "creatures-humanoid-rust-droid",
+      "path": "src/assets/creatures/humanoid/rust-droid.js",
+      "module": "public/catalog/modules/creatures-humanoid-rust-droid.js",
+      "dependencies": [
+        "src/engine/toon-material.js",
+        "src/assets/kit/geometry.js",
+        "src/assets/kit/params.js",
+        "src/assets/kit/rng.js",
+        "src/assets/kit/palettes.js",
+        "src/assets/kit/variation.js"
+      ],
+      "stats": {
+        "default": {
+          "triangles": 4856,
+          "vertices": 9712,
+          "drawCalls": 3
+        },
+        "rust": {
+          "triangles": 4856,
+          "vertices": 9712,
+          "drawCalls": 3
+        },
+        "verdigris": {
+          "triangles": 4856,
+          "vertices": 9712,
+          "drawCalls": 3
+        }
+      },
+      "bytes": {
+        "source": 9631,
+        "standalone": 50948
+      }
+    },
+    {
       "id": "animations/locomotion/walk",
       "name": "Marcher",
       "nameEn": "Walk",
